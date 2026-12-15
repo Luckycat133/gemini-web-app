@@ -1,0 +1,246 @@
+import GeminiWebCoreKit
+import SwiftUI
+
+struct QueueSchedulerView: View {
+    @Bindable var store: AppStore
+    @State private var draftMaxConcurrency: Int = 2
+    @State private var draftUnboundedQueue: Bool = true
+    @State private var draftMaxQueue: Int = 32
+    @State private var draftTimeoutText: String = "0"
+    @State private var didHydrateFromServer: Bool = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                schedulerConfigCard
+                liveQueueCard
+            }
+            .padding(20)
+        }
+        .onAppear {
+            syncDraftFromStore(force: !didHydrateFromServer)
+        }
+        .onChange(of: store.runtimeConfig) { _, _ in
+            if !didHydrateFromServer {
+                syncDraftFromStore(force: true)
+            }
+        }
+    }
+
+    private var schedulerConfigCard: some View {
+        SectionCard(
+            title: "Live Concurrency & Queue Policy",
+            subtitle: "Updates take effect immediately via PATCH /v1/gateway/config without restarting the gateway or dropping active requests.",
+            trailing: {
+                HStack(spacing: 8) {
+                    Button("Reset") {
+                        syncDraftFromStore(force: true)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(store.isSavingConfig)
+
+                    Button {
+                        Task {
+                            let parsed = Double(draftTimeoutText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
+                            let clampedTimeout = min(3600, max(0, parsed))
+                            draftTimeoutText = clampedTimeout.truncatingRemainder(dividingBy: 1) == 0
+                                ? String(Int(clampedTimeout))
+                                : String(clampedTimeout)
+                            let patch = GatewayConfigPatch(
+                                maxConcurrency: draftMaxConcurrency,
+                                maxQueue: draftUnboundedQueue ? nil : draftMaxQueue,
+                                updateMaxQueue: true,
+                                queueTimeoutSeconds: clampedTimeout
+                            )
+                            await store.updateGatewayConfig(patch)
+                        }
+                    } label: {
+                        if store.isSavingConfig {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text("Apply Live")
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(store.isSavingConfig || !store.isGatewayOnline)
+                }
+            }
+        ) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 24) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Max Concurrency")
+                                .font(.callout.weight(.medium))
+                            Spacer()
+                            Text("\(draftMaxConcurrency)")
+                                .font(.callout.weight(.semibold))
+                                .monospacedDigit()
+                        }
+                        HStack {
+                            Slider(
+                                value: Binding(
+                                    get: { Double(draftMaxConcurrency) },
+                                    set: { draftMaxConcurrency = Int($0.rounded()) }
+                                ),
+                                in: 1...16,
+                                step: 1
+                            )
+                            Stepper("", value: $draftMaxConcurrency, in: 1...16)
+                                .labelsHidden()
+                        }
+                        Text("Heavy models (neon/carbon) serialize safely while hydrogen shares open slots.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    Divider().frame(height: 60)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle("Unbounded FIFO Queue", isOn: $draftUnboundedQueue)
+                            .font(.callout.weight(.medium))
+                        if !draftUnboundedQueue {
+                            HStack {
+                                Text("Max Queue Size")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                Spacer()
+                                Stepper("\(draftMaxQueue)", value: $draftMaxQueue, in: 0...1000, step: 5)
+                                    .monospacedDigit()
+                            }
+                        } else {
+                            Text("Requests wait in FIFO order without 429 overload rejections.")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+
+                Divider()
+
+                HStack(spacing: 16) {
+                    HStack(spacing: 8) {
+                        Text("Queue Timeout (s)")
+                            .font(.callout)
+                        TextField("0", text: $draftTimeoutText)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(width: 80)
+                            .monospacedDigit()
+                        Text("(0 = no wait limit)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if let cfg = store.runtimeConfig {
+                        HStack(spacing: 8) {
+                            StatusBadge(text: cfg.temporaryChat ? "Temp Chat: ON" : "Temp Chat: OFF", tone: cfg.temporaryChat ? .positive : .neutral)
+                            StatusBadge(text: "TTL \(cfg.promptCacheTTLSeconds / 60)m", tone: .accent)
+                            StatusBadge(text: "PS \(cfg.processSessionModels.joined(separator: "/"))", tone: .neutral)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var liveQueueCard: some View {
+        let running = store.queue?.running ?? []
+        let queued = store.queue?.queued ?? []
+        return SectionCard(
+            title: "Live Request Queue",
+            subtitle: "Refreshed automatically every 2 seconds",
+            trailing: {
+                if let conc = store.queue?.concurrency {
+                    HStack(spacing: 8) {
+                        StatusBadge(text: "Active \(conc.active)/\(conc.max)", tone: conc.active > 0 ? .positive : .neutral)
+                        StatusBadge(text: "Queued \(conc.queued)", tone: conc.queued > 0 ? .accent : .neutral)
+                    }
+                }
+            }
+        ) {
+            if running.isEmpty && queued.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "checkmark.circle")
+                        .foregroundStyle(.green)
+                    Text("Gateway queue is idle — no running or waiting requests.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 12)
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !running.isEmpty {
+                        Text("Running (\(running.count))")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(running) { item in
+                            queueRow(item: item, position: nil)
+                        }
+                    }
+                    if !queued.isEmpty {
+                        Text("Queued FIFO (\(queued.count))")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        ForEach(Array(queued.enumerated()), id: \.element.id) { idx, item in
+                            queueRow(item: item, position: idx + 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func queueRow(item: QueueItem, position: Int?) -> some View {
+        HStack(spacing: 12) {
+            if let position {
+                Text("#\(position)")
+                    .font(.caption.weight(.bold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, alignment: .leading)
+            } else {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 28)
+            }
+            StatusBadge(
+                text: item.model.isEmpty ? "unknown" : item.model,
+                tone: item.state == "running" ? .positive : .accent
+            )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.endpoint.isEmpty ? "/v1/messages (retry)" : item.endpoint)
+                    .font(.callout.weight(.medium))
+                Text("\(item.id) · thinking: \(item.thinkingLevel.isEmpty ? "default" : item.thinkingLevel)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                if item.state == "running" {
+                    Text("Running \(Formatters.duration(ms: item.elapsedMs))")
+                        .font(.callout.weight(.semibold))
+                        .monospacedDigit()
+                }
+                Text("Waited \(Formatters.duration(ms: item.waitMs))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        }
+        .padding(10)
+        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func syncDraftFromStore(force: Bool) {
+        guard force, let cfg = store.runtimeConfig else { return }
+        draftMaxConcurrency = cfg.maxConcurrency
+        draftUnboundedQueue = (cfg.maxQueue == nil)
+        draftMaxQueue = cfg.maxQueue ?? 32
+        draftTimeoutText = cfg.queueTimeoutSeconds.truncatingRemainder(dividingBy: 1) == 0
+            ? String(Int(cfg.queueTimeoutSeconds))
+            : String(cfg.queueTimeoutSeconds)
+        didHydrateFromServer = true
+    }
+}

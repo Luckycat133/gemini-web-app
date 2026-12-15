@@ -1,0 +1,47 @@
+import AppKit
+import Foundation
+import GeminiWebCoreKit
+import SwiftUI
+
+@main
+struct GeminiWebStudioApp: App {
+    @State private var store = AppStore()
+
+    init() {
+        // Drop-in headless cookie-refresh compatibility with Gemini Cookie Refresh.app
+        if CommandLine.arguments.contains("--once") {
+            let code = CookieRefreshService.runOnceHeadlessSync()
+            Darwin.exit(code)
+        }
+    }
+
+    var body: some Scene {
+        Window("Gemini Web Studio", id: "dashboard") {
+            ContentView(store: store)
+                .frame(minWidth: 880, minHeight: 580)
+                .task {
+                    store.startPolling()
+                }
+        }
+        .defaultSize(width: 1080, height: 740)
+
+        MenuBarExtra {
+            MenuBarView(store: store)
+        } label: {
+            menuBarLabel
+        }
+        .menuBarExtraStyle(.window)
+    }
+
+    @ViewBuilder
+    private var menuBarLabel: some View {
+        let active = store.queue?.concurrency.active ?? store.health?.concurrency.active ?? 0
+        let queued = store.queue?.concurrency.queued ?? store.health?.concurrency.queued ?? 0
+        let symbol = store.isGatewayOnline ? "sparkles" : "exclamationmark.triangle"
+        if active + queued > 0 {
+            Label("\(active)/\(queued)", systemImage: symbol)
+        } else {
+            Image(systemName: symbol)
+        }
+    }
+}

@@ -1,0 +1,92 @@
+import Foundation
+import XCTest
+@testable import GeminiWebCoreKit
+
+final class LogTailerTests: XCTestCase {
+    private var tempDir: URL!
+
+    override func setUpWithError() throws {
+        tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("log-tailer-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+    }
+
+    override func tearDownWithError() throws {
+        if let tempDir {
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+    }
+
+    func testParseLoguruAndApproverLines() {
+        let tailer = LogTailer()
+
+        let loguru = tailer.parse(
+            line: "2026-12-15 23:22:47.391 | SUCCESS  | gemini_webapi.client:init:346 - Session ready",
+            index: 0,
+            source: .gateway
+        )
+        XCTAssertEqual(loguru.timestamp, "23:22:47")
+        XCTAssertEqual(loguru.level, .success)
+        XCTAssertEqual(loguru.category, "gemini_webapi.client:init:346")
+        XCTAssertEqual(loguru.message, "Session ready")
+
+        let approved = tailer.parse(
+            line: "[APPROVED] Always allow clicked on Gemini.app",
+            index: 1,
+            source: .approver
+        )
+        XCTAssertEqual(approved.level, .success)
+        XCTAssertEqual(approved.category, "approver")
+
+        let warn = tailer.parse(
+            line: "WARNING: Retrying confirmed chat request reason=timeout",
+            index: 2,
+            source: .gateway
+        )
+        XCTAssertEqual(warn.level, .warning)
+
+        let err = tailer.parse(
+            line: "Chat retries exhausted after 3 attempts",
+            index: 3,
+            source: .gateway
+        )
+        XCTAssertEqual(err.level, .error)
+
+        let errAccess = tailer.parse(
+            line: "ERROR: access denied reading session",
+            index: 4,
+            source: .gateway
+        )
+        XCTAssertEqual(errAccess.level, .error)
+    }
+
+    func testTailPreservesUTF8ChineseLinesWhenSeekingMidFile() throws {
+        let logURL = tempDir.appendingPathComponent("utf8.log")
+        var content = ""
+        for idx in 0..<250 {
+            content += "请求第\(idx)次处理状态：正常完成测试数据填充内容\n"
+        }
+        content += "最终任务执行失败：上游超时\n"
+        try Data(content.utf8).write(to: logURL)
+
+        let tailer = LogTailer(gatewayLogURL: logURL, maxTailBytes: 4096)
+        let entries = tailer.tail(source: .gateway, maxLines: 5)
+        XCTAssertEqual(entries.last?.level, .error)
+        XCTAssertTrue(entries.last?.message.contains("失败") == true)
+    }
+
+    func testTailRespectsByteWindowAndMaxLines() throws {
+        let logURL = tempDir.appendingPathComponent("gateway.log")
+        var content = ""
+        for idx in 0..<200 {
+            content += "2026-12-15 23:00:00.000 | INFO     | test:line - entry-\(idx) \(String(repeating: "x", count: 60))\n"
+        }
+        try Data(content.utf8).write(to: logURL)
+
+        let tailer = LogTailer(gatewayLogURL: logURL, maxTailBytes: 4096)
+        let entries = tailer.tail(source: .gateway, maxLines: 10)
+        XCTAssertEqual(entries.count, 10)
+        XCTAssertTrue(entries.last?.message.contains("entry-199") == true)
+        XCTAssertTrue(entries.first?.message.contains("entry-190") == true)
+    }
+}

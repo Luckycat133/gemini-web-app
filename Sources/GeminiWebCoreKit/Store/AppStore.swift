@@ -1,0 +1,344 @@
+import Foundation
+import Observation
+
+@MainActor
+@Observable
+public final class AppStore {
+    private static let baseURLDefaultsKey = "gemini_web_studio.gateway_base_url"
+
+    public var gatewayBaseURL: String {
+        didSet {
+            UserDefaults.standard.set(gatewayBaseURL, forKey: Self.baseURLDefaultsKey)
+            connectionGeneration &+= 1
+        }
+    }
+    public var apiKey: String = "" {
+        didSet {
+            connectionGeneration &+= 1
+        }
+    }
+    public var isGatewayOnline: Bool = false
+    public var health: GatewayHealth?
+    public var queue: GatewayQueueSnapshot?
+    public var runtimeConfig: GatewayRuntimeConfig?
+    public var stats: GatewayStats?
+    public var recentRequests: [GatewayRequestRecord] = []
+    public var quota: QuotaSummary?
+    public var modules: [ModuleStatus] = []
+    public var mcpClients: [MCPClientRegistration] = []
+    public var approverConfig: ApproverConfig = ApproverConfig()
+    public var permissions: PermissionsSnapshot?
+    public var gatewayLogs: [ParsedLogEntry] = []
+    public var approverLogs: [ParsedLogEntry] = []
+    public var isRefreshingCookies: Bool = false
+    public var mutatingModules: Set<ModuleKind> = []
+    public var isSavingConfig: Bool = false
+    public var lastError: String?
+    public var lastBanner: String?
+    public var lastUpdatedAt: Date?
+
+    private let moduleManager: ModuleManager
+    private let approverStore: ApproverConfigStore
+    private let cookieService: CookieRefreshService
+    private let permissionsService: PermissionsService
+    private let logTailer: LogTailer
+    private let urlSession: URLSession
+
+    private var fastPollTask: Task<Void, Never>?
+    private var slowPollTask: Task<Void, Never>?
+    private var isPollingFast: Bool = false
+    private var connectionGeneration: UInt64 = 0
+    private var lastErrorWasTelemetry: Bool = false
+
+    public init(
+        moduleManager: ModuleManager = ModuleManager(),
+        approverStore: ApproverConfigStore = ApproverConfigStore(),
+        cookieService: CookieRefreshService = CookieRefreshService(),
+        permissionsService: PermissionsService = PermissionsService(),
+        logTailer: LogTailer = LogTailer(),
+        urlSession: URLSession = .shared
+    ) {
+        let savedURL = UserDefaults.standard.string(forKey: Self.baseURLDefaultsKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        self.gatewayBaseURL = (savedURL?.isEmpty == false) ? savedURL! : "http://127.0.0.1:18090"
+        self.moduleManager = moduleManager
+        self.approverStore = approverStore
+        self.cookieService = cookieService
+        self.permissionsService = permissionsService
+        self.logTailer = logTailer
+        self.urlSession = urlSession
+        self.approverConfig = approverStore.load()
+    }
+
+    private func makeClient() -> GatewayClient? {
+        guard let url = URL(string: gatewayBaseURL),
+              let scheme = url.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              let host = url.host, !host.isEmpty
+        else { return nil }
+        return GatewayClient(baseURL: url, apiKey: apiKey.isEmpty ? nil : apiKey, session: urlSession)
+    }
+
+    public func startPolling() {
+        guard fastPollTask == nil else { return }
+        fastPollTask = Task { [weak self] in
+            guard let self else { return }
+            await self.refreshAll()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                if Task.isCancelled { break }
+                await self.refreshFastTelemetry()
+            }
+        }
+        slowPollTask = Task { [weak self] in
+            guard let self else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(12))
+                if Task.isCancelled { break }
+                await self.refreshModulesAndPermissions()
+                await self.refreshLogs()
+                await self.refreshQuota()
+            }
+        }
+    }
+
+    public func stopPolling() {
+        fastPollTask?.cancel()
+        fastPollTask = nil
+        slowPollTask?.cancel()
+        slowPollTask = nil
+    }
+
+    public func refreshAll() async {
+        async let fast: Void = refreshFastTelemetry()
+        async let local: Void = refreshModulesAndPermissions()
+        async let logs: Void = refreshLogs()
+        _ = await (fast, local, logs)
+        await refreshQuota()
+    }
+
+    public func refreshFastTelemetry() async {
+        guard !isPollingFast else { return }
+        isPollingFast = true
+        defer { isPollingFast = false }
+
+        let gen = connectionGeneration
+        guard let client = makeClient() else {
+            clearTelemetryState()
+            lastError = "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
+            lastErrorWasTelemetry = true
+            return
+        }
+        do {
+            let h = try await client.fetchHealth()
+            guard gen == connectionGeneration else { return }
+            health = h
+            isGatewayOnline = true
+            lastUpdatedAt = Date()
+            if lastErrorWasTelemetry {
+                lastError = nil
+                lastErrorWasTelemetry = false
+            }
+        } catch {
+            guard gen == connectionGeneration else { return }
+            clearTelemetryState()
+            return
+        }
+
+        async let qRes: Result<GatewayQueueSnapshot, Error> = {
+            do { return .success(try await client.fetchQueue()) } catch { return .failure(error) }
+        }()
+        async let cRes: Result<GatewayRuntimeConfig, Error> = {
+            do { return .success(try await client.fetchConfig()) } catch { return .failure(error) }
+        }()
+        async let sRes: Result<GatewayStats, Error> = {
+            do { return .success(try await client.fetchStats()) } catch { return .failure(error) }
+        }()
+        async let rRes: Result<GatewayRequestsResponse, Error> = {
+            do { return .success(try await client.fetchRequests(limit: 80)) } catch { return .failure(error) }
+        }()
+
+        let (qr, cr, sr, rr) = await (qRes, cRes, sRes, rRes)
+        guard gen == connectionGeneration else { return }
+
+        var authFailed = false
+        switch qr {
+        case .success(let q): queue = q
+        case .failure(let e): if Self.isUnauthorized(e) { authFailed = true }
+        }
+        switch cr {
+        case .success(let c): runtimeConfig = c
+        case .failure(let e): if Self.isUnauthorized(e) { authFailed = true }
+        }
+        switch sr {
+        case .success(let s): stats = s
+        case .failure(let e): if Self.isUnauthorized(e) { authFailed = true }
+        }
+        switch rr {
+        case .success(let r): recentRequests = r.requests
+        case .failure(let e): if Self.isUnauthorized(e) { authFailed = true }
+        }
+
+        if authFailed {
+            lastError = "Gateway requires GEMINI_GATEWAY_API_KEY (HTTP 401). Set API Key in Permissions & Auth."
+            lastErrorWasTelemetry = true
+        }
+        lastUpdatedAt = Date()
+    }
+
+    private func clearTelemetryState() {
+        isGatewayOnline = false
+        health = nil
+        queue = nil
+        runtimeConfig = nil
+        stats = nil
+        recentRequests = []
+        quota = nil
+    }
+
+    private static func isUnauthorized(_ error: Error) -> Bool {
+        if case GatewayClientError.httpError(let code, _) = error {
+            return code == 401
+        }
+        return false
+    }
+
+    public func refreshQuota() async {
+        let gen = connectionGeneration
+        guard isGatewayOnline, let client = makeClient() else { return }
+        if let q = try? await client.fetchQuota(), gen == connectionGeneration {
+            quota = q
+        }
+    }
+
+    public func refreshModulesAndPermissions() async {
+        let mods = await moduleManager.statusAll()
+        let mgr = moduleManager
+        let permsSvc = permissionsService
+        let cookieSvc = cookieService
+        let cfgStore = approverStore
+        let (clients, perms, cfg) = await Task.detached(priority: .utility) {
+            (
+                mgr.detectMCPClients(),
+                permsSvc.snapshot(cookieService: cookieSvc),
+                cfgStore.load()
+            )
+        }.value
+        modules = mods
+        mcpClients = clients
+        permissions = perms
+        approverConfig = cfg
+    }
+
+    public func refreshLogs() async {
+        let tailer = logTailer
+        let (gw, ap) = await Task.detached(priority: .utility) {
+            (tailer.tail(source: .gateway, maxLines: 200), tailer.tail(source: .approver, maxLines: 200))
+        }.value
+        gatewayLogs = gw
+        approverLogs = ap
+    }
+
+    public func updateGatewayConfig(_ patch: GatewayConfigPatch) async {
+        guard let client = makeClient() else { return }
+        isSavingConfig = true
+        defer { isSavingConfig = false }
+        do {
+            let updated = try await client.patchConfig(patch)
+            runtimeConfig = updated
+            lastBanner = "Updated gateway scheduler (concurrency=\(updated.maxConcurrency), max_queue=\(updated.maxQueue.map(String.init) ?? "unbounded"))."
+            lastError = nil
+            await refreshFastTelemetry()
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+        }
+    }
+
+    public func performModuleAction(_ kind: ModuleKind, action: ModuleAction) async {
+        guard !mutatingModules.contains(kind) else { return }
+        mutatingModules.insert(kind)
+        defer { mutatingModules.remove(kind) }
+        do {
+            let msg = try await moduleManager.perform(kind, action: action)
+            lastBanner = msg
+            lastError = nil
+            lastErrorWasTelemetry = false
+            await refreshModulesAndPermissions()
+            if kind == .api || kind == .approve {
+                try? await Task.sleep(for: .milliseconds(800))
+                await refreshFastTelemetry()
+            }
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+        }
+    }
+
+    public func saveApproverConfig(_ config: ApproverConfig, restartIfRunning: Bool = true) async {
+        guard !mutatingModules.contains(.approve) else { return }
+        mutatingModules.insert(.approve)
+        defer { mutatingModules.remove(.approve) }
+        do {
+            try approverStore.save(config)
+            approverConfig = config
+            if restartIfRunning,
+               modules.first(where: { $0.kind == .approve })?.state == .running {
+                _ = try await moduleManager.perform(.approve, action: .restart)
+                lastBanner = "Saved Auto-Approver config and restarted service."
+            } else {
+                lastBanner = "Saved Auto-Approver config."
+            }
+            lastError = nil
+            lastErrorWasTelemetry = false
+            await refreshModulesAndPermissions()
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+        }
+    }
+
+    public func refreshCookiesNow() async {
+        guard !isRefreshingCookies else { return }
+        isRefreshingCookies = true
+        defer { isRefreshingCookies = false }
+        let status = await cookieService.runOnce(mode: "interactive")
+        if status.ok {
+            lastBanner = (status.verified == true)
+                ? "Browser cookies refreshed and verified."
+                : "Browser cookies refreshed (cache freshness could not be verified)."
+            lastError = nil
+            lastErrorWasTelemetry = false
+        } else {
+            lastError = "Cookie refresh failed: \(status.error ?? "unknown error")"
+            lastErrorWasTelemetry = false
+        }
+        await refreshModulesAndPermissions()
+        await refreshFastTelemetry()
+        await refreshQuota()
+    }
+
+    public func openAccessibilitySettings() {
+        permissionsService.openAccessibilitySettings()
+    }
+
+    public func openFullDiskAccessSettings() {
+        permissionsService.openFullDiskAccessSettings()
+    }
+
+    public func revealLogFile(_ source: LogSource) {
+        permissionsService.revealInFinder(url: logTailer.logURL(for: source))
+    }
+
+    public func mcpConfigSnippet() -> String {
+        moduleManager.mcpConfigSnippet()
+    }
+
+    public func clearBanner() {
+        lastBanner = nil
+    }
+
+    public func clearError() {
+        lastError = nil
+    }
+}
