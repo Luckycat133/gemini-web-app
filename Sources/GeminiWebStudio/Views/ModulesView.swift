@@ -27,6 +27,8 @@ struct ModulesView: View {
                     )
                     moduleCard(status)
                 }
+
+                webTaskApproverCard
             }
             .padding(20)
         }
@@ -236,6 +238,105 @@ struct ModulesView: View {
         }
         .padding(20)
         .frame(width: 520, height: 340)
+    }
+
+    private var webTaskApproverCard: some View {
+        let snap = store.stats?.webTaskApprovals ?? store.health?.webTaskApprovals
+        let isOnline = store.isGatewayOnline
+        let enabled = store.runtimeConfig?.webTaskApprovalsEnabled
+            ?? snap?.enabled
+            ?? store.health?.webTaskApprovalsEnabled
+            ?? false
+        let watcherRunning = store.runtimeConfig?.taskApprovalWatcherRunning
+            ?? snap?.watcherRunning
+            ?? store.health?.taskApprovalWatcherRunning
+            ?? false
+        let preferConv = store.runtimeConfig?.taskPreferConversationAllow
+            ?? snap?.preferConversationAllow
+            ?? store.health?.taskPreferConversationAllow
+            ?? true
+
+        let badgeLabel: String = {
+            if !isOnline { return "Gateway Offline" }
+            if enabled && watcherRunning { return "Watching" }
+            if enabled { return "Enabled (Idle)" }
+            return "Paused"
+        }()
+        let tone: StatusTone = {
+            if !isOnline { return .neutral }
+            if snap?.lastError != nil { return .warning }
+            return (enabled && watcherRunning) ? .positive : .neutral
+        }()
+
+        return SectionCard(
+            title: "Web Conversation Auto-Approver",
+            subtitle: "Auto-approves browser/sandbox Task confirmation cards on gemini.google.com while isolating Mac-attached chats",
+            trailing: {
+                StatusBadge(text: badgeLabel, tone: tone)
+            }
+        ) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 16) {
+                    infoItem("Hosted In", "API Gateway (127.0.0.1:18090)")
+                    infoItem("Active Web Tasks", snap.map { "\($0.activeTasks)" } ?? "—")
+                    infoItem("Approved (Session)", snap.map { "\($0.approvedTotal)" } ?? "—")
+                    if let lastScan = snap?.lastScanAt {
+                        infoItem("Last Scan", Formatters.clockTime(lastScan))
+                    }
+                    if let lastErr = snap?.lastError, !lastErr.isEmpty {
+                        infoItem("Last Error", lastErr)
+                    }
+                }
+
+                if let recent = snap?.recentApprovals, !recent.isEmpty {
+                    HStack(spacing: 6) {
+                        Text("Recent:")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                        ForEach(recent.prefix(4)) { item in
+                            StatusBadge(text: item.chatId, tone: .positive)
+                        }
+                    }
+                }
+
+                Divider()
+
+                HStack(spacing: 18) {
+                    Toggle(
+                        "Enable Web Task Auto-Approval",
+                        isOn: Binding(
+                            get: { enabled },
+                            set: { newValue in
+                                Task {
+                                    await store.updateGatewayConfig(
+                                        GatewayConfigPatch(webTaskApprovalsEnabled: newValue)
+                                    )
+                                }
+                            }
+                        )
+                    )
+                    .disabled(!isOnline || store.isSavingConfig)
+
+                    Toggle(
+                        "Prefer \"Allow in this conversation\"",
+                        isOn: Binding(
+                            get: { preferConv },
+                            set: { newValue in
+                                Task {
+                                    await store.updateGatewayConfig(
+                                        GatewayConfigPatch(taskPreferConversationAllow: newValue)
+                                    )
+                                }
+                            }
+                        )
+                    )
+                    .disabled(!isOnline || store.isSavingConfig)
+
+                    Spacer()
+                }
+                .font(.callout)
+            }
+        }
     }
 
     private func infoItem(_ label: String, _ value: String) -> some View {

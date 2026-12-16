@@ -21,6 +21,41 @@ public struct ConcurrencySnapshot: Codable, Sendable, Equatable {
     }
 }
 
+public struct WebTaskApprovalRecord: Codable, Sendable, Equatable, Identifiable {
+    public let chatId: String
+    public let timestamp: Double
+    public var id: String { "\(chatId)-\(timestamp)" }
+
+    enum CodingKeys: String, CodingKey {
+        case timestamp
+        case chatId = "chat_id"
+    }
+}
+
+public struct WebTaskApprovalsSnapshot: Codable, Sendable, Equatable {
+    public let enabled: Bool
+    public let watcherRunning: Bool?
+    public let preferConversationAllow: Bool
+    public let lastScanAt: Double?
+    public let activeTasks: Int
+    public let approvedTotal: Int
+    public let recentApprovals: [WebTaskApprovalRecord]
+    public let lastError: String?
+    public let lastErrorAt: Double?
+
+    enum CodingKeys: String, CodingKey {
+        case enabled
+        case watcherRunning = "watcher_running"
+        case preferConversationAllow = "prefer_conversation_allow"
+        case lastScanAt = "last_scan_at"
+        case activeTasks = "active_tasks"
+        case approvedTotal = "approved_total"
+        case recentApprovals = "recent_approvals"
+        case lastError = "last_error"
+        case lastErrorAt = "last_error_at"
+    }
+}
+
 public struct GatewayHealth: Codable, Sendable, Equatable {
     public let status: String
     public let service: String
@@ -31,6 +66,7 @@ public struct GatewayHealth: Codable, Sendable, Equatable {
     public let webTaskApprovalsEnabled: Bool
     public let taskApprovalWatcherRunning: Bool
     public let taskPreferConversationAllow: Bool
+    public let webTaskApprovals: WebTaskApprovalsSnapshot?
     public let macAppApproverVersion: String?
     public let macAppApprovalsEnabled: Bool
     public let macAppAxBackend: String?
@@ -56,6 +92,7 @@ public struct GatewayHealth: Codable, Sendable, Equatable {
         case webTaskApprovalsEnabled = "web_task_approvals_enabled"
         case taskApprovalWatcherRunning = "task_approval_watcher_running"
         case taskPreferConversationAllow = "task_prefer_conversation_allow"
+        case webTaskApprovals = "web_task_approvals"
         case macAppApproverVersion = "mac_app_approver_version"
         case macAppApprovalsEnabled = "mac_app_approvals_enabled"
         case macAppAxBackend = "mac_app_ax_backend"
@@ -111,6 +148,8 @@ public struct GatewayRuntimeConfig: Codable, Sendable, Equatable {
     public let processSessionMaxPromptBytes: Int
     public let chatOnly: Bool
     public let webTaskApprovalsEnabled: Bool
+    public let taskPreferConversationAllow: Bool?
+    public let taskApprovalWatcherRunning: Bool?
     public let macAppApprovalsEnabled: Bool
 
     enum CodingKeys: String, CodingKey {
@@ -123,6 +162,8 @@ public struct GatewayRuntimeConfig: Codable, Sendable, Equatable {
         case processSessionMaxPromptBytes = "process_session_max_prompt_bytes"
         case chatOnly = "chat_only"
         case webTaskApprovalsEnabled = "web_task_approvals_enabled"
+        case taskPreferConversationAllow = "task_prefer_conversation_allow"
+        case taskApprovalWatcherRunning = "task_approval_watcher_running"
         case macAppApprovalsEnabled = "mac_app_approvals_enabled"
     }
 }
@@ -132,17 +173,23 @@ public struct GatewayConfigPatch: Sendable, Equatable {
     public var maxQueue: Int?
     public var updateMaxQueue: Bool
     public var queueTimeoutSeconds: Double?
+    public var webTaskApprovalsEnabled: Bool?
+    public var taskPreferConversationAllow: Bool?
 
     public init(
         maxConcurrency: Int? = nil,
         maxQueue: Int? = nil,
         updateMaxQueue: Bool = false,
-        queueTimeoutSeconds: Double? = nil
+        queueTimeoutSeconds: Double? = nil,
+        webTaskApprovalsEnabled: Bool? = nil,
+        taskPreferConversationAllow: Bool? = nil
     ) {
         self.maxConcurrency = maxConcurrency
         self.maxQueue = maxQueue
         self.updateMaxQueue = updateMaxQueue
         self.queueTimeoutSeconds = queueTimeoutSeconds
+        self.webTaskApprovalsEnabled = webTaskApprovalsEnabled
+        self.taskPreferConversationAllow = taskPreferConversationAllow
     }
 
     public func toJSONObject() -> [String: Any] {
@@ -155,6 +202,12 @@ public struct GatewayConfigPatch: Sendable, Equatable {
         }
         if let queueTimeoutSeconds {
             obj["queue_timeout_seconds"] = queueTimeoutSeconds
+        }
+        if let webTaskApprovalsEnabled {
+            obj["web_task_approvals_enabled"] = webTaskApprovalsEnabled
+        }
+        if let taskPreferConversationAllow {
+            obj["task_prefer_conversation_allow"] = taskPreferConversationAllow
         }
         return obj
     }
@@ -221,6 +274,7 @@ public struct GatewayStats: Codable, Sendable, Equatable {
     public let sticky: StickyStats
     public let concurrency: ConcurrencySnapshot
     public let processSessionCooldowns: [String: Int]
+    public let webTaskApprovals: WebTaskApprovalsSnapshot?
 
     enum CodingKeys: String, CodingKey {
         case version, sticky, concurrency, totals
@@ -228,6 +282,7 @@ public struct GatewayStats: Codable, Sendable, Equatable {
         case uptimeSeconds = "uptime_seconds"
         case byModel = "by_model"
         case processSessionCooldowns = "process_session_cooldowns"
+        case webTaskApprovals = "web_task_approvals"
     }
 }
 

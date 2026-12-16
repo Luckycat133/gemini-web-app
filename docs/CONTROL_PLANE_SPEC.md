@@ -91,6 +91,7 @@ curl -s http://127.0.0.1:18090/health | jq .
 | `web_task_approvals_enabled` | `boolean` | Web task auto-approval enabled flag. |
 | `task_approval_watcher_running` | `boolean` | Whether the approval watcher loop is active. |
 | `task_prefer_conversation_allow` | `boolean` | Prefer conversation-level allow when approving tasks. |
+| `web_task_approvals` | `WebTaskApprovalsSnapshot` | Live Web Task auto-approval telemetry (`enabled`, `watcher_running`, `prefer_conversation_allow`, `last_scan_at`, `active_tasks`, `approved_total`, `recent_approvals`, `last_error`, `last_error_at`; added in `gemini-web-gateway >= 0.1.13`). |
 | `mac_app_approver_version` | `string \| null` | Installed macOS approver helper version, if present. |
 | `mac_app_approvals_enabled` | `boolean` | macOS `Gemini.app` auto-approval enabled flag. |
 | `mac_app_ax_backend` | `string \| null` | Accessibility backend identifier, if active. |
@@ -284,6 +285,8 @@ curl -s http://127.0.0.1:18090/v1/gateway/config \
   "process_session_max_prompt_bytes": 65536,
   "chat_only": false,
   "web_task_approvals_enabled": true,
+  "task_prefer_conversation_allow": true,
+  "task_approval_watcher_running": true,
   "mac_app_approvals_enabled": true
 }
 ```
@@ -292,7 +295,7 @@ curl -s http://127.0.0.1:18090/v1/gateway/config \
 
 ### 6. `PATCH /v1/gateway/config`
 
-Hot-updates gateway queue and concurrency limits at runtime without restarting the server. Only provided fields are updated; omit a field to leave it unchanged.
+Hot-updates gateway queue/concurrency limits and Web Task auto-approval flags at runtime without restarting the server. Only provided fields are updated; omit a field to leave it unchanged.
 
 - **Auth:** Required when `GEMINI_GATEWAY_API_KEY` is set.
 
@@ -303,6 +306,8 @@ Hot-updates gateway queue and concurrency limits at runtime without restarting t
 | `max_concurrency` | `integer` | `1..16` | Maximum simultaneous in-flight requests. |
 | `max_queue` | `integer \| null` | `null` or `0..1000` | Maximum queued requests (`null` = unbounded, `0` = reject immediately when busy). |
 | `queue_timeout_seconds` | `number` | `0..3600` | Seconds a request may wait in queue before timing out (`0` = no wait). |
+| `web_task_approvals_enabled` | `boolean` | `true` or `false` | Dynamically starts or cancels the Web Task auto-approval watcher (`gemini-web-gateway >= 0.1.13`). |
+| `task_prefer_conversation_allow` | `boolean` | `true` or `false` | Controls whether Web Task auto-approval prefers `"Allow in this conversation"` (`gemini-web-gateway >= 0.1.13`). |
 
 Out-of-range values return HTTP `400 Bad Request` or `422 Unprocessable Entity`.
 

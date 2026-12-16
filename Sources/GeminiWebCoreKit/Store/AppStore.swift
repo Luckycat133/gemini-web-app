@@ -246,7 +246,11 @@ public final class AppStore {
         do {
             let updated = try await client.patchConfig(patch)
             runtimeConfig = updated
-            lastBanner = "Updated gateway scheduler (concurrency=\(updated.maxConcurrency), max_queue=\(updated.maxQueue.map(String.init) ?? "unbounded"))."
+            if patch.webTaskApprovalsEnabled != nil || patch.taskPreferConversationAllow != nil {
+                lastBanner = "Updated Web Task Auto-Approval (enabled=\(updated.webTaskApprovalsEnabled ? "on" : "off"), prefer_conversation_allow=\((updated.taskPreferConversationAllow ?? true) ? "on" : "off"))."
+            } else {
+                lastBanner = "Updated gateway scheduler (concurrency=\(updated.maxConcurrency), max_queue=\(updated.maxQueue.map(String.init) ?? "unbounded"))."
+            }
             lastError = nil
             await refreshFastTelemetry()
         } catch {

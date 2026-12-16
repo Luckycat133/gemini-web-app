@@ -317,4 +317,62 @@ final class GatewayClientTests: XCTestCase {
         XCTAssertEqual(quota.buckets[0].remaining, 85)
         XCTAssertEqual(quota.buckets[0].limit, 100)
     }
+
+    func testGatewayConfigPatchIncludesWebTaskApprovalFields() {
+        let patch = GatewayConfigPatch(
+            webTaskApprovalsEnabled: false,
+            taskPreferConversationAllow: true
+        )
+        let json = patch.toJSONObject()
+        XCTAssertEqual(json["web_task_approvals_enabled"] as? Bool, false)
+        XCTAssertEqual(json["task_prefer_conversation_allow"] as? Bool, true)
+        XCTAssertNil(json["max_concurrency"])
+    }
+
+    func testDecodeWebTaskApprovalsSnapshotInHealth() throws {
+        let raw = """
+        {
+          "status": "ok",
+          "service": "gemini-web-api",
+          "version": "0.1.13",
+          "client_initialized": true,
+          "auth_status": "ready",
+          "auth_reason": null,
+          "web_task_approvals_enabled": true,
+          "task_approval_watcher_running": true,
+          "task_prefer_conversation_allow": true,
+          "web_task_approvals": {
+            "enabled": true,
+            "watcher_running": true,
+            "prefer_conversation_allow": true,
+            "last_scan_at": 1797435000.5,
+            "active_tasks": 2,
+            "approved_total": 5,
+            "recent_approvals": [{"chat_id": "c_abc123", "timestamp": 1797434990.0}],
+            "last_error": null,
+            "last_error_at": null
+          },
+          "mac_app_approver_version": "0.1.4",
+          "mac_app_approvals_enabled": false,
+          "mac_app_ax_backend": "cua-driver",
+          "chat_only": true,
+          "automatic_transport_fallback": false,
+          "temporary_chat": true,
+          "process_session_models": ["carbon", "hydrogen", "neon"],
+          "process_session_max_prompt_bytes": 700000,
+          "process_session_cooldowns": {},
+          "auth_required": false,
+          "prompt_cache_ttl_seconds": 3600,
+          "sticky_sessions": 0,
+          "sticky_chats": 0,
+          "sticky_hits": 0,
+          "sticky_misses": 0,
+          "concurrency": {"max": 2, "active": 0, "queued": 0, "max_queue": null, "rejected": 0}
+        }
+        """
+        let health = try JSONDecoder().decode(GatewayHealth.self, from: Data(raw.utf8))
+        XCTAssertEqual(health.webTaskApprovals?.activeTasks, 2)
+        XCTAssertEqual(health.webTaskApprovals?.approvedTotal, 5)
+        XCTAssertEqual(health.webTaskApprovals?.recentApprovals.first?.chatId, "c_abc123")
+    }
 }
