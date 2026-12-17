@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 public struct CommandOutput: Sendable, Equatable {
     public let exitCode: Int32
@@ -54,6 +55,15 @@ public struct ModuleManager: Sendable {
     }
 
     public static let defaultRunner: CommandRunner = { executable, arguments in
+        await runProcess(executable: executable, arguments: arguments)
+    }
+
+    internal static func runProcess(
+        executable: String,
+        arguments: [String],
+        timeoutSeconds: TimeInterval = 30,
+        killGraceSeconds: TimeInterval = 3
+    ) async -> CommandOutput {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let proc = Process()
@@ -65,6 +75,89 @@ public struct ModuleManager: Sendable {
                 proc.standardOutput = outPipe
                 proc.standardError = errPipe
 
+                final class RunnerState: @unchecked Sendable {
+                    private let lock = NSLock()
+                    private var _finished = false
+                    private var _sigkillWork: DispatchWorkItem?
+                    private var _outClosed = false
+                    private var _errClosed = false
+                    private var _outData = Data()
+                    private var _errData = Data()
+
+                    func beginTimeout(isRunning: () -> Bool, killItem: DispatchWorkItem) -> Bool {
+                        lock.lock()
+                        defer { lock.unlock() }
+                        guard !_finished, isRunning() else { return false }
+                        _sigkillWork = killItem
+                        return true
+                    }
+
+                    func markFinished() {
+                        lock.lock()
+                        _finished = true
+                        let item = _sigkillWork
+                        _sigkillWork = nil
+                        lock.unlock()
+                        item?.cancel()
+                    }
+
+                    var isFinished: Bool {
+                        lock.lock()
+                        defer { lock.unlock() }
+                        return _finished
+                    }
+
+                    func appendOut(_ chunk: Data) {
+                        lock.lock()
+                        _outData.append(chunk)
+                        lock.unlock()
+                    }
+
+                    func appendErr(_ chunk: Data) {
+                        lock.lock()
+                        _errData.append(chunk)
+                        lock.unlock()
+                    }
+
+                    func markOutEOF() -> Bool {
+                        lock.lock()
+                        defer { lock.unlock() }
+                        if _outClosed { return false }
+                        _outClosed = true
+                        return true
+                    }
+
+                    func markErrEOF() -> Bool {
+                        lock.lock()
+                        defer { lock.unlock() }
+                        if _errClosed { return false }
+                        _errClosed = true
+                        return true
+                    }
+
+                    func snapshotOutputs() -> (out: Data, err: Data) {
+                        lock.lock()
+                        defer { lock.unlock() }
+                        return (_outData, _errData)
+                    }
+                }
+
+                let state = RunnerState()
+                let killQueue = DispatchQueue.global(qos: .utility)
+                let timeoutWork = DispatchWorkItem {
+                    let childPID = proc.processIdentifier
+                    let killItem = DispatchWorkItem {
+                        if !state.isFinished && proc.isRunning && childPID > 0 {
+                            kill(childPID, SIGKILL)
+                        }
+                    }
+                    guard state.beginTimeout(isRunning: { proc.isRunning }, killItem: killItem) else {
+                        return
+                    }
+                    proc.terminate()
+                    killQueue.asyncAfter(deadline: .now() + max(0.1, killGraceSeconds), execute: killItem)
+                }
+
                 do {
                     try proc.run()
                 } catch {
@@ -72,37 +165,55 @@ public struct ModuleManager: Sendable {
                     return
                 }
 
-                let timeoutWork = DispatchWorkItem {
-                    if proc.isRunning {
-                        proc.terminate()
+                killQueue.asyncAfter(deadline: .now() + max(0.1, timeoutSeconds), execute: timeoutWork)
+
+                let group = DispatchGroup()
+                let outHandle = outPipe.fileHandleForReading
+                let errHandle = errPipe.fileHandleForReading
+                group.enter()
+                group.enter()
+
+                outHandle.readabilityHandler = { handle in
+                    let chunk = handle.availableData
+                    if chunk.isEmpty {
+                        handle.readabilityHandler = nil
+                        if state.markOutEOF() {
+                            group.leave()
+                        }
+                    } else {
+                        state.appendOut(chunk)
                     }
                 }
-                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 30, execute: timeoutWork)
-
-                final class DataBox: @unchecked Sendable {
-                    var data = Data()
-                }
-                let outBox = DataBox()
-                let errBox = DataBox()
-                let group = DispatchGroup()
-
-                group.enter()
-                DispatchQueue.global(qos: .userInitiated).async {
-                    outBox.data = (try? outPipe.fileHandleForReading.readToEnd()) ?? Data()
-                    group.leave()
-                }
-                group.enter()
-                DispatchQueue.global(qos: .userInitiated).async {
-                    errBox.data = (try? errPipe.fileHandleForReading.readToEnd()) ?? Data()
-                    group.leave()
+                errHandle.readabilityHandler = { handle in
+                    let chunk = handle.availableData
+                    if chunk.isEmpty {
+                        handle.readabilityHandler = nil
+                        if state.markErrEOF() {
+                            group.leave()
+                        }
+                    } else {
+                        state.appendErr(chunk)
+                    }
                 }
 
-                group.wait()
                 proc.waitUntilExit()
                 timeoutWork.cancel()
+                state.markFinished()
 
-                let out = String(decoding: outBox.data, as: UTF8.self)
-                let err = String(decoding: errBox.data, as: UTF8.self)
+                if group.wait(timeout: .now() + 1.0) == .timedOut {
+                    outHandle.readabilityHandler = nil
+                    errHandle.readabilityHandler = nil
+                    if state.markOutEOF() {
+                        group.leave()
+                    }
+                    if state.markErrEOF() {
+                        group.leave()
+                    }
+                }
+
+                let outputs = state.snapshotOutputs()
+                let out = String(decoding: outputs.out, as: UTF8.self)
+                let err = String(decoding: outputs.err, as: UTF8.self)
                 continuation.resume(returning: CommandOutput(exitCode: proc.terminationStatus, stdout: out, stderr: err))
             }
         }
@@ -376,8 +487,7 @@ public struct ModuleManager: Sendable {
 
     private func reconcileGatewayApprovalFlag() async throws {
         guard let apiPlist = plistURL(for: .api),
-              FileManager.default.fileExists(atPath: apiPlist.path),
-              FileManager.default.isExecutableFile(atPath: binaryURL(for: .api).path)
+              FileManager.default.fileExists(atPath: apiPlist.path)
         else { return }
         let apiStatus = await status(for: .api)
         let approverInstalled = plistURL(for: .approve).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
@@ -393,6 +503,7 @@ public struct ModuleManager: Sendable {
             let updatedData = try PropertyListSerialization.data(fromPropertyList: existingDict, format: .xml, options: 0)
             try updatedData.write(to: apiPlist, options: [.atomic])
         } else {
+            guard FileManager.default.isExecutableFile(atPath: binaryURL(for: .api).path) else { return }
             try writeLaunchAgentPlist(for: .api, to: apiPlist)
         }
         if apiStatus.state == .running, let apiLabel = ModuleKind.api.launchAgentLabel {
@@ -444,7 +555,7 @@ public struct ModuleManager: Sendable {
 
     private static func isGeminiWebMCPEntry(key: String, value: Any) -> Bool {
         let lowKey = key.lowercased()
-        if lowKey.contains("gemini-web") {
+        if lowKey == "gemini-web-mcp" || lowKey == "gemini-web" {
             return true
         }
         if let dict = value as? [String: Any] {

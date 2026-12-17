@@ -83,32 +83,98 @@ public struct LogTailer: Sendable {
         }
 
         // Approver & Gateway plain lines (check errors before warnings)
-        if trimmed.contains("[APPROVED]") {
-            return ParsedLogEntry(id: index, source: source, timestamp: nil, level: .success, category: "approver", message: trimmed, rawLine: line)
+        let (ts, body) = extractLeadingBracketTimestamp(from: trimmed)
+
+        if body.contains("[APPROVED]") {
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .success, category: "approver", message: body, rawLine: line)
         }
-        if trimmed.contains("[UNVERIFIED]") {
-            return ParsedLogEntry(id: index, source: source, timestamp: nil, level: .warning, category: "approver", message: trimmed, rawLine: line)
+        if body.contains("[UNVERIFIED]") {
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "approver", message: body, rawLine: line)
         }
-        if trimmed.contains("Chat retries exhausted") || trimmed.contains("[FAILED]") || trimmed.contains("ERROR") || trimmed.contains("failed:") || trimmed.contains("失败") {
-            return ParsedLogEntry(id: index, source: source, timestamp: nil, level: .error, category: source.rawValue, message: trimmed, rawLine: line)
+        if body.contains("Chat retries exhausted") || body.contains("[FAILED]") || body.contains("ERROR") || body.contains("failed:") || body.contains("失败") {
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .error, category: source.rawValue, message: body, rawLine: line)
         }
-        if trimmed.hasPrefix("WARNING:") || trimmed.contains("Retrying confirmed") || trimmed.contains("unavailable") || trimmed.contains("access denied") || trimmed.contains("handshake_retry") || trimmed.contains("poll_reconnect") {
-            let category = trimmed.contains("Web Task") ? "web_task_approvals" : (trimmed.contains("process_session") ? "process_session" : source.rawValue)
-            return ParsedLogEntry(id: index, source: source, timestamp: nil, level: .warning, category: category, message: trimmed, rawLine: line)
+        if body.hasPrefix("WARNING:") || body.contains("Retrying confirmed") || body.contains("unavailable") || body.contains("access denied") || body.contains("handshake_retry") || body.contains("poll_reconnect") {
+            let category = body.contains("Web Task") ? "web_task_approvals" : (body.contains("process_session") ? "process_session" : source.rawValue)
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: category, message: body, rawLine: line)
         }
-        if trimmed.contains("listening on http://") || trimmed.hasPrefix("gemini-auto-approve v") {
-            return ParsedLogEntry(id: index, source: source, timestamp: nil, level: .success, category: "lifecycle", message: trimmed, rawLine: line)
+        if body.contains("listening on http://") || body.hasPrefix("gemini-auto-approve v") {
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .success, category: "lifecycle", message: body, rawLine: line)
         }
 
         return ParsedLogEntry(
             id: index,
             source: source,
-            timestamp: nil,
+            timestamp: ts,
             level: .info,
             category: source.rawValue,
-            message: trimmed,
+            message: body,
             rawLine: line
         )
+    }
+
+    /// Extracts an optional leading `[YYYY-MM-DD HH:MM:SS] ` bracket timestamp into `(HH:MM:SS, body)`.
+    private func extractLeadingBracketTimestamp(from raw: String) -> (timestamp: String?, body: String) {
+        guard raw.hasPrefix("["),
+              let closeIdx = raw.firstIndex(of: "]")
+        else {
+            return (nil, raw)
+        }
+        let inner = raw[raw.index(after: raw.startIndex)..<closeIdx]
+        let tokens = inner.split(separator: " ", omittingEmptySubsequences: true)
+        guard tokens.count == 2 else {
+            return (nil, raw)
+        }
+        let datePart = tokens[0]
+        let timePart = tokens[1]
+        guard isDateYYYYMMDD(datePart), isClockHHMMSS(timePart) else {
+            return (nil, raw)
+        }
+        let afterBracket = raw[raw.index(after: closeIdx)...]
+        guard afterBracket.isEmpty || afterBracket.first?.isWhitespace == true else {
+            return (nil, raw)
+        }
+        let clock = String(timePart.prefix(8))
+        let body = String(afterBracket).trimmingCharacters(in: .whitespaces)
+        return (clock, body)
+    }
+
+    private func isDateYYYYMMDD(_ s: Substring) -> Bool {
+        let bytes = Array(s.utf8)
+        guard bytes.count == 10, bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-") else {
+            return false
+        }
+        for i in [0, 1, 2, 3, 5, 6, 8, 9] {
+            if bytes[i] < UInt8(ascii: "0") || bytes[i] > UInt8(ascii: "9") {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func isClockHHMMSS(_ s: Substring) -> Bool {
+        let bytes = Array(s.utf8)
+        guard bytes.count >= 8, bytes[2] == UInt8(ascii: ":"), bytes[5] == UInt8(ascii: ":") else {
+            return false
+        }
+        for i in [0, 1, 3, 4, 6, 7] {
+            if bytes[i] < UInt8(ascii: "0") || bytes[i] > UInt8(ascii: "9") {
+                return false
+            }
+        }
+        if bytes.count > 8 {
+            guard bytes[8] == UInt8(ascii: ".") || bytes[8] == UInt8(ascii: ","),
+                  bytes.count > 9
+            else {
+                return false
+            }
+            for i in 9..<bytes.count {
+                if bytes[i] < UInt8(ascii: "0") || bytes[i] > UInt8(ascii: "9") {
+                    return false
+                }
+            }
+        }
+        return true
     }
 
     private func extractClockTime(from raw: String) -> String {

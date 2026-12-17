@@ -127,30 +127,72 @@ public struct CookieRefreshService: Sendable {
 
         final class RunState: @unchecked Sendable {
             private let lock = NSLock()
+            private var _finished = false
             private var _timedOut = false
             private var _sigkillWork: DispatchWorkItem?
-            var outData = Data()
-            var errData = Data()
+            private var _outClosed = false
+            private var _errClosed = false
+            private var _outData = Data()
+            private var _errData = Data()
 
-            func markTimedOutAndScheduleKill(_ item: DispatchWorkItem) {
-                lock.lock()
-                _timedOut = true
-                _sigkillWork = item
-                lock.unlock()
-            }
-
-            func cancelKill() {
-                lock.lock()
-                let item = _sigkillWork
-                _sigkillWork = nil
-                lock.unlock()
-                item?.cancel()
-            }
-
-            var timedOut: Bool {
+            func beginTimeout(isRunning: () -> Bool, killItem: DispatchWorkItem) -> Bool {
                 lock.lock()
                 defer { lock.unlock() }
-                return _timedOut
+                guard !_finished, isRunning() else { return false }
+                _timedOut = true
+                _sigkillWork = killItem
+                return true
+            }
+
+            func markFinished() -> Bool {
+                lock.lock()
+                _finished = true
+                let item = _sigkillWork
+                _sigkillWork = nil
+                let wasTimedOut = _timedOut
+                lock.unlock()
+                item?.cancel()
+                return wasTimedOut
+            }
+
+            var isFinished: Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                return _finished
+            }
+
+            func appendOut(_ chunk: Data) {
+                lock.lock()
+                _outData.append(chunk)
+                lock.unlock()
+            }
+
+            func appendErr(_ chunk: Data) {
+                lock.lock()
+                _errData.append(chunk)
+                lock.unlock()
+            }
+
+            func markOutEOF() -> Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                if _outClosed { return false }
+                _outClosed = true
+                return true
+            }
+
+            func markErrEOF() -> Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                if _errClosed { return false }
+                _errClosed = true
+                return true
+            }
+
+            func snapshotOutputs() -> (out: Data, err: Data) {
+                lock.lock()
+                defer { lock.unlock() }
+                return (_outData, _errData)
             }
         }
 
@@ -160,41 +202,73 @@ public struct CookieRefreshService: Sendable {
         let graceSec = self.killGraceSeconds
 
         let timeoutWork = DispatchWorkItem {
-            guard proc.isRunning else { return }
             let childPID = proc.processIdentifier
             let killItem = DispatchWorkItem {
-                if proc.isRunning && childPID > 0 {
+                if !state.isFinished && proc.isRunning && childPID > 0 {
                     kill(childPID, SIGKILL)
                 }
             }
-            state.markTimedOutAndScheduleKill(killItem)
+            guard state.beginTimeout(isRunning: { proc.isRunning }, killItem: killItem) else {
+                return
+            }
             proc.terminate()
             killQueue.asyncAfter(deadline: .now() + graceSec, execute: killItem)
         }
 
+        let timedOut: Bool
         do {
             try proc.run()
             killQueue.asyncAfter(deadline: .now() + timeoutSec, execute: timeoutWork)
 
             let group = DispatchGroup()
+            let outHandle = outPipe.fileHandleForReading
+            let errHandle = errPipe.fileHandleForReading
             group.enter()
-            DispatchQueue.global(qos: .userInitiated).async {
-                state.outData = (try? outPipe.fileHandleForReading.readToEnd()) ?? Data()
-                group.leave()
+            group.enter()
+
+            outHandle.readabilityHandler = { handle in
+                let chunk = handle.availableData
+                if chunk.isEmpty {
+                    handle.readabilityHandler = nil
+                    if state.markOutEOF() {
+                        group.leave()
+                    }
+                } else {
+                    state.appendOut(chunk)
+                }
             }
-            group.enter()
-            DispatchQueue.global(qos: .userInitiated).async {
-                state.errData = (try? errPipe.fileHandleForReading.readToEnd()) ?? Data()
-                group.leave()
+            errHandle.readabilityHandler = { handle in
+                let chunk = handle.availableData
+                if chunk.isEmpty {
+                    handle.readabilityHandler = nil
+                    if state.markErrEOF() {
+                        group.leave()
+                    }
+                } else {
+                    state.appendErr(chunk)
+                }
             }
 
-            group.wait()
             proc.waitUntilExit()
             timeoutWork.cancel()
-            state.cancelKill()
+            timedOut = state.markFinished()
+
+            // Bound pipe drain after termination so inherited grandchild FDs cannot deadlock runOnceSync().
+            if group.wait(timeout: .now() + 1.0) == .timedOut {
+                outHandle.readabilityHandler = nil
+                errHandle.readabilityHandler = nil
+                if state.markOutEOF() {
+                    group.leave()
+                }
+                if state.markErrEOF() {
+                    group.leave()
+                }
+            }
         } catch {
             timeoutWork.cancel()
-            state.cancelKill()
+            _ = state.markFinished()
+            outPipe.fileHandleForReading.readabilityHandler = nil
+            errPipe.fileHandleForReading.readabilityHandler = nil
             let status = CookieRefreshStatus(
                 checkedAt: nowISO,
                 mode: mode,
@@ -207,13 +281,13 @@ public struct CookieRefreshService: Sendable {
             return status
         }
 
-        let outText = String(decoding: state.outData, as: UTF8.self)
+        let outputs = state.snapshotOutputs()
+        let outText = String(decoding: outputs.out, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let errText = String(decoding: state.errData, as: UTF8.self)
+        let errText = String(decoding: outputs.err, as: UTF8.self)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let parsedStdout = Self.parseStructuredStdout(outText)
 
-        let timedOut = state.timedOut
         let ok = !timedOut && (proc.terminationStatus == 0)
 
         let targetCacheURL: URL = {
@@ -316,7 +390,17 @@ public struct CookieRefreshService: Sendable {
             .replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let lower = singleLine.lowercased()
-        if lower.contains("__secure-1psid") || lower.contains("cookie:") || lower.contains("authorization:") || lower.contains("bearer ") {
+        let sensitiveTokens = [
+            "__secure-1psid",
+            "__secure-3psid",
+            "cookie:",
+            "set-cookie:",
+            "sapisid",
+            "snlm0e",
+            "authorization:",
+            "bearer ",
+        ]
+        if sensitiveTokens.contains(where: { lower.contains($0) }) {
             return "Cookie refresh CLI failed (output redacted for privacy)"
         }
         return String(singleLine.prefix(200))

@@ -64,6 +64,12 @@ struct OverviewView: View {
         } ?? "No stats yet"
 
         let primaryBucket = store.quota?.buckets.first
+        let primaryIsAICredits: Bool = {
+            if let primaryBucket {
+                return primaryBucket.id == "ai_credits"
+            }
+            return store.quota?.aiCreditsRemaining != nil
+        }()
         let quotaVal: String = {
             if let rem = primaryBucket?.remaining, let lim = primaryBucket?.limit {
                 return "\(Formatters.tokens(rem)) / \(Formatters.tokens(lim))"
@@ -92,7 +98,7 @@ struct OverviewView: View {
             if let pct = primaryBucket?.usagePercentage {
                 parts.append(String(format: "%.0f%% used", pct))
             }
-            if let aiCredits = store.quota?.aiCreditsRemaining {
+            if !primaryIsAICredits, let aiCredits = store.quota?.aiCreditsRemaining {
                 parts.append("AI \(Formatters.tokens(aiCredits))")
             }
             if let reset = primaryBucket?.resetAt, !reset.isEmpty { parts.append("Reset \(reset)") }

@@ -324,4 +324,97 @@ final class ModuleManagerTests: XCTestCase {
         XCTAssertNil(servers["gemini-web-mcp"])
         XCTAssertNotNil(servers["gemini"])
     }
+
+    func testMCPDetectionAndUninstallPreserveGeminiWebSearchServer() async throws {
+        _ = try makeExecutable("gemini-web-mcp")
+        let claudeConfig = tempHome.appendingPathComponent(".claude.json")
+        let onlySearchConfig = """
+        {
+          "mcpServers": {
+            "gemini-web-search": {"command": "/usr/local/bin/gemini-web-search", "args": []}
+          }
+        }
+        """
+        try Data(onlySearchConfig.utf8).write(to: claudeConfig)
+
+        let mgr = ModuleManager(
+            homeDirectory: tempHome,
+            launchAgentsDirectory: launchAgentsDir,
+            binDirectory: binDir,
+            uid: 501
+        )
+
+        // Must NOT treat unrelated "gemini-web-search" as gemini-web-mcp
+        let detected = mgr.detectMCPClients().first { $0.id == "claude-code" }
+        XCTAssertEqual(detected?.detected, true)
+        XCTAssertEqual(detected?.registered, false)
+
+        // Registering and then unregistering must preserve "gemini-web-search"
+        _ = try await mgr.perform(.mcp, action: .install)
+        _ = try await mgr.perform(.mcp, action: .uninstall)
+
+        let afterData = try Data(contentsOf: claudeConfig)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: afterData) as? [String: Any])
+        let servers = try XCTUnwrap(root["mcpServers"] as? [String: Any])
+        XCTAssertNil(servers["gemini-web-mcp"])
+        XCTAssertNotNil(servers["gemini-web-search"])
+    }
+
+    func testReconcileGatewayApprovalFlagWithCustomBinaryPath() async throws {
+        // Deliberately do NOT install default binDir/gemini-web-gateway; only custom path exists.
+        _ = try makeExecutable("gemini-auto-approve")
+        let customBinDir = tempHome.appendingPathComponent("custom-bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: customBinDir, withIntermediateDirectories: true)
+        let customGatewayBin = customBinDir.appendingPathComponent("my-custom-gateway")
+        try Data("#!/bin/sh\necho custom-gw 0.1.14\n".utf8).write(to: customGatewayBin)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: customGatewayBin.path)
+
+        let mgr = ModuleManager(
+            homeDirectory: tempHome,
+            launchAgentsDirectory: launchAgentsDir,
+            binDirectory: binDir,
+            uid: 501,
+            retryBackoffMilliseconds: 1
+        ) { _, _ in
+            CommandOutput(exitCode: 0, stdout: "", stderr: "")
+        }
+
+        let customArgs = [customGatewayBin.path, "--host", "127.0.0.1", "--port", "18090"]
+        let apiPlist = try XCTUnwrap(mgr.plistURL(for: .api))
+        let initialPlist: [String: Any] = [
+            "Label": "com.gemini-web-mcp.gateway",
+            "ProgramArguments": customArgs,
+            "EnvironmentVariables": [
+                "GEMINI_TASK_MAC_APP_APPROVALS": "true",
+            ],
+        ]
+        try PropertyListSerialization.data(fromPropertyList: initialPlist, format: .xml, options: 0).write(to: apiPlist)
+
+        // Installing approve must reconcile GEMINI_TASK_MAC_APP_APPROVALS to "false" despite missing default binary
+        _ = try await mgr.perform(.approve, action: .install)
+        let afterInstall = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: apiPlist), format: nil) as? [String: Any])
+        let envAfterInstall = try XCTUnwrap(afterInstall["EnvironmentVariables"] as? [String: String])
+        XCTAssertEqual(envAfterInstall["GEMINI_TASK_MAC_APP_APPROVALS"], "false")
+        XCTAssertEqual(afterInstall["ProgramArguments"] as? [String], customArgs)
+
+        // Uninstalling approve must reconcile GEMINI_TASK_MAC_APP_APPROVALS back to "true"
+        _ = try await mgr.perform(.approve, action: .uninstall)
+        let afterUninstall = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: apiPlist), format: nil) as? [String: Any])
+        let envAfterUninstall = try XCTUnwrap(afterUninstall["EnvironmentVariables"] as? [String: String])
+        XCTAssertEqual(envAfterUninstall["GEMINI_TASK_MAC_APP_APPROVALS"], "true")
+        XCTAssertEqual(afterUninstall["ProgramArguments"] as? [String], customArgs)
+    }
+
+    func testRunProcessEscalatesToSIGKILLOnTimeout() async {
+        let start = Date()
+        let out = await ModuleManager.runProcess(
+            executable: "/usr/bin/python3",
+            arguments: ["-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(10)"],
+            timeoutSeconds: 0.2,
+            killGraceSeconds: 0.2
+        )
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertNotEqual(out.exitCode, 0)
+        XCTAssertLessThan(elapsed, 3.0)
+    }
 }

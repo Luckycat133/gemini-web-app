@@ -73,25 +73,7 @@ public final class GatewayClient: Sendable {
         let (data, statusCode) = try await requestRawWithStatus(path: "/v1/quota", method: "GET")
         if statusCode == 503 {
             if let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                let ok = (root["ok"] as? Bool) ?? false
-                let rawError = (root["error"] as? String)
-                    ?? ((root["error"] as? [String: Any])?["message"] as? String)
-                let trimmedErr = rawError?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let error = (trimmedErr?.isEmpty == false) ? trimmedErr : "Gateway HTTP 503"
-                let payload = root["data"] as? [String: Any]
-                let tier = extractTier(from: payload)
-                let abuseStatus = (payload?["abuse_status"] as? String)
-                    ?? ((payload?["abuse"] as? [String: Any])?["status"] as? String)
-                let buckets = extractQuotaBuckets(from: payload)
-                let aiCredits = Self.parseInt(payload?["ai_credits_remaining"])
-                return QuotaSummary(
-                    ok: ok,
-                    tier: tier,
-                    abuseStatus: abuseStatus,
-                    buckets: buckets,
-                    error: error,
-                    aiCreditsRemaining: aiCredits
-                )
+                return parseQuotaSummary(from: root, fallbackError: "Gateway HTTP 503", forceNotOK: true)
             }
             let msg = extractErrorMessage(from: data)
             throw GatewayClientError.httpError(statusCode: statusCode, message: msg)
@@ -103,9 +85,19 @@ public final class GatewayClient: Sendable {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw GatewayClientError.invalidResponse
         }
-        let ok = (root["ok"] as? Bool) ?? false
-        let error = (root["error"] as? String)
+        return parseQuotaSummary(from: root, fallbackError: nil, forceNotOK: false)
+    }
+
+    private func parseQuotaSummary(
+        from root: [String: Any],
+        fallbackError: String?,
+        forceNotOK: Bool
+    ) -> QuotaSummary {
+        let ok = forceNotOK ? false : ((root["ok"] as? Bool) ?? false)
+        let rawError = (root["error"] as? String)
             ?? ((root["error"] as? [String: Any])?["message"] as? String)
+        let trimmedErr = rawError?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let error: String? = (trimmedErr?.isEmpty == false) ? trimmedErr : fallbackError
         let payload = root["data"] as? [String: Any]
         let tier = extractTier(from: payload)
         let abuseStatus = (payload?["abuse_status"] as? String)

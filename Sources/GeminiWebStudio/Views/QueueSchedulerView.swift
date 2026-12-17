@@ -20,6 +20,10 @@ struct QueueSchedulerView: View {
         .onAppear {
             syncDraftFromStore(force: !didHydrateFromServer)
         }
+        .onChange(of: store.gatewayBaseURL) { _, _ in
+            didHydrateFromServer = false
+            syncDraftFromStore(force: true)
+        }
         .onChange(of: store.runtimeConfig) { _, _ in
             if !didHydrateFromServer {
                 syncDraftFromStore(force: true)

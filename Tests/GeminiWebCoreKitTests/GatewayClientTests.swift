@@ -448,6 +448,47 @@ final class GatewayClientTests: XCTestCase {
         XCTAssertEqual(quota.error, "Gemini session cookies expired")
     }
 
+    func testFetchQuotaForcesNotOKOnHTTP503EvenIfJSONClaimsOKTrue() async throws {
+        let host = "quota-503-ok-\(UUID().uuidString.lowercased()).local"
+        defer { MockURLProtocol.unregister(host: host) }
+
+        MockURLProtocol.register(host: host) { req in
+            let payload = #"{"ok": true, "data": {"ai_credits_remaining": 500}, "error": null}"#
+            let resp = HTTPURLResponse(url: req.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(payload.utf8))
+        }
+
+        let client = makeClient(host: host)
+        let quota = try await client.fetchQuota()
+        XCTAssertFalse(quota.ok)
+        XCTAssertEqual(quota.error, "Gateway HTTP 503")
+        XCTAssertEqual(quota.aiCreditsRemaining, 500)
+    }
+
+    func testFetchQuotaThrowsHTTPErrorOnNonJSONHTML503() async throws {
+        let host = "quota-503-html-\(UUID().uuidString.lowercased()).local"
+        defer { MockURLProtocol.unregister(host: host) }
+
+        MockURLProtocol.register(host: host) { req in
+            let payload = "<html><body><h1>503 Service Unavailable</h1></body></html>"
+            let resp = HTTPURLResponse(url: req.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(payload.utf8))
+        }
+
+        let client = makeClient(host: host)
+        do {
+            _ = try await client.fetchQuota()
+            XCTFail("Expected GatewayClientError.httpError(503)")
+        } catch let error as GatewayClientError {
+            guard case .httpError(let statusCode, let message) = error else {
+                XCTFail("Unexpected error variant: \(error)")
+                return
+            }
+            XCTAssertEqual(statusCode, 503)
+            XCTAssertTrue(message.contains("503 Service Unavailable"))
+        }
+    }
+
     func testDecodeDegradedHealthFields() throws {
         let raw = """
         {

@@ -107,4 +107,403 @@ final class AppStoreTests: XCTestCase {
         XCTAssertEqual(store.quota?.ok, false)
         XCTAssertEqual(store.quota?.error, "Quota backend unavailable")
     }
+
+    @MainActor
+    func testChangingGatewayBaseURLClearsTelemetryState() {
+        let cfgURL = tempDir.appendingPathComponent("approver.json")
+        let store = AppStore(
+            approverStore: ApproverConfigStore(configURL: cfgURL),
+            userDefaults: defaults
+        )
+        store.isGatewayOnline = true
+        store.quota = QuotaSummary(ok: true, tier: "Ultra", abuseStatus: nil, buckets: [], error: nil, aiCreditsRemaining: 500)
+
+        store.gatewayBaseURL = "http://127.0.0.1:19999"
+
+        XCTAssertFalse(store.isGatewayOnline)
+        XCTAssertNil(store.health)
+        XCTAssertNil(store.queue)
+        XCTAssertNil(store.runtimeConfig)
+        XCTAssertNil(store.stats)
+        XCTAssertTrue(store.recentRequests.isEmpty)
+        XCTAssertNil(store.quota)
+    }
+
+    private static func waitForSemaphore(_ semaphore: DispatchSemaphore, timeoutSeconds: TimeInterval = 5) async -> Bool {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: semaphore.wait(timeout: .now() + timeoutSeconds) == .success)
+            }
+        }
+    }
+
+    @MainActor
+    func testRefreshFastTelemetryCoalescesConcurrentCalls() async {
+        final class CoalescingRegistry: @unchecked Sendable {
+            static let shared = CoalescingRegistry()
+            private let lock = NSLock()
+            private var handlers: [String: @Sendable (URLRequest) -> (Int, Data)] = [:]
+            func register(host: String, handler: @escaping @Sendable (URLRequest) -> (Int, Data)) {
+                lock.lock(); handlers[host] = handler; lock.unlock()
+            }
+            func unregister(host: String) {
+                lock.lock(); handlers.removeValue(forKey: host); lock.unlock()
+            }
+            func handler(for host: String) -> (@Sendable (URLRequest) -> (Int, Data))? {
+                lock.lock(); defer { lock.unlock() }; return handlers[host]
+            }
+        }
+        final class CoalescingURLProtocol: URLProtocol, @unchecked Sendable {
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func startLoading() {
+                let host = request.url?.host ?? ""
+                guard let handler = CoalescingRegistry.shared.handler(for: host) else {
+                    client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
+                    return
+                }
+                let (code, data) = handler(request)
+                let resp = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
+                client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: data)
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            override func stopLoading() {}
+        }
+
+        final class SharedState: @unchecked Sendable {
+            let firstHealthEntered = DispatchSemaphore(value: 0)
+            let releaseFirstHealth = DispatchSemaphore(value: 0)
+            private let lock = NSLock()
+            private var healthCalls = 0
+            func nextHealthCall() -> Int {
+                lock.lock(); defer { lock.unlock() }
+                healthCalls += 1
+                return healthCalls
+            }
+            var totalHealthCalls: Int {
+                lock.lock(); defer { lock.unlock() }
+                return healthCalls
+            }
+        }
+
+        let host = "coalesce-\(UUID().uuidString.lowercased()).local"
+        let shared = SharedState()
+        defer { CoalescingRegistry.shared.unregister(host: host) }
+
+        let healthPayload: @Sendable (String) -> Data = { version in
+            Data("""
+            {
+              "status": "ok", "service": "gemini-web-api", "version": "\(version)",
+              "client_initialized": true, "auth_status": "ready", "auth_reason": null,
+              "web_task_approvals_enabled": true, "task_approval_watcher_running": false,
+              "task_prefer_conversation_allow": true, "mac_app_approver_version": "0.1.5",
+              "mac_app_approvals_enabled": false, "mac_app_ax_backend": "auto",
+              "chat_only": false, "automatic_transport_fallback": false, "temporary_chat": false,
+              "process_session_models": [], "process_session_max_prompt_bytes": 48000,
+              "process_session_cooldowns": {}, "auth_required": false,
+              "prompt_cache_ttl_seconds": 3600, "sticky_sessions": 0, "sticky_chats": 0,
+              "sticky_hits": 0, "sticky_misses": 0,
+              "concurrency": {"max": 2, "active": 0, "queued": 0, "max_queue": null, "rejected": 0}
+            }
+            """.utf8)
+        }
+
+        CoalescingRegistry.shared.register(host: host) { req in
+            switch req.url?.path {
+            case "/health":
+                let call = shared.nextHealthCall()
+                if call == 1 {
+                    shared.firstHealthEntered.signal()
+                    _ = shared.releaseFirstHealth.wait(timeout: .now() + 5)
+                    return (200, healthPayload("0.1.14"))
+                }
+                return (200, healthPayload("0.1.15"))
+            case "/v1/gateway/queue":
+                return (200, Data(#"{"concurrency":{"max":2,"active":0,"queued":0,"max_queue":null,"rejected":0},"running":[],"queued":[]}"#.utf8))
+            case "/v1/gateway/config":
+                return (200, Data(#"{"max_concurrency":2,"max_queue":null,"queue_timeout_seconds":0,"temporary_chat":false,"prompt_cache_ttl_seconds":3600,"process_session_models":[],"process_session_max_prompt_bytes":48000,"chat_only":false,"web_task_approvals_enabled":true,"mac_app_approvals_enabled":false}"#.utf8))
+            case "/v1/gateway/stats":
+                return (200, Data(#"{"uptime_seconds":10,"concurrency":{"max":2,"active":0,"queued":0,"max_queue":null,"rejected":0},"sticky":{"sessions":0,"chats":0,"hits":0,"misses":0,"hit_rate":0},"totals":{"requests_total":0,"requests_ok":0,"requests_failed":0,"avg_latency_ms":0,"input_tokens_est":0,"output_tokens_est":0,"cached_tokens_est":0,"sticky_hit_rate":0},"by_model":{},"process_session_cooldowns":{}}"#.utf8))
+            case "/v1/gateway/requests":
+                return (200, Data(#"{"count":0,"requests":[]}"#.utf8))
+            default:
+                return (404, Data())
+            }
+        }
+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [CoalescingURLProtocol.self]
+        let session = URLSession(configuration: cfg)
+        let cfgURL = tempDir.appendingPathComponent("approver.json")
+        let store = AppStore(
+            approverStore: ApproverConfigStore(configURL: cfgURL),
+            urlSession: session,
+            userDefaults: defaults
+        )
+        store.gatewayBaseURL = "http://\(host):18090"
+
+        let first = Task { await store.refreshFastTelemetry() }
+        // Wait until first poll is actively suspended inside /health
+        let entered = await Self.waitForSemaphore(shared.firstHealthEntered)
+        XCTAssertTrue(entered)
+
+        // Enqueue a second refresh while the first is in flight
+        let second = Task { await store.refreshFastTelemetry() }
+        await Task.yield()
+
+        // Release the first poll; coalescing loop must run a second pass instead of dropping it
+        shared.releaseFirstHealth.signal()
+        await first.value
+        await second.value
+
+        XCTAssertEqual(shared.totalHealthCalls, 2)
+        XCTAssertEqual(store.health?.version, "0.1.15")
+    }
+
+    @MainActor
+    func testRefreshModulesAndPermissionsCoalescesConcurrentCalls() async throws {
+        final class ModState: @unchecked Sendable {
+            let firstEntered = DispatchSemaphore(value: 0)
+            let releaseFirst = DispatchSemaphore(value: 0)
+            private let lock = NSLock()
+            private var printCalls = 0
+            func nextPrintCall() -> Int {
+                lock.lock(); defer { lock.unlock() }
+                printCalls += 1
+                return printCalls
+            }
+            var totalPrintCalls: Int {
+                lock.lock(); defer { lock.unlock() }
+                return printCalls
+            }
+        }
+
+        let state = ModState()
+        let binDir = tempDir.appendingPathComponent(".local/bin", isDirectory: true)
+        let launchDir = tempDir.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: launchDir, withIntermediateDirectories: true)
+
+        let mgr = ModuleManager(
+            homeDirectory: tempDir,
+            launchAgentsDirectory: launchDir,
+            binDirectory: binDir,
+            uid: 501
+        ) { _, args in
+            if args.first == "print", args.last?.hasSuffix("com.gemini-web-mcp.gateway") == true {
+                let call = state.nextPrintCall()
+                if call == 1 {
+                    return await withCheckedContinuation { cont in
+                        DispatchQueue.global(qos: .userInitiated).async {
+                            state.firstEntered.signal()
+                            _ = state.releaseFirst.wait(timeout: .now() + 5)
+                            cont.resume(returning: CommandOutput(exitCode: 0, stdout: "state = running\npid = 1001\n", stderr: ""))
+                        }
+                    }
+                }
+                return CommandOutput(exitCode: 0, stdout: "state = running\npid = 2002\n", stderr: "")
+            }
+            return CommandOutput(exitCode: 1, stdout: "", stderr: "")
+        }
+
+        let cfgURL = tempDir.appendingPathComponent("approver.json")
+        let store = AppStore(
+            moduleManager: mgr,
+            approverStore: ApproverConfigStore(configURL: cfgURL),
+            userDefaults: defaults
+        )
+
+        let first = Task { await store.refreshModulesAndPermissions() }
+        let entered = await Self.waitForSemaphore(state.firstEntered)
+        XCTAssertTrue(entered)
+
+        let second = Task { await store.refreshModulesAndPermissions() }
+        await Task.yield()
+
+        state.releaseFirst.signal()
+        await first.value
+        await second.value
+
+        XCTAssertEqual(state.totalPrintCalls, 2)
+        XCTAssertEqual(store.modules.first(where: { $0.kind == .api })?.pid, 2002)
+    }
+
+    @MainActor
+    func testRefreshFastTelemetryDoesNotFlicker401Error() async {
+        final class AuthState: @unchecked Sendable {
+            static let shared = AuthState()
+            let queuePaused = DispatchSemaphore(value: 0)
+            let releaseQueue = DispatchSemaphore(value: 0)
+            private let lock = NSLock()
+            private var _return401 = true
+            private var _pauseQueueOnce = false
+            var return401: Bool {
+                get { lock.lock(); defer { lock.unlock() }; return _return401 }
+                set { lock.lock(); _return401 = newValue; lock.unlock() }
+            }
+            var pauseQueueOnce: Bool {
+                get { lock.lock(); defer { lock.unlock() }; return _pauseQueueOnce }
+                set { lock.lock(); _pauseQueueOnce = newValue; lock.unlock() }
+            }
+            func consumePauseQueue() -> Bool {
+                lock.lock(); defer { lock.unlock() }
+                if _pauseQueueOnce {
+                    _pauseQueueOnce = false
+                    return true
+                }
+                return false
+            }
+        }
+        final class Auth401URLProtocol: URLProtocol, @unchecked Sendable {
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func startLoading() {
+                let path = request.url?.path ?? ""
+                let (code, body): (Int, String)
+                if path == "/health" {
+                    code = 200
+                    body = """
+                    {
+                      "status": "ok", "service": "gemini-web-api", "version": "0.1.14",
+                      "client_initialized": true, "auth_status": "ready", "auth_reason": null,
+                      "web_task_approvals_enabled": true, "task_approval_watcher_running": false,
+                      "task_prefer_conversation_allow": true, "mac_app_approver_version": "0.1.5",
+                      "mac_app_approvals_enabled": false, "mac_app_ax_backend": "auto",
+                      "chat_only": false, "automatic_transport_fallback": false, "temporary_chat": false,
+                      "process_session_models": [], "process_session_max_prompt_bytes": 48000,
+                      "process_session_cooldowns": {}, "auth_required": true,
+                      "prompt_cache_ttl_seconds": 3600, "sticky_sessions": 0, "sticky_chats": 0,
+                      "sticky_hits": 0, "sticky_misses": 0,
+                      "concurrency": {"max": 2, "active": 0, "queued": 0, "max_queue": null, "rejected": 0}
+                    }
+                    """
+                } else {
+                    if path == "/v1/gateway/queue", AuthState.shared.consumePauseQueue() {
+                        AuthState.shared.queuePaused.signal()
+                        _ = AuthState.shared.releaseQueue.wait(timeout: .now() + 5)
+                    }
+                    if AuthState.shared.return401 {
+                        code = 401
+                        body = #"{"error":{"message":"Unauthorized"}}"#
+                    } else if path == "/v1/gateway/queue" {
+                        code = 200
+                        body = #"{"concurrency":{"max":2,"active":0,"queued":0,"max_queue":null,"rejected":0},"running":[],"queued":[]}"#
+                    } else if path == "/v1/gateway/config" {
+                        code = 200
+                        body = #"{"max_concurrency":2,"max_queue":null,"queue_timeout_seconds":0,"temporary_chat":false,"prompt_cache_ttl_seconds":3600,"process_session_models":[],"process_session_max_prompt_bytes":48000,"chat_only":false,"web_task_approvals_enabled":true,"mac_app_approvals_enabled":false}"#
+                    } else if path == "/v1/gateway/stats" {
+                        code = 200
+                        body = #"{"uptime_seconds":10,"concurrency":{"max":2,"active":0,"queued":0,"max_queue":null,"rejected":0},"sticky":{"sessions":0,"chats":0,"hits":0,"misses":0,"hit_rate":0},"totals":{"requests_total":0,"requests_ok":0,"requests_failed":0,"avg_latency_ms":0,"input_tokens_est":0,"output_tokens_est":0,"cached_tokens_est":0,"sticky_hit_rate":0},"by_model":{},"process_session_cooldowns":{}}"#
+                    } else {
+                        code = 200
+                        body = #"{"count":0,"requests":[]}"#
+                    }
+                }
+                let resp = HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
+                client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(body.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            override func stopLoading() {}
+        }
+
+        AuthState.shared.return401 = true
+        AuthState.shared.pauseQueueOnce = false
+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [Auth401URLProtocol.self]
+        let session = URLSession(configuration: cfg)
+        let cfgURL = tempDir.appendingPathComponent("approver.json")
+        let store = AppStore(
+            approverStore: ApproverConfigStore(configURL: cfgURL),
+            urlSession: session,
+            userDefaults: defaults
+        )
+
+        // First poll establishes HTTP 401 banner
+        await store.refreshFastTelemetry()
+        XCTAssertTrue(store.lastError?.contains("401") == true)
+
+        // Second poll: pause after /health succeeds; 401 error must NOT have been cleared mid-poll
+        AuthState.shared.pauseQueueOnce = true
+        let secondPoll = Task { await store.refreshFastTelemetry() }
+        let paused = await Self.waitForSemaphore(AuthState.shared.queuePaused)
+        XCTAssertTrue(paused)
+        XCTAssertTrue(store.lastError?.contains("401") == true, "401 banner must not flicker to nil after /health")
+
+        AuthState.shared.releaseQueue.signal()
+        await secondPoll.value
+        XCTAssertTrue(store.lastError?.contains("401") == true)
+
+        // Once auth succeeds, telemetry error clears
+        AuthState.shared.return401 = false
+        await store.refreshFastTelemetry()
+        XCTAssertNil(store.lastError)
+    }
+
+    @MainActor
+    func testRefreshQuotaDoesNotWriteStaleDataOrErrorAfterOfflineTransition() async {
+        final class OfflineQuotaState: @unchecked Sendable {
+            static let shared = OfflineQuotaState()
+            let requestEntered = DispatchSemaphore(value: 0)
+            let releaseRequest = DispatchSemaphore(value: 0)
+            private let lock = NSLock()
+            private var _shouldFail = false
+            var shouldFail: Bool {
+                get { lock.lock(); defer { lock.unlock() }; return _shouldFail }
+                set { lock.lock(); _shouldFail = newValue; lock.unlock() }
+            }
+        }
+        final class OfflineQuotaURLProtocol: URLProtocol, @unchecked Sendable {
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func startLoading() {
+                OfflineQuotaState.shared.requestEntered.signal()
+                _ = OfflineQuotaState.shared.releaseRequest.wait(timeout: .now() + 5)
+                if OfflineQuotaState.shared.shouldFail {
+                    client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
+                    return
+                }
+                let body = #"{"ok": true, "data": {"ai_credits_remaining": 4200}, "error": null}"#
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(body.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            override func stopLoading() {}
+        }
+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [OfflineQuotaURLProtocol.self]
+        let session = URLSession(configuration: cfg)
+        let cfgURL = tempDir.appendingPathComponent("approver.json")
+        let store = AppStore(
+            approverStore: ApproverConfigStore(configURL: cfgURL),
+            urlSession: session,
+            userDefaults: defaults
+        )
+
+        // Case 1: success response arrives after gateway goes offline -> ignored
+        OfflineQuotaState.shared.shouldFail = false
+        store.isGatewayOnline = true
+        let successTask = Task { await store.refreshQuota() }
+        let entered1 = await Self.waitForSemaphore(OfflineQuotaState.shared.requestEntered)
+        XCTAssertTrue(entered1)
+        store.isGatewayOnline = false
+        OfflineQuotaState.shared.releaseRequest.signal()
+        await successTask.value
+        XCTAssertNil(store.quota)
+
+        // Case 2: network failure arrives after gateway goes offline -> no stale error written
+        OfflineQuotaState.shared.shouldFail = true
+        store.isGatewayOnline = true
+        let errorTask = Task { await store.refreshQuota() }
+        let entered2 = await Self.waitForSemaphore(OfflineQuotaState.shared.requestEntered)
+        XCTAssertTrue(entered2)
+        store.isGatewayOnline = false
+        OfflineQuotaState.shared.releaseRequest.signal()
+        await errorTask.value
+        XCTAssertNil(store.quota)
+    }
 }

@@ -12,7 +12,10 @@ public final class AppStore {
             if Self.isValidGatewayURL(trimmed) {
                 userDefaults.set(trimmed, forKey: Self.baseURLDefaultsKey)
             }
-            connectionGeneration &+= 1
+            if gatewayBaseURL != oldValue {
+                connectionGeneration &+= 1
+                clearTelemetryState()
+            }
         }
     }
     public var apiKey: String = "" {
@@ -51,7 +54,11 @@ public final class AppStore {
     private var fastPollTask: Task<Void, Never>?
     private var slowPollTask: Task<Void, Never>?
     private var isPollingFast: Bool = false
+    private var pendingFastRefresh: Bool = false
+    private var fastRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
     private var isRefreshingModules: Bool = false
+    private var pendingModulesRefresh: Bool = false
+    private var modulesRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
     private var connectionGeneration: UInt64 = 0
     private var approverConfigVersion: UInt64 = 0
     private var lastErrorWasTelemetry: Bool = false
@@ -144,10 +151,44 @@ public final class AppStore {
     }
 
     public func refreshFastTelemetry() async {
-        guard !isPollingFast else { return }
+        while isPollingFast {
+            pendingFastRefresh = true
+            let completed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                fastRefreshWaiters.append(continuation)
+            }
+            if completed || Task.isCancelled {
+                return
+            }
+        }
         isPollingFast = true
-        defer { isPollingFast = false }
+        defer {
+            isPollingFast = false
+            if !fastRefreshWaiters.isEmpty {
+                let remaining = fastRefreshWaiters
+                fastRefreshWaiters.removeAll()
+                for waiter in remaining {
+                    waiter.resume(returning: false)
+                }
+            }
+        }
 
+        while true {
+            pendingFastRefresh = false
+            let cycleWaiters = fastRefreshWaiters
+            fastRefreshWaiters.removeAll()
+
+            await performFastTelemetryOnce()
+
+            for waiter in cycleWaiters {
+                waiter.resume(returning: true)
+            }
+            if !pendingFastRefresh || Task.isCancelled {
+                break
+            }
+        }
+    }
+
+    private func performFastTelemetryOnce() async {
         let gen = connectionGeneration
         guard let client = makeClient() else {
             clearTelemetryState()
@@ -161,10 +202,6 @@ public final class AppStore {
             health = h
             isGatewayOnline = true
             lastUpdatedAt = Date()
-            if lastErrorWasTelemetry {
-                lastError = nil
-                lastErrorWasTelemetry = false
-            }
         } catch {
             guard gen == connectionGeneration else { return }
             clearTelemetryState()
@@ -208,6 +245,9 @@ public final class AppStore {
         if authFailed {
             lastError = "Gateway requires GEMINI_GATEWAY_API_KEY (HTTP 401). Set API Key in Permissions & Auth."
             lastErrorWasTelemetry = true
+        } else if lastErrorWasTelemetry {
+            lastError = nil
+            lastErrorWasTelemetry = false
         }
         lastUpdatedAt = Date()
     }
@@ -220,6 +260,10 @@ public final class AppStore {
         stats = nil
         recentRequests = []
         quota = nil
+        if lastErrorWasTelemetry {
+            lastError = nil
+            lastErrorWasTelemetry = false
+        }
     }
 
     private static func isUnauthorized(_ error: Error) -> Bool {
@@ -234,10 +278,10 @@ public final class AppStore {
         guard isGatewayOnline, let client = makeClient() else { return }
         do {
             let q = try await client.fetchQuota()
-            guard gen == connectionGeneration else { return }
+            guard gen == connectionGeneration, isGatewayOnline else { return }
             quota = q
         } catch {
-            guard gen == connectionGeneration else { return }
+            guard gen == connectionGeneration, isGatewayOnline else { return }
             quota = QuotaSummary(
                 ok: false,
                 tier: quota?.tier,
@@ -249,10 +293,44 @@ public final class AppStore {
     }
 
     public func refreshModulesAndPermissions() async {
-        guard !isRefreshingModules else { return }
+        while isRefreshingModules {
+            pendingModulesRefresh = true
+            let completed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                modulesRefreshWaiters.append(continuation)
+            }
+            if completed || Task.isCancelled {
+                return
+            }
+        }
         isRefreshingModules = true
-        defer { isRefreshingModules = false }
+        defer {
+            isRefreshingModules = false
+            if !modulesRefreshWaiters.isEmpty {
+                let remaining = modulesRefreshWaiters
+                modulesRefreshWaiters.removeAll()
+                for waiter in remaining {
+                    waiter.resume(returning: false)
+                }
+            }
+        }
 
+        while true {
+            pendingModulesRefresh = false
+            let cycleWaiters = modulesRefreshWaiters
+            modulesRefreshWaiters.removeAll()
+
+            await performModulesAndPermissionsOnce()
+
+            for waiter in cycleWaiters {
+                waiter.resume(returning: true)
+            }
+            if !pendingModulesRefresh || Task.isCancelled {
+                break
+            }
+        }
+    }
+
+    private func performModulesAndPermissionsOnce() async {
         let cfgVersion = approverConfigVersion
         let mods = await moduleManager.statusAll()
         let mgr = moduleManager

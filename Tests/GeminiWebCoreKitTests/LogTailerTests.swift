@@ -79,6 +79,67 @@ final class LogTailerTests: XCTestCase {
         XCTAssertEqual(nonLoguruPipes.message, "component | not-a-level | payload with pipes")
     }
 
+    func testParseBracketTimestampedApproverWarningsAndBanners() {
+        let tailer = LogTailer()
+
+        let warning = tailer.parse(
+            line: "[2026-12-17 14:23:05] WARNING: Accessibility permission missing for Gemini.app",
+            index: 0,
+            source: .approver
+        )
+        XCTAssertEqual(warning.timestamp, "14:23:05")
+        XCTAssertEqual(warning.level, .warning)
+        XCTAssertEqual(warning.message, "WARNING: Accessibility permission missing for Gemini.app")
+
+        let banner = tailer.parse(
+            line: "[2026-12-17 14:23:06] gemini-auto-approve v0.1.5 watching Gemini.app",
+            index: 1,
+            source: .approver
+        )
+        XCTAssertEqual(banner.timestamp, "14:23:06")
+        XCTAssertEqual(banner.level, .success)
+        XCTAssertEqual(banner.category, "lifecycle")
+        XCTAssertEqual(banner.message, "gemini-auto-approve v0.1.5 watching Gemini.app")
+
+        let approved = tailer.parse(
+            line: "[2026-12-17 14:23:07] [APPROVED] Always allow clicked on Gemini.app",
+            index: 2,
+            source: .approver
+        )
+        XCTAssertEqual(approved.timestamp, "14:23:07")
+        XCTAssertEqual(approved.level, .success)
+        XCTAssertEqual(approved.category, "approver")
+        XCTAssertEqual(approved.message, "[APPROVED] Always allow clicked on Gemini.app")
+
+        let unverified = tailer.parse(
+            line: "[2026-12-17 14:23:08] [UNVERIFIED] Button still visible after click",
+            index: 3,
+            source: .approver
+        )
+        XCTAssertEqual(unverified.timestamp, "14:23:08")
+        XCTAssertEqual(unverified.level, .warning)
+        XCTAssertEqual(unverified.category, "approver")
+        XCTAssertEqual(unverified.message, "[UNVERIFIED] Button still visible after click")
+
+        let errorLine = tailer.parse(
+            line: "[2026-12-17 14:23:09] ERROR: AXUIElement copy failed",
+            index: 4,
+            source: .approver
+        )
+        XCTAssertEqual(errorLine.timestamp, "14:23:09")
+        XCTAssertEqual(errorLine.level, .error)
+        XCTAssertEqual(errorLine.message, "ERROR: AXUIElement copy failed")
+
+        let infoLine = tailer.parse(
+            line: "[2026-12-17 14:23:10] Idle scan complete",
+            index: 5,
+            source: .approver
+        )
+        XCTAssertEqual(infoLine.timestamp, "14:23:10")
+        XCTAssertEqual(infoLine.level, .info)
+        XCTAssertEqual(infoLine.message, "Idle scan complete")
+    }
+
     func testTailPreservesUTF8ChineseLinesWhenSeekingMidFile() throws {
         let logURL = tempDir.appendingPathComponent("utf8.log")
         var content = ""

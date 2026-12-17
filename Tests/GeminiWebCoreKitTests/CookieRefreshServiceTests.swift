@@ -88,6 +88,18 @@ final class CookieRefreshServiceTests: XCTestCase {
         let redacted = svc.runOnceSync(mode: "interactive")
         XCTAssertFalse(redacted.ok)
         XCTAssertTrue(redacted.error?.contains("redacted") == true)
+
+        for token in ["__Secure-3PSID=abc", "Set-Cookie: foo=bar", "SAPISID=xyz", "SNlM0e=tok"] {
+            let s = """
+            #!/bin/sh
+            echo 'failed: \(token)' >&2
+            exit 1
+            """
+            try Data(s.utf8).write(to: cli)
+            let res = svc.runOnceSync(mode: "interactive")
+            XCTAssertFalse(res.ok)
+            XCTAssertTrue(res.error?.contains("redacted") == true, "Expected redaction for \(token)")
+        }
     }
 
     func testRunOnceChecksCacheMtimeAdvancementAndRespectsGeminiCookiePath() throws {
@@ -156,5 +168,34 @@ final class CookieRefreshServiceTests: XCTestCase {
         XCTAssertFalse(status.ok)
         XCTAssertEqual(status.verified, false)
         XCTAssertTrue(status.error?.contains("timed out") == true)
+    }
+
+    func testRunOnceDoesNotDeadlockWhenGrandchildInheritsPipeFDs() throws {
+        let cli = tempDir.appendingPathComponent("grandchild-cli")
+        let statusURL = tempDir.appendingPathComponent("state/status.json")
+        let cacheURL = tempDir.appendingPathComponent("cookies/.cli_browser_session.json")
+        try FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        let script = """
+        #!/bin/sh
+        echo '{}' > "\(cacheURL.path)"
+        /bin/sleep 5 &
+        exit 0
+        """
+        try Data(script.utf8).write(to: cli)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cli.path)
+
+        let svc = CookieRefreshService(
+            cliURL: cli,
+            statusFileURL: statusURL,
+            cookieCacheURL: cacheURL,
+            timeoutSeconds: 10
+        )
+        let start = Date()
+        let status = svc.runOnceSync(mode: "once")
+        let elapsed = Date().timeIntervalSince(start)
+        XCTAssertTrue(status.ok)
+        XCTAssertEqual(status.verified, true)
+        XCTAssertLessThan(elapsed, 3.0)
     }
 }
