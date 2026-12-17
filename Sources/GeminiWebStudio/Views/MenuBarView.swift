@@ -17,9 +17,10 @@ struct MenuBarView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
                 StatusBadge(
-                    text: store.isGatewayOnline ? "Online" : "Offline",
-                    tone: store.isGatewayOnline ? .positive : .negative
+                    text: !store.isGatewayOnline ? "Offline" : (isDegraded ? "Degraded" : "Online"),
+                    tone: !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
                 )
             }
 
@@ -105,9 +106,11 @@ struct MenuBarView: View {
             }
 
             HStack {
-                Text("Updated \(Formatters.relativeTime(store.lastUpdatedAt))")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                TimelineView(.periodic(from: .now, by: 5)) { context in
+                    Text("Updated \(Formatters.relativeTime(store.lastUpdatedAt, relativeTo: context.date))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Quit") {
                     NSApp.terminate(nil)

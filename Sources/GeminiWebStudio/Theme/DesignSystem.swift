@@ -160,9 +160,15 @@ enum Formatters {
         return "\(s)s"
     }
 
-    static func relativeTime(_ date: Date?) -> String {
+    private static let clockStyle = Date.VerbatimFormatStyle(
+        format: "\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
+        timeZone: .autoupdatingCurrent,
+        calendar: .autoupdatingCurrent
+    )
+
+    static func relativeTime(_ date: Date?, relativeTo now: Date = Date()) -> String {
         guard let date else { return "Never" }
-        let delta = Int(Date().timeIntervalSince(date))
+        let delta = Int(now.timeIntervalSince(date))
         if delta < 5 { return "Just now" }
         if delta < 60 { return "\(delta)s ago" }
         if delta < 3600 { return "\(delta / 60)m ago" }
@@ -170,10 +176,7 @@ enum Formatters {
     }
 
     static func clockTime(_ epoch: Double) -> String {
-        let date = Date(timeIntervalSince1970: epoch)
-        let fmt = DateFormatter()
-        fmt.dateFormat = "HH:mm:ss"
-        return fmt.string(from: date)
+        Date(timeIntervalSince1970: epoch).formatted(clockStyle)
     }
 
     static func percent(_ ratio: Double) -> String {

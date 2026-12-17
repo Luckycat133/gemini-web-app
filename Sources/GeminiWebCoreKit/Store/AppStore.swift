@@ -8,7 +8,10 @@ public final class AppStore {
 
     public var gatewayBaseURL: String {
         didSet {
-            UserDefaults.standard.set(gatewayBaseURL, forKey: Self.baseURLDefaultsKey)
+            let trimmed = gatewayBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            if Self.isValidGatewayURL(trimmed) {
+                userDefaults.set(trimmed, forKey: Self.baseURLDefaultsKey)
+            }
             connectionGeneration &+= 1
         }
     }
@@ -43,12 +46,33 @@ public final class AppStore {
     private let permissionsService: PermissionsService
     private let logTailer: LogTailer
     private let urlSession: URLSession
+    private let userDefaults: UserDefaults
 
     private var fastPollTask: Task<Void, Never>?
     private var slowPollTask: Task<Void, Never>?
     private var isPollingFast: Bool = false
+    private var isRefreshingModules: Bool = false
     private var connectionGeneration: UInt64 = 0
+    private var approverConfigVersion: UInt64 = 0
     private var lastErrorWasTelemetry: Bool = false
+
+    public nonisolated static func validatedGatewayURL(_ raw: String) -> URL? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let components = URLComponents(string: trimmed),
+              let scheme = components.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              let host = components.host, !host.isEmpty,
+              let url = components.url
+        else {
+            return nil
+        }
+        return url
+    }
+
+    public nonisolated static func isValidGatewayURL(_ raw: String) -> Bool {
+        validatedGatewayURL(raw) != nil
+    }
 
     public init(
         moduleManager: ModuleManager = ModuleManager(),
@@ -56,11 +80,17 @@ public final class AppStore {
         cookieService: CookieRefreshService = CookieRefreshService(),
         permissionsService: PermissionsService = PermissionsService(),
         logTailer: LogTailer = LogTailer(),
-        urlSession: URLSession = .shared
+        urlSession: URLSession = .shared,
+        userDefaults: UserDefaults = .standard
     ) {
-        let savedURL = UserDefaults.standard.string(forKey: Self.baseURLDefaultsKey)?
+        self.userDefaults = userDefaults
+        let savedURL = userDefaults.string(forKey: Self.baseURLDefaultsKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        self.gatewayBaseURL = (savedURL?.isEmpty == false) ? savedURL! : "http://127.0.0.1:18090"
+        if let savedURL, Self.isValidGatewayURL(savedURL) {
+            self.gatewayBaseURL = savedURL
+        } else {
+            self.gatewayBaseURL = "http://127.0.0.1:18090"
+        }
         self.moduleManager = moduleManager
         self.approverStore = approverStore
         self.cookieService = cookieService
@@ -71,11 +101,7 @@ public final class AppStore {
     }
 
     private func makeClient() -> GatewayClient? {
-        guard let url = URL(string: gatewayBaseURL),
-              let scheme = url.scheme?.lowercased(),
-              (scheme == "http" || scheme == "https"),
-              let host = url.host, !host.isEmpty
-        else { return nil }
+        guard let url = Self.validatedGatewayURL(gatewayBaseURL) else { return nil }
         return GatewayClient(baseURL: url, apiKey: apiKey.isEmpty ? nil : apiKey, session: urlSession)
     }
 
@@ -206,12 +232,28 @@ public final class AppStore {
     public func refreshQuota() async {
         let gen = connectionGeneration
         guard isGatewayOnline, let client = makeClient() else { return }
-        if let q = try? await client.fetchQuota(), gen == connectionGeneration {
+        do {
+            let q = try await client.fetchQuota()
+            guard gen == connectionGeneration else { return }
             quota = q
+        } catch {
+            guard gen == connectionGeneration else { return }
+            quota = QuotaSummary(
+                ok: false,
+                tier: quota?.tier,
+                abuseStatus: quota?.abuseStatus,
+                buckets: [],
+                error: error.localizedDescription
+            )
         }
     }
 
     public func refreshModulesAndPermissions() async {
+        guard !isRefreshingModules else { return }
+        isRefreshingModules = true
+        defer { isRefreshingModules = false }
+
+        let cfgVersion = approverConfigVersion
         let mods = await moduleManager.statusAll()
         let mgr = moduleManager
         let permsSvc = permissionsService
@@ -227,7 +269,9 @@ public final class AppStore {
         modules = mods
         mcpClients = clients
         permissions = perms
-        approverConfig = cfg
+        if cfgVersion == approverConfigVersion {
+            approverConfig = cfg
+        }
     }
 
     public func refreshLogs() async {
@@ -240,11 +284,14 @@ public final class AppStore {
     }
 
     public func updateGatewayConfig(_ patch: GatewayConfigPatch) async {
+        guard !isSavingConfig else { return }
+        let gen = connectionGeneration
         guard let client = makeClient() else { return }
         isSavingConfig = true
         defer { isSavingConfig = false }
         do {
             let updated = try await client.patchConfig(patch)
+            guard gen == connectionGeneration else { return }
             runtimeConfig = updated
             if patch.webTaskApprovalsEnabled != nil || patch.taskPreferConversationAllow != nil {
                 lastBanner = "Updated Web Task Auto-Approval (enabled=\(updated.webTaskApprovalsEnabled ? "on" : "off"), prefer_conversation_allow=\((updated.taskPreferConversationAllow ?? true) ? "on" : "off"))."
@@ -252,8 +299,10 @@ public final class AppStore {
                 lastBanner = "Updated gateway scheduler (concurrency=\(updated.maxConcurrency), max_queue=\(updated.maxQueue.map(String.init) ?? "unbounded"))."
             }
             lastError = nil
+            lastErrorWasTelemetry = false
             await refreshFastTelemetry()
         } catch {
+            guard gen == connectionGeneration else { return }
             lastError = error.localizedDescription
             lastErrorWasTelemetry = false
         }
@@ -285,6 +334,7 @@ public final class AppStore {
         defer { mutatingModules.remove(.approve) }
         do {
             try approverStore.save(config)
+            approverConfigVersion &+= 1
             approverConfig = config
             if restartIfRunning,
                modules.first(where: { $0.kind == .approve })?.state == .running {
@@ -344,5 +394,6 @@ public final class AppStore {
 
     public func clearError() {
         lastError = nil
+        lastErrorWasTelemetry = false
     }
 }

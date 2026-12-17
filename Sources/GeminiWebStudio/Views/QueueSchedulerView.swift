@@ -27,6 +27,18 @@ struct QueueSchedulerView: View {
         }
     }
 
+    private var parsedTimeout: Double? {
+        let trimmed = draftTimeoutText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let value = Double(trimmed),
+              value.isFinite,
+              value >= 0
+        else {
+            return nil
+        }
+        return value
+    }
+
     private var schedulerConfigCard: some View {
         SectionCard(
             title: "Live Concurrency & Queue Policy",
@@ -40,8 +52,8 @@ struct QueueSchedulerView: View {
                     .disabled(store.isSavingConfig)
 
                     Button {
+                        guard let parsed = parsedTimeout else { return }
                         Task {
-                            let parsed = Double(draftTimeoutText.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
                             let clampedTimeout = min(3600, max(0, parsed))
                             draftTimeoutText = clampedTimeout.truncatingRemainder(dividingBy: 1) == 0
                                 ? String(Int(clampedTimeout))
@@ -62,7 +74,7 @@ struct QueueSchedulerView: View {
                         }
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(store.isSavingConfig || !store.isGatewayOnline)
+                    .disabled(store.isSavingConfig || !store.isGatewayOnline || parsedTimeout == nil)
                 }
             }
         ) {
@@ -121,23 +133,33 @@ struct QueueSchedulerView: View {
                 Divider()
 
                 HStack(spacing: 16) {
-                    HStack(spacing: 8) {
-                        Text("Queue Timeout (s)")
-                            .font(.callout)
-                        TextField("0", text: $draftTimeoutText)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(width: 80)
-                            .monospacedDigit()
-                        Text("(0 = no wait limit)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text("Queue Timeout (s)")
+                                .font(.callout)
+                            TextField("0", text: $draftTimeoutText)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 80)
+                                .monospacedDigit()
+                            Text("(0 = no wait limit)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if parsedTimeout == nil {
+                            Text("Enter a valid non-negative number (0–3600)")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
                     }
                     Spacer()
                     if let cfg = store.runtimeConfig {
                         HStack(spacing: 8) {
                             StatusBadge(text: cfg.temporaryChat ? "Temp Chat: ON" : "Temp Chat: OFF", tone: cfg.temporaryChat ? .positive : .neutral)
-                            StatusBadge(text: "TTL \(cfg.promptCacheTTLSeconds / 60)m", tone: .accent)
-                            StatusBadge(text: "PS \(cfg.processSessionModels.joined(separator: "/"))", tone: .neutral)
+                            StatusBadge(text: formatTTL(cfg.promptCacheTTLSeconds), tone: .accent)
+                            StatusBadge(
+                                text: cfg.processSessionModels.isEmpty ? "PS None" : "PS \(cfg.processSessionModels.joined(separator: "/"))",
+                                tone: .neutral
+                            )
                         }
                     }
                 }
@@ -231,6 +253,16 @@ struct QueueSchedulerView: View {
         }
         .padding(10)
         .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func formatTTL(_ ttl: Int) -> String {
+        if ttl < 60 {
+            return "TTL \(ttl)s"
+        }
+        if ttl % 60 == 0 {
+            return "TTL \(ttl / 60)m"
+        }
+        return "TTL \(ttl / 60)m \(ttl % 60)s"
     }
 
     private func syncDraftFromStore(force: Bool) {

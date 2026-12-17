@@ -374,5 +374,117 @@ final class GatewayClientTests: XCTestCase {
         XCTAssertEqual(health.webTaskApprovals?.activeTasks, 2)
         XCTAssertEqual(health.webTaskApprovals?.approvedTotal, 5)
         XCTAssertEqual(health.webTaskApprovals?.recentApprovals.first?.chatId, "c_abc123")
+        XCTAssertFalse(health.isDegraded)
+    }
+
+    func testFetchQuotaParsesLiveCore0111Schema() async throws {
+        let host = "quota-live-\(UUID().uuidString.lowercased()).local"
+        defer { MockURLProtocol.unregister(host: host) }
+
+        MockURLProtocol.register(host: host) { req in
+            let payload = """
+            {
+              "ok": true,
+              "data": {
+                "tier": {"id": "ultra", "label": "Google AI Ultra"},
+                "ai_credits_remaining": 12500,
+                "current_5h": {
+                  "remaining_credits": 420,
+                  "total_credits": 500,
+                  "usage_percentage": 16.0,
+                  "reset_at": "2026-12-17T10:00:00Z"
+                },
+                "weekly": {
+                  "remaining_credits": 3200,
+                  "total_credits": 4000,
+                  "usage_percentage": 20.0,
+                  "reset_at": "2026-12-22T00:00:00Z"
+                }
+              },
+              "error": null
+            }
+            """
+            let resp = HTTPURLResponse(url: req.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(payload.utf8))
+        }
+
+        let client = makeClient(host: host)
+        let quota = try await client.fetchQuota()
+        XCTAssertTrue(quota.ok)
+        XCTAssertEqual(quota.tier, "Google AI Ultra")
+        XCTAssertEqual(quota.aiCreditsRemaining, 12500)
+        XCTAssertNil(quota.error)
+        XCTAssertEqual(quota.buckets.count, 3)
+
+        XCTAssertEqual(quota.buckets[0].id, "current_5h")
+        XCTAssertEqual(quota.buckets[0].remaining, 420)
+        XCTAssertEqual(quota.buckets[0].limit, 500)
+        XCTAssertEqual(quota.buckets[0].usagePercentage, 16.0)
+        XCTAssertEqual(quota.buckets[0].resetAt, "2026-12-17T10:00:00Z")
+
+        XCTAssertEqual(quota.buckets[1].id, "weekly")
+        XCTAssertEqual(quota.buckets[1].remaining, 3200)
+        XCTAssertEqual(quota.buckets[1].limit, 4000)
+        XCTAssertEqual(quota.buckets[1].usagePercentage, 20.0)
+
+        XCTAssertEqual(quota.buckets[2].id, "ai_credits")
+        XCTAssertEqual(quota.buckets[2].remaining, 12500)
+    }
+
+    func testFetchQuotaDecodesHTTP503JSONErrorBody() async throws {
+        let host = "quota-503-\(UUID().uuidString.lowercased()).local"
+        defer { MockURLProtocol.unregister(host: host) }
+
+        MockURLProtocol.register(host: host) { req in
+            let payload = #"{"ok": false, "data": null, "error": "Gemini session cookies expired"}"#
+            let resp = HTTPURLResponse(url: req.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(payload.utf8))
+        }
+
+        let client = makeClient(host: host)
+        let quota = try await client.fetchQuota()
+        XCTAssertFalse(quota.ok)
+        XCTAssertTrue(quota.buckets.isEmpty)
+        XCTAssertEqual(quota.error, "Gemini session cookies expired")
+    }
+
+    func testDecodeDegradedHealthFields() throws {
+        let raw = """
+        {
+          "status": "degraded",
+          "service": "gemini-web-api",
+          "version": "0.1.14",
+          "client_initialized": false,
+          "auth_status": "expired",
+          "auth_reason": "cookie_expired",
+          "web_task_approvals_enabled": true,
+          "task_approval_watcher_running": false,
+          "task_prefer_conversation_allow": true,
+          "mac_app_approver_version": "0.1.4",
+          "mac_app_approvals_enabled": false,
+          "mac_app_ax_backend": "auto",
+          "chat_only": false,
+          "automatic_transport_fallback": false,
+          "temporary_chat": true,
+          "process_session_models": [],
+          "process_session_max_prompt_bytes": 700000,
+          "process_session_cooldowns": {},
+          "auth_required": false,
+          "prompt_cache_ttl_seconds": 3600,
+          "sticky_sessions": 0,
+          "sticky_chats": 0,
+          "sticky_hits": 0,
+          "sticky_misses": 0,
+          "concurrency": {"max": 2, "active": 1, "queued": 2, "max_queue": null, "rejected": 0},
+          "degraded_reasons": ["auth_expired", "queue_stalled"],
+          "oldest_running_ms": 45200,
+          "oldest_queued_ms": 18500
+        }
+        """
+        let health = try JSONDecoder().decode(GatewayHealth.self, from: Data(raw.utf8))
+        XCTAssertTrue(health.isDegraded)
+        XCTAssertEqual(health.degradedReasons, ["auth_expired", "queue_stalled"])
+        XCTAssertEqual(health.oldestRunningMs, 45200)
+        XCTAssertEqual(health.oldestQueuedMs, 18500)
     }
 }

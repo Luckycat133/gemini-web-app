@@ -83,6 +83,13 @@ public struct GatewayHealth: Codable, Sendable, Equatable {
     public let stickyHits: Int
     public let stickyMisses: Int
     public let concurrency: ConcurrencySnapshot
+    public let degradedReasons: [String]?
+    public let oldestRunningMs: Int?
+    public let oldestQueuedMs: Int?
+
+    public var isDegraded: Bool {
+        status.lowercased() != "ok" || !(degradedReasons?.isEmpty ?? true)
+    }
 
     enum CodingKeys: String, CodingKey {
         case status, service, version, concurrency
@@ -108,6 +115,9 @@ public struct GatewayHealth: Codable, Sendable, Equatable {
         case stickyChats = "sticky_chats"
         case stickyHits = "sticky_hits"
         case stickyMisses = "sticky_misses"
+        case degradedReasons = "degraded_reasons"
+        case oldestRunningMs = "oldest_running_ms"
+        case oldestQueuedMs = "oldest_queued_ms"
     }
 }
 
@@ -333,13 +343,22 @@ public struct QuotaBucket: Sendable, Equatable, Identifiable {
     public let remaining: Int?
     public let limit: Int?
     public let resetAt: String?
+    public let usagePercentage: Double?
 
-    public init(id: String, label: String, remaining: Int?, limit: Int?, resetAt: String?) {
+    public init(
+        id: String,
+        label: String,
+        remaining: Int?,
+        limit: Int?,
+        resetAt: String?,
+        usagePercentage: Double? = nil
+    ) {
         self.id = id
         self.label = label
         self.remaining = remaining
         self.limit = limit
         self.resetAt = resetAt
+        self.usagePercentage = usagePercentage
     }
 }
 
@@ -349,12 +368,21 @@ public struct QuotaSummary: Sendable, Equatable {
     public let abuseStatus: String?
     public let buckets: [QuotaBucket]
     public let error: String?
+    public let aiCreditsRemaining: Int?
 
-    public init(ok: Bool, tier: String?, abuseStatus: String?, buckets: [QuotaBucket], error: String?) {
+    public init(
+        ok: Bool,
+        tier: String?,
+        abuseStatus: String?,
+        buckets: [QuotaBucket],
+        error: String?,
+        aiCreditsRemaining: Int? = nil
+    ) {
         self.ok = ok
         self.tier = tier
         self.abuseStatus = abuseStatus
         self.buckets = buckets
         self.error = error
+        self.aiCreditsRemaining = aiCreditsRemaining
     }
 }

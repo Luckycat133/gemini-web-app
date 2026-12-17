@@ -57,6 +57,7 @@ struct LogsView: View {
                     Text("hydrogen").tag("hydrogen")
                     Text("neon").tag("neon")
                     Text("carbon").tag("carbon")
+                    Text("argon").tag("argon")
                 }
                 .labelsHidden()
                 .frame(width: 112)

@@ -58,6 +58,25 @@ final class LogTailerTests: XCTestCase {
             source: .gateway
         )
         XCTAssertEqual(errAccess.level, .error)
+
+        let unverified = tailer.parse(
+            line: "[UNVERIFIED] Clicked allow | card still visible | retry pending",
+            index: 5,
+            source: .approver
+        )
+        XCTAssertEqual(unverified.level, .warning)
+        XCTAssertEqual(unverified.category, "approver")
+        XCTAssertNil(unverified.timestamp)
+
+        let nonLoguruPipes = tailer.parse(
+            line: "component | not-a-level | payload with pipes",
+            index: 6,
+            source: .gateway
+        )
+        XCTAssertEqual(nonLoguruPipes.level, .info)
+        XCTAssertNil(nonLoguruPipes.timestamp)
+        XCTAssertEqual(nonLoguruPipes.category, "gateway")
+        XCTAssertEqual(nonLoguruPipes.message, "component | not-a-level | payload with pipes")
     }
 
     func testTailPreservesUTF8ChineseLinesWhenSeekingMidFile() throws {

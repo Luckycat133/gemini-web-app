@@ -58,31 +58,36 @@ public struct LogTailer: Sendable {
         // Loguru format: "2026-12-15 23:22:47.391 | SUCCESS  | gemini_webapi.client:init:346 - Message"
         let parts = trimmed.components(separatedBy: " | ")
         if parts.count >= 3 {
-            let ts = extractClockTime(from: parts[0])
             let lvlToken = parts[1].trimmingCharacters(in: .whitespaces).uppercased()
-            let rest = parts.dropFirst(2).joined(separator: " | ")
-            let (cat, msg): (String, String) = {
-                if let sep = rest.range(of: " - ") {
-                    let c = String(rest[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces)
-                    let m = String(rest[sep.upperBound...]).trimmingCharacters(in: .whitespaces)
-                    return (c, m)
-                }
-                return (source.displayName, rest)
-            }()
-            return ParsedLogEntry(
-                id: index,
-                source: source,
-                timestamp: ts,
-                level: mapLevel(lvlToken),
-                category: cat,
-                message: msg,
-                rawLine: line
-            )
+            if let level = mapKnownLevel(lvlToken) {
+                let ts = extractClockTime(from: parts[0])
+                let rest = parts.dropFirst(2).joined(separator: " | ")
+                let (cat, msg): (String, String) = {
+                    if let sep = rest.range(of: " - ") {
+                        let c = String(rest[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces)
+                        let m = String(rest[sep.upperBound...]).trimmingCharacters(in: .whitespaces)
+                        return (c, m)
+                    }
+                    return (source.displayName, rest)
+                }()
+                return ParsedLogEntry(
+                    id: index,
+                    source: source,
+                    timestamp: ts,
+                    level: level,
+                    category: cat,
+                    message: msg,
+                    rawLine: line
+                )
+            }
         }
 
         // Approver & Gateway plain lines (check errors before warnings)
         if trimmed.contains("[APPROVED]") {
             return ParsedLogEntry(id: index, source: source, timestamp: nil, level: .success, category: "approver", message: trimmed, rawLine: line)
+        }
+        if trimmed.contains("[UNVERIFIED]") {
+            return ParsedLogEntry(id: index, source: source, timestamp: nil, level: .warning, category: "approver", message: trimmed, rawLine: line)
         }
         if trimmed.contains("Chat retries exhausted") || trimmed.contains("[FAILED]") || trimmed.contains("ERROR") || trimmed.contains("failed:") || trimmed.contains("失败") {
             return ParsedLogEntry(id: index, source: source, timestamp: nil, level: .error, category: source.rawValue, message: trimmed, rawLine: line)
@@ -115,13 +120,14 @@ public struct LogTailer: Sendable {
         return String(raw.prefix(8))
     }
 
-    private func mapLevel(_ token: String) -> LogLevel {
+    private func mapKnownLevel(_ token: String) -> LogLevel? {
         switch token {
         case "DEBUG", "TRACE": return .debug
+        case "INFO": return .info
         case "SUCCESS": return .success
         case "WARNING", "WARN": return .warning
         case "ERROR", "CRITICAL": return .error
-        default: return .info
+        default: return nil
         }
     }
 }

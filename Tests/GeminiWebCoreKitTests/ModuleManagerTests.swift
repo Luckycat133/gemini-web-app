@@ -208,4 +208,120 @@ final class ModuleManagerTests: XCTestCase {
         XCTAssertEqual(updatedEnv["GEMINI_TASK_MAC_APP_APPROVALS"], "false")
         XCTAssertEqual(updatedEnv["GEMINI_GATEWAY_API_KEY"], "secret-custom-key")
     }
+
+    func testApprovePlistIncludesAquaAndInteractiveAndReconcilePreservesProgramArguments() async throws {
+        _ = try makeExecutable("gemini-web-gateway")
+        _ = try makeExecutable("gemini-auto-approve")
+
+        final class AttemptCounter: @unchecked Sendable {
+            private let lock = NSLock()
+            var apiBootAttempts = 0
+            func nextApiBoot() -> Int {
+                lock.lock()
+                defer { lock.unlock() }
+                apiBootAttempts += 1
+                return apiBootAttempts
+            }
+        }
+
+        let counter = AttemptCounter()
+        let mgr = ModuleManager(
+            homeDirectory: tempHome,
+            launchAgentsDirectory: launchAgentsDir,
+            binDirectory: binDir,
+            uid: 501,
+            retryBackoffMilliseconds: 1
+        ) { _, args in
+            if args.first == "print" {
+                return CommandOutput(exitCode: 0, stdout: "state = running\npid = 777\n", stderr: "")
+            }
+            if args.first == "bootstrap", args.last?.hasSuffix("com.gemini-web-mcp.gateway.plist") == true {
+                // Fail first 2 bootstrap attempts after bootout, succeed on 3rd
+                let attempt = counter.nextApiBoot()
+                if attempt < 3 {
+                    return CommandOutput(exitCode: 5, stdout: "", stderr: "Input/output error")
+                }
+            }
+            return CommandOutput(exitCode: 0, stdout: "", stderr: "")
+        }
+
+        let customArgs = [binDir.appendingPathComponent("gemini-web-gateway").path, "--host", "0.0.0.0", "--port", "19090", "--log-level", "info"]
+        let apiPlist = try XCTUnwrap(mgr.plistURL(for: .api))
+        let initialPlist: [String: Any] = [
+            "Label": "com.gemini-web-mcp.gateway",
+            "ProgramArguments": customArgs,
+            "EnvironmentVariables": [
+                "GEMINI_TASK_MAC_APP_APPROVALS": "true",
+            ],
+        ]
+        try PropertyListSerialization.data(fromPropertyList: initialPlist, format: .xml, options: 0).write(to: apiPlist)
+
+        _ = try await mgr.perform(.approve, action: .install)
+
+        // Verify retry happened on reconciled gateway bootstrap
+        XCTAssertEqual(counter.apiBootAttempts, 3)
+
+        // Verify .approve plist has Aqua + Interactive
+        let approvePlist = try XCTUnwrap(mgr.plistURL(for: .approve))
+        let approveDict = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: approvePlist), format: nil) as? [String: Any])
+        XCTAssertEqual(approveDict["LimitLoadToSessionType"] as? String, "Aqua")
+        XCTAssertEqual(approveDict["ProcessType"] as? String, "Interactive")
+
+        // Verify custom ProgramArguments were preserved on reconcile
+        let updatedApiDict = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: apiPlist), format: nil) as? [String: Any])
+        XCTAssertEqual(updatedApiDict["ProgramArguments"] as? [String], customArgs)
+
+        // Verify writeLaunchAgentPlist(.api) also preserves custom ProgramArguments
+        try mgr.writeLaunchAgentPlist(for: .api, to: apiPlist)
+        let rewrittenApiDict = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: apiPlist), format: nil) as? [String: Any])
+        XCTAssertEqual(rewrittenApiDict["ProgramArguments"] as? [String], customArgs)
+    }
+
+    func testMCPActionHandlesZeroClientsInvalidJSONAndPreservesUnrelatedGeminiServer() async throws {
+        _ = try makeExecutable("gemini-web-mcp")
+        let mgr = ModuleManager(
+            homeDirectory: tempHome,
+            launchAgentsDirectory: launchAgentsDir,
+            binDirectory: binDir,
+            uid: 501
+        )
+
+        // 0 detected MCP clients must error instead of claiming "already registered"
+        do {
+            _ = try await mgr.perform(.mcp, action: .install)
+            XCTFail("Expected error when no MCP clients are detected")
+        } catch let err as ModuleManagerError {
+            XCTAssertTrue(err.localizedDescription.contains("No supported MCP client"))
+        }
+
+        // Invalid JSON client config must report parse error instead of "already registered"
+        let claudeConfig = tempHome.appendingPathComponent(".claude.json")
+        try Data("{ invalid json".utf8).write(to: claudeConfig)
+        do {
+            _ = try await mgr.perform(.mcp, action: .install)
+            XCTFail("Expected JSON parse error")
+        } catch let err as ModuleManagerError {
+            XCTAssertTrue(err.localizedDescription.contains("invalid"))
+        }
+
+        // Unrelated "gemini" server must NOT be falsely detected or removed on uninstall
+        let unrelatedConfig = """
+        {
+          "mcpServers": {
+            "gemini": {"command": "/usr/local/bin/google-gemini-api-mcp", "args": []},
+            "gemini-web-mcp": {"command": "\(binDir.appendingPathComponent("gemini-web-mcp").path)", "args": []}
+          }
+        }
+        """
+        try Data(unrelatedConfig.utf8).write(to: claudeConfig)
+
+        let unregMsg = try await mgr.perform(.mcp, action: .uninstall)
+        XCTAssertTrue(unregMsg.contains("Unregistered"))
+
+        let afterData = try Data(contentsOf: claudeConfig)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: afterData) as? [String: Any])
+        let servers = try XCTUnwrap(root["mcpServers"] as? [String: Any])
+        XCTAssertNil(servers["gemini-web-mcp"])
+        XCTAssertNotNil(servers["gemini"])
+    }
 }

@@ -60,11 +60,12 @@ struct ContentView: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(alignment: .leading, spacing: 6) {
                     Divider()
+                    let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
                     HStack(spacing: 6) {
                         Circle()
-                            .fill(store.isGatewayOnline ? Color.green : Color.red)
+                            .fill(!store.isGatewayOnline ? Color.red : (isDegraded ? Color.orange : Color.green))
                             .frame(width: 8, height: 8)
-                        Text(store.isGatewayOnline ? "Gateway Online" : "Gateway Offline")
+                        Text(!store.isGatewayOnline ? "Gateway Offline" : (isDegraded ? "Gateway Degraded" : "Gateway Online"))
                             .font(.caption.weight(.medium))
                         Spacer()
                         if let v = store.health?.version {
@@ -73,9 +74,11 @@ struct ContentView: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Text("Updated \(Formatters.relativeTime(store.lastUpdatedAt))")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    TimelineView(.periodic(from: .now, by: 5)) { context in
+                        Text("Updated \(Formatters.relativeTime(store.lastUpdatedAt, relativeTo: context.date))")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
@@ -120,9 +123,10 @@ struct ContentView: View {
             .navigationTitle(selection.title)
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
+                    let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
                     StatusBadge(
-                        text: store.isGatewayOnline ? "Connected" : "Offline",
-                        tone: store.isGatewayOnline ? .positive : .negative
+                        text: !store.isGatewayOnline ? "Offline" : (isDegraded ? "Degraded" : "Connected"),
+                        tone: !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
                     )
                     Button {
                         Task { await store.refreshCookiesNow() }

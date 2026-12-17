@@ -33,6 +33,7 @@ public struct ModuleManager: Sendable {
     public let launchAgentsDirectory: URL
     public let binDirectory: URL
     public let uid: UInt32
+    private let retryBackoffMilliseconds: Int
     private let runCommand: CommandRunner
 
     public init(
@@ -40,6 +41,7 @@ public struct ModuleManager: Sendable {
         launchAgentsDirectory: URL? = nil,
         binDirectory: URL? = nil,
         uid: UInt32 = getuid(),
+        retryBackoffMilliseconds: Int = 300,
         runCommand: CommandRunner? = nil
     ) {
         let home = homeDirectory ?? FileManager.default.homeDirectoryForCurrentUser
@@ -47,6 +49,7 @@ public struct ModuleManager: Sendable {
         self.launchAgentsDirectory = launchAgentsDirectory ?? home.appendingPathComponent("Library/LaunchAgents")
         self.binDirectory = binDirectory ?? home.appendingPathComponent(".local/bin")
         self.uid = uid
+        self.retryBackoffMilliseconds = max(0, retryBackoffMilliseconds)
         self.runCommand = runCommand ?? Self.defaultRunner
     }
 
@@ -207,16 +210,9 @@ public struct ModuleManager: Sendable {
             }
             try writeLaunchAgentPlist(for: kind, to: plist)
             _ = await runCommand("/bin/launchctl", ["bootout", domainTarget])
-            var boot = await runCommand("/bin/launchctl", ["bootstrap", "gui/\(uid)", plist.path])
-            if boot.exitCode != 0 {
-                try? await Task.sleep(for: .milliseconds(300))
-                boot = await runCommand("/bin/launchctl", ["bootstrap", "gui/\(uid)", plist.path])
-            }
-            if boot.exitCode != 0 {
-                throw ModuleManagerError.commandFailed("launchctl bootstrap failed: \(boot.stderr.trimmingCharacters(in: .whitespacesAndNewlines))")
-            }
+            try await bootstrapWithRetry(plistPath: plist.path)
             if kind == .approve {
-                await reconcileGatewayApprovalFlag()
+                try await reconcileGatewayApprovalFlag()
             }
             return "\(kind.displayName) installed and started."
 
@@ -226,7 +222,7 @@ public struct ModuleManager: Sendable {
                 try FileManager.default.removeItem(at: plist)
             }
             if kind == .approve {
-                await reconcileGatewayApprovalFlag()
+                try await reconcileGatewayApprovalFlag()
             }
             return "\(kind.displayName) service uninstalled (logs and configs preserved)."
 
@@ -273,15 +269,18 @@ public struct ModuleManager: Sendable {
         let logsDir = homeDirectory.appendingPathComponent(".local/state/crouter/logs")
         try FileManager.default.createDirectory(at: logsDir, withIntermediateDirectories: true)
 
+        var existingPlistDict: [String: Any]?
         var existingEnv: [String: String] = [:]
         if let existingData = try? Data(contentsOf: url) {
             let backup = url.appendingPathExtension("bak")
             if !FileManager.default.fileExists(atPath: backup.path) {
                 try existingData.write(to: backup, options: [.atomic])
             }
-            if let existingPlist = try? PropertyListSerialization.propertyList(from: existingData, format: nil) as? [String: Any],
-               let env = existingPlist["EnvironmentVariables"] as? [String: String] {
-                existingEnv = env
+            if let existingPlist = try? PropertyListSerialization.propertyList(from: existingData, format: nil) as? [String: Any] {
+                existingPlistDict = existingPlist
+                if let env = existingPlist["EnvironmentVariables"] as? [String: String] {
+                    existingEnv = env
+                }
             }
         }
 
@@ -303,14 +302,16 @@ public struct ModuleManager: Sendable {
             env["GEMINI_COOKIE_PATH"] = env["GEMINI_COOKIE_PATH"] ?? homeDirectory.appendingPathComponent(".local/state/gemini-web-mcp/cookies").path
             env["GEMINI_OPERATION_DB_PATH"] = env["GEMINI_OPERATION_DB_PATH"] ?? homeDirectory.appendingPathComponent(".local/state/gemini-web-mcp/dsh/operations.sqlite3").path
             env["GEMINI_CLEANUP_DB_PATH"] = env["GEMINI_CLEANUP_DB_PATH"] ?? homeDirectory.appendingPathComponent(".local/state/gemini-web-mcp/dsh/cleanup.sqlite3").path
+            let defaultProgramArgs = [
+                binaryURL(for: .api).path,
+                "--host", "127.0.0.1",
+                "--port", "18090",
+                "--log-level", "warning",
+            ]
+            let existingProgramArgs = (existingPlistDict?["ProgramArguments"] as? [String]).flatMap { $0.isEmpty ? nil : $0 }
             dict = [
                 "Label": kind.launchAgentLabel!,
-                "ProgramArguments": [
-                    binaryURL(for: .api).path,
-                    "--host", "127.0.0.1",
-                    "--port", "18090",
-                    "--log-level", "warning",
-                ],
+                "ProgramArguments": existingProgramArgs ?? defaultProgramArgs,
                 "EnvironmentVariables": env,
                 "LimitLoadToSessionType": "Aqua",
                 "ProcessType": "Interactive",
@@ -335,6 +336,8 @@ public struct ModuleManager: Sendable {
                     "--config", cfgPath,
                 ],
                 "EnvironmentVariables": env,
+                "LimitLoadToSessionType": "Aqua",
+                "ProcessType": "Interactive",
                 "RunAtLoad": true,
                 "KeepAlive": true,
                 "ThrottleInterval": 5,
@@ -349,17 +352,53 @@ public struct ModuleManager: Sendable {
         try data.write(to: url, options: [.atomic])
     }
 
-    private func reconcileGatewayApprovalFlag() async {
+    private func bootstrapWithRetry(
+        plistPath: String,
+        maxRetries: Int = 5
+    ) async throws {
+        let retries = max(0, maxRetries)
+        var lastOutput = CommandOutput(exitCode: -1, stdout: "", stderr: "")
+        for attempt in 0...retries {
+            let boot = await runCommand("/bin/launchctl", ["bootstrap", "gui/\(uid)", plistPath])
+            if boot.exitCode == 0 {
+                return
+            }
+            lastOutput = boot
+            if attempt < retries && retryBackoffMilliseconds > 0 {
+                try? await Task.sleep(for: .milliseconds(retryBackoffMilliseconds))
+            }
+        }
+        let errText = lastOutput.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        let outText = lastOutput.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reason = !errText.isEmpty ? errText : (!outText.isEmpty ? outText : "exit \(lastOutput.exitCode)")
+        throw ModuleManagerError.commandFailed("launchctl bootstrap failed: \(reason)")
+    }
+
+    private func reconcileGatewayApprovalFlag() async throws {
         guard let apiPlist = plistURL(for: .api),
               FileManager.default.fileExists(atPath: apiPlist.path),
               FileManager.default.isExecutableFile(atPath: binaryURL(for: .api).path)
         else { return }
         let apiStatus = await status(for: .api)
-        try? writeLaunchAgentPlist(for: .api, to: apiPlist)
+        let approverInstalled = plistURL(for: .approve).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        if let existingData = try? Data(contentsOf: apiPlist),
+           var existingDict = (try? PropertyListSerialization.propertyList(from: existingData, format: nil)) as? [String: Any] {
+            let backup = apiPlist.appendingPathExtension("bak")
+            if !FileManager.default.fileExists(atPath: backup.path) {
+                try existingData.write(to: backup, options: [.atomic])
+            }
+            var env = (existingDict["EnvironmentVariables"] as? [String: String]) ?? [:]
+            env["GEMINI_TASK_MAC_APP_APPROVALS"] = approverInstalled ? "false" : "true"
+            existingDict["EnvironmentVariables"] = env
+            let updatedData = try PropertyListSerialization.data(fromPropertyList: existingDict, format: .xml, options: 0)
+            try updatedData.write(to: apiPlist, options: [.atomic])
+        } else {
+            try writeLaunchAgentPlist(for: .api, to: apiPlist)
+        }
         if apiStatus.state == .running, let apiLabel = ModuleKind.api.launchAgentLabel {
             let target = "gui/\(uid)/\(apiLabel)"
             _ = await runCommand("/bin/launchctl", ["bootout", target])
-            _ = await runCommand("/bin/launchctl", ["bootstrap", "gui/\(uid)", apiPlist.path])
+            try await bootstrapWithRetry(plistPath: apiPlist.path)
         }
     }
 
@@ -377,7 +416,7 @@ public struct ModuleManager: Sendable {
                let data = try? Data(contentsOf: url),
                let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                let servers = json["mcpServers"] as? [String: Any] {
-                registered = servers.keys.contains(where: Self.isGeminiMCPKey)
+                registered = servers.contains { Self.isGeminiWebMCPEntry(key: $0.key, value: $0.value) }
             }
             return MCPClientRegistration(
                 id: id,
@@ -403,9 +442,21 @@ public struct ModuleManager: Sendable {
         """
     }
 
-    private static func isGeminiMCPKey(_ key: String) -> Bool {
-        let low = key.lowercased()
-        return low.contains("gemini-web") || low == "gemini"
+    private static func isGeminiWebMCPEntry(key: String, value: Any) -> Bool {
+        let lowKey = key.lowercased()
+        if lowKey.contains("gemini-web") {
+            return true
+        }
+        if let dict = value as? [String: Any] {
+            if let cmd = dict["command"] as? String, cmd.lowercased().contains("gemini-web-mcp") {
+                return true
+            }
+            if let args = dict["args"] as? [String],
+               args.contains(where: { $0.lowercased().contains("gemini-web-mcp") }) {
+                return true
+            }
+        }
+        return false
     }
 
     private func performMCPAction(_ action: ModuleAction) throws -> String {
@@ -416,12 +467,31 @@ public struct ModuleManager: Sendable {
             guard FileManager.default.isExecutableFile(atPath: bin.path) else {
                 throw ModuleManagerError.binaryNotFound(.mcp, bin.path)
             }
+            if clients.isEmpty {
+                throw ModuleManagerError.commandFailed(
+                    "No supported MCP client config files detected (Claude Code, Claude Desktop, Antigravity, Cursor). Use \"View JSON Snippet\" to configure manually."
+                )
+            }
             var updated = 0
-            for client in clients where !client.registered {
+            var alreadyRegistered = 0
+            var parseErrors: [String] = []
+            for client in clients {
+                if client.registered {
+                    alreadyRegistered += 1
+                    continue
+                }
                 let url = URL(fileURLWithPath: client.configPath)
-                guard let data = try? Data(contentsOf: url),
-                      var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-                else { continue }
+                let data: Data
+                do {
+                    data = try Data(contentsOf: url)
+                } catch {
+                    parseErrors.append("\(client.name): \(error.localizedDescription)")
+                    continue
+                }
+                guard var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                    parseErrors.append("\(client.name): invalid JSON object in \(url.lastPathComponent)")
+                    continue
+                }
                 let backup = url.appendingPathExtension("bak")
                 if !FileManager.default.fileExists(atPath: backup.path) {
                     try data.write(to: backup, options: [.atomic])
@@ -433,19 +503,39 @@ public struct ModuleManager: Sendable {
                 try out.write(to: url, options: [.atomic])
                 updated += 1
             }
-            return updated > 0
-                ? "Registered gemini-web-mcp in \(updated) MCP client(s)."
-                : "gemini-web-mcp is already registered in all detected MCP clients."
+            if updated > 0 {
+                if parseErrors.isEmpty {
+                    return "Registered gemini-web-mcp in \(updated) MCP client(s)."
+                }
+                return "Registered gemini-web-mcp in \(updated) MCP client(s); skipped \(parseErrors.count) with JSON errors (\(parseErrors.joined(separator: "; ")))."
+            }
+            if !parseErrors.isEmpty {
+                throw ModuleManagerError.commandFailed(
+                    "Failed to register gemini-web-mcp due to invalid client config JSON: \(parseErrors.joined(separator: "; "))"
+                )
+            }
+            return "gemini-web-mcp is already registered in all \(alreadyRegistered) detected MCP client(s)."
 
         case .uninstall:
+            if clients.isEmpty {
+                return "No supported MCP client config files detected."
+            }
             var removed = 0
-            for client in clients where client.registered {
+            var parseErrors: [String] = []
+            for client in clients {
                 let url = URL(fileURLWithPath: client.configPath)
-                guard let data = try? Data(contentsOf: url),
-                      var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-                      var servers = root["mcpServers"] as? [String: Any]
-                else { continue }
-                let matchingKeys = servers.keys.filter(Self.isGeminiMCPKey)
+                guard let data = try? Data(contentsOf: url) else {
+                    parseErrors.append("\(client.name): unable to read \(url.lastPathComponent)")
+                    continue
+                }
+                guard var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                    parseErrors.append("\(client.name): invalid JSON object in \(url.lastPathComponent)")
+                    continue
+                }
+                guard var servers = root["mcpServers"] as? [String: Any] else { continue }
+                let matchingKeys = servers.compactMap { key, value in
+                    Self.isGeminiWebMCPEntry(key: key, value: value) ? key : nil
+                }
                 guard !matchingKeys.isEmpty else { continue }
                 let backup = url.appendingPathExtension("bak")
                 if !FileManager.default.fileExists(atPath: backup.path) {
@@ -459,9 +549,18 @@ public struct ModuleManager: Sendable {
                 try out.write(to: url, options: [.atomic])
                 removed += 1
             }
-            return removed > 0
-                ? "Unregistered gemini-web-mcp from \(removed) MCP client(s)."
-                : "No gemini-web-mcp entries found in detected MCP clients."
+            if removed > 0 {
+                if parseErrors.isEmpty {
+                    return "Unregistered gemini-web-mcp from \(removed) MCP client(s)."
+                }
+                return "Unregistered gemini-web-mcp from \(removed) MCP client(s); skipped \(parseErrors.count) with JSON errors (\(parseErrors.joined(separator: "; ")))."
+            }
+            if !parseErrors.isEmpty {
+                throw ModuleManagerError.commandFailed(
+                    "Failed to inspect MCP client config JSON: \(parseErrors.joined(separator: "; "))"
+                )
+            }
+            return "No gemini-web-mcp entries found in detected MCP clients."
 
         case .start, .stop, .restart:
             return "MCP Server runs on-demand over stdio when invoked by your AI client."

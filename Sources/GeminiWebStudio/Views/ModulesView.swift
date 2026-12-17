@@ -44,7 +44,9 @@ struct ModulesView: View {
         let isBusy = store.mutatingModules.contains(mod.kind)
         return SectionCard(
             title: mod.kind.displayName,
-            subtitle: mod.kind.subtitle,
+            subtitle: mod.kind == .api
+                ? "Local Anthropic & OpenAI HTTP API (\(store.gatewayBaseURL))"
+                : mod.kind.subtitle,
             trailing: {
                 StatusBadge(text: badgeText(mod.state), tone: badgeTone(mod.state))
             }
@@ -277,7 +279,7 @@ struct ModulesView: View {
         ) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 16) {
-                    infoItem("Hosted In", "API Gateway (127.0.0.1:18090)")
+                    infoItem("Hosted In", "API Gateway (\(store.gatewayBaseURL))")
                     infoItem("Active Web Tasks", snap.map { "\($0.activeTasks)" } ?? "—")
                     infoItem("Approved (Session)", snap.map { "\($0.approvedTotal)" } ?? "—")
                     if let lastScan = snap?.lastScanAt {
