@@ -105,7 +105,7 @@ struct QueueSchedulerView: View {
                             Stepper("", value: $draftMaxConcurrency, in: 1...16)
                                 .labelsHidden()
                         }
-                        Text("Heavy models (neon/carbon) serialize safely while hydrogen shares open slots.")
+                        Text("hydrogen/auto share open slots while neon (default 3) and carbon (default 2) run in per-model concurrency lanes.")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }

@@ -260,6 +260,7 @@ struct OverviewView: View {
             key = String(key.dropFirst("gemini-4-".count))
         }
         switch key {
+        case "auto": return .orange
         case "hydrogen": return .teal
         case "neon": return .blue
         case "carbon": return .purple

@@ -54,6 +54,7 @@ struct LogsView: View {
             if selectedTab == .requests {
                 Picker("Model", selection: $modelFilter) {
                     Text("All Models").tag("all")
+                    Text("auto").tag("auto")
                     Text("hydrogen").tag("hydrogen")
                     Text("neon").tag("neon")
                     Text("carbon").tag("carbon")

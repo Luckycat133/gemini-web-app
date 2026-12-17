@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Open Control Plane Spec (`docs/CONTROL_PLANE_SPEC.md`)**: Complete HTTP/JSON v1 API reference for `gemini-web-gateway` (`>= 0.1.13`) covering `/health`, `/v1/models`, `/v1/quota`, `/v1/gateway/queue`, `/v1/gateway/config` (including runtime `web_task_approvals_enabled` & `task_prefer_conversation_allow` toggles), `/v1/gateway/stats` (including `web_task_approvals` telemetry), and `/v1/gateway/requests` for community Windows, Web, and TUI clients.
 - **Repository Documentation**: Initial `README.md` and `CHANGELOG.md` under `AGPL-3.0-only`.
 
+### Changed
+
+- **Gemini 4 Web Model Lineup (`LogsView`, `OverviewView`, `QueueSchedulerView`)**: Added `"auto"` (`gemini-4-auto`) to the request log model filter and badge color mapping (`.orange`) alongside `hydrogen`, `neon`, `carbon`, and `argon`, and updated the concurrency policy description to note that `hydrogen`/`auto` share open slots while `neon` (default 3) and `carbon` (default 2) run in per-model concurrency lanes.
+
 ### Fixed
 
 - **Quota & Health Telemetry (`GatewayClient`, `GatewayModels`, `AppStore`, `OverviewView`)**: Added support for live `gemini-web-core 0.1.11` `/v1/quota` schema (`current_5h`, `weekly`, `ai_credits_remaining`, `tier.label`) with fallback to prior schemas, consolidated 2xx/503 quota JSON parsing via `parseQuotaSummary(from:fallbackError:forceNotOK:)` (forcing `ok = false` on HTTP 503 even when JSON reports `"ok": true`), prevented duplicate `AI Credits` subtitles in `OverviewView` when only `ai_credits_remaining` is returned, and decoded/surfaced degraded health (`degraded_reasons`, `oldest_running_ms`, `oldest_queued_ms`) as a warning state rather than green `"Online"`.
