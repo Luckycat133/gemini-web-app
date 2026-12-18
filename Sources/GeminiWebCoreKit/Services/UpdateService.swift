@@ -424,13 +424,21 @@ public final class UpdateService: @unchecked Sendable {
         if let local = resolveRepoPath() {
             let probe = await runner("/usr/bin/git", ["status", "--porcelain"], local, 8)
             if probe.exitCode == 0 {
-                if !probe.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    return UpdateApplyResult(
-                        ok: false,
-                        message: "Local repo at \(local) has uncommitted changes. Commit or stash them before updating."
-                    )
+                let branchRes = await runner("/usr/bin/git", ["rev-parse", "--abbrev-ref", "HEAD"], local, 8)
+                let branch = branchRes.exitCode == 0
+                    ? branchRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                    : ""
+                if !branch.isEmpty && branch != "main" {
+                    // Do not pull into a non-main developer branch; use the isolated managed mirror instead.
+                } else {
+                    if !probe.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        return UpdateApplyResult(
+                            ok: false,
+                            message: "Local repo at \(local) has uncommitted changes. Commit or stash them before updating."
+                        )
+                    }
+                    targetRepo = local
                 }
-                targetRepo = local
             }
         }
 
