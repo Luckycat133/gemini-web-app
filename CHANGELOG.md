@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Google Gemini-Inspired UI & App Icon Redesign (`DesignSystem`, `ContentView`, Views, `bundle_app.sh`)**: Adopted Google Gemini macOS obsidian dark/light palette (`#131314` canvas, `#1B1C1E` sidebar, `#1E1F20` 20px tonal cards), hidden-titlebar layout with custom pill navigation sidebar (`GeminiSparkleView` brand header + bottom gateway/tier status badge), Google Material 3 pill buttons (`.geminiPrimary` / `.geminiTonal` / `.geminiDestructive`), floating circular top-bar controls, hero Base URL copy strip, and a new obsidian ceramic macOS squircle `.icns` app icon featuring a smooth rounded-tip 4-color Gemini sparkle.
 - **Gemini 4 Web Model Lineup (`LogsView`, `OverviewView`, `QueueSchedulerView`)**: Added `"auto"` (`gemini-4-auto`) to the request log model filter and badge color mapping (`.orange`) alongside `hydrogen`, `neon`, `carbon`, and `argon`, and updated the concurrency policy description to note that `hydrogen`/`auto` share open slots while `neon` (default 3) and `carbon` (default 2) run in per-model concurrency lanes.
 
 ### Fixed

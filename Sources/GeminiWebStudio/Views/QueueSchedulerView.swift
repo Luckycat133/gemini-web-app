@@ -15,7 +15,9 @@ struct QueueSchedulerView: View {
                 schedulerConfigCard
                 liveQueueCard
             }
-            .padding(20)
+            .padding(.horizontal, 24)
+            .padding(.top, 6)
+            .padding(.bottom, 28)
         }
         .onAppear {
             syncDraftFromStore(force: !didHydrateFromServer)
@@ -52,7 +54,7 @@ struct QueueSchedulerView: View {
                     Button("Reset") {
                         syncDraftFromStore(force: true)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.geminiTonal)
                     .disabled(store.isSavingConfig)
 
                     Button {
@@ -77,7 +79,7 @@ struct QueueSchedulerView: View {
                             Text("Apply Live")
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.geminiPrimary)
                     .disabled(store.isSavingConfig || !store.isGatewayOnline || parsedTimeout == nil)
                 }
             }
@@ -255,8 +257,8 @@ struct QueueSchedulerView: View {
                     .monospacedDigit()
             }
         }
-        .padding(10)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+        .padding(12)
+        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func formatTTL(_ ttl: Int) -> String {

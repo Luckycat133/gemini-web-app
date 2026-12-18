@@ -18,12 +18,13 @@ struct GeminiWebStudioApp: App {
     var body: some Scene {
         Window("Gemini Web Studio", id: "dashboard") {
             ContentView(store: store)
-                .frame(minWidth: 880, minHeight: 580)
+                .frame(minWidth: 920, minHeight: 620)
                 .task {
                     store.startPolling()
                 }
         }
-        .defaultSize(width: 1080, height: 740)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1120, height: 760)
 
         MenuBarExtra {
             MenuBarView(store: store)

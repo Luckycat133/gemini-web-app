@@ -30,7 +30,9 @@ struct ModulesView: View {
 
                 webTaskApproverCard
             }
-            .padding(20)
+            .padding(.horizontal, 24)
+            .padding(.top, 6)
+            .padding(.bottom, 28)
         }
         .sheet(isPresented: $showApproverSheet) {
             approverConfigSheet
@@ -94,48 +96,48 @@ struct ModulesView: View {
                         Button("Register in Clients") {
                             Task { await store.performModuleAction(.mcp, action: .install) }
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.geminiPrimary)
                         .disabled(!mod.binaryInstalled)
 
                         Button("Unregister") {
                             Task { await store.performModuleAction(.mcp, action: .uninstall) }
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.geminiTonal)
 
                         Button("View JSON Snippet") {
                             showMCPSheet = true
                         }
-                        .buttonStyle(.bordered)
+                        .buttonStyle(.geminiTonal)
                     } else {
                         if !mod.serviceInstalled {
                             Button("Install Service") {
                                 Task { await store.performModuleAction(mod.kind, action: .install) }
                             }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.geminiPrimary)
                             .disabled(!mod.binaryInstalled)
                         } else {
                             if mod.state == .running {
                                 Button("Restart") {
                                     Task { await store.performModuleAction(mod.kind, action: .restart) }
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.geminiPrimary)
 
                                 Button("Stop") {
                                     Task { await store.performModuleAction(mod.kind, action: .stop) }
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.geminiTonal)
                             } else {
                                 Button("Start") {
                                     Task { await store.performModuleAction(mod.kind, action: .start) }
                                 }
-                                .buttonStyle(.borderedProminent)
+                                .buttonStyle(.geminiPrimary)
                                 .disabled(!mod.binaryInstalled)
                             }
 
                             Button("Uninstall Service", role: .destructive) {
                                 Task { await store.performModuleAction(mod.kind, action: .uninstall) }
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.geminiDestructive)
                         }
 
                         Spacer()
@@ -144,13 +146,13 @@ struct ModulesView: View {
                             Button("Scheduler Settings") {
                                 openScheduler()
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.geminiTonal)
                         } else if mod.kind == .approve {
                             Button("Configure Rules") {
                                 draftApproverConfig = store.approverConfig
                                 showApproverSheet = true
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.geminiTonal)
                         }
                     }
                 }
@@ -199,7 +201,7 @@ struct ModulesView: View {
                     showApproverSheet = false
                     Task { await store.saveApproverConfig(updated, restartIfRunning: true) }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.geminiPrimary)
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -223,7 +225,7 @@ struct ModulesView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(12)
             }
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             HStack {
                 Button {
@@ -232,7 +234,7 @@ struct ModulesView: View {
                 } label: {
                     Label("Copy JSON", systemImage: "doc.on.doc")
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.geminiPrimary)
                 Spacer()
                 Button("Close") { showMCPSheet = false }
                     .keyboardShortcut(.cancelAction)

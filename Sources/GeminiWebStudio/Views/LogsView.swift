@@ -87,12 +87,11 @@ struct LogsView: View {
                 } label: {
                     Label("Reveal in Finder", systemImage: "folder")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.geminiTonalCompact)
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 24)
         .padding(.vertical, 10)
     }
 
@@ -137,9 +136,9 @@ struct LogsView: View {
 
                         Text(req.model)
                             .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color.blue.opacity(0.14), in: Capsule())
 
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 6) {

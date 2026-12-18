@@ -13,7 +13,9 @@ struct PermissionsView: View {
                 accessibilityCard
                 connectionCard
             }
-            .padding(20)
+            .padding(.horizontal, 24)
+            .padding(.top, 6)
+            .padding(.bottom, 28)
         }
         .onAppear {
             draftBaseURL = store.gatewayBaseURL
@@ -36,7 +38,7 @@ struct PermissionsView: View {
                         Label("Refresh Cookies Now", systemImage: "key.radiowaves.forward")
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.geminiPrimary)
                 .disabled(store.isRefreshingCookies)
             }
         ) {
@@ -65,8 +67,7 @@ struct PermissionsView: View {
                     Button("Open Privacy & Security Settings") {
                         store.openFullDiskAccessSettings()
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(.geminiTonalCompact)
                 }
             }
         }
@@ -81,7 +82,7 @@ struct PermissionsView: View {
                 Button("Open Accessibility Settings") {
                     store.openAccessibilitySettings()
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.geminiPrimary)
             }
         ) {
             VStack(alignment: .leading, spacing: 10) {
@@ -128,7 +129,7 @@ struct PermissionsView: View {
                         store.apiKey = draftAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
                         Task { await store.refreshAll() }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.geminiPrimary)
                 }
             }
         }
