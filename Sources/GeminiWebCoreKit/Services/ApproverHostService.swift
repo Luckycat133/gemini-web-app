@@ -1,0 +1,135 @@
+import Darwin
+import Foundation
+
+public enum ApproverHostService {
+    public static func defaultConfigURL(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+        homeDirectory.appendingPathComponent(".config/gemini-auto-approver/config.json")
+    }
+
+    public static func resolveApproverBinary(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> URL? {
+        let fm = FileManager.default
+        let localBin = homeDirectory.appendingPathComponent(".local/bin/gemini-auto-approve")
+        if fm.isExecutableFile(atPath: localBin.path) {
+            return localBin
+        }
+
+        let pathEnv = environment["PATH"] ?? "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        for dir in pathEnv.split(separator: ":") {
+            let candidate = URL(fileURLWithPath: String(dir)).appendingPathComponent("gemini-auto-approve")
+            if fm.isExecutableFile(atPath: candidate.path) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    public static func parseArguments(
+        _ arguments: [String],
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> (configPath: String, extraArgs: [String]) {
+        let defaultConfig = defaultConfigURL(homeDirectory: homeDirectory).path
+        guard let flagIndex = arguments.firstIndex(of: "--run-approver") else {
+            return (defaultConfig, [])
+        }
+
+        var configPath = defaultConfig
+        var extraArgs: [String] = []
+        var idx = flagIndex + 1
+        while idx < arguments.count {
+            let arg = arguments[idx]
+            if arg == "--config", idx + 1 < arguments.count {
+                configPath = arguments[idx + 1]
+                idx += 2
+                continue
+            }
+            if arg.hasPrefix("--config=") {
+                configPath = String(arg.dropFirst("--config=".count))
+                idx += 1
+                continue
+            }
+            extraArgs.append(arg)
+            idx += 1
+        }
+        return (configPath, extraArgs)
+    }
+
+    public static func runApproverHostSync(
+        arguments: [String] = CommandLine.arguments,
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> Int32 {
+        guard let binaryURL = resolveApproverBinary(homeDirectory: homeDirectory) else {
+            fputs("ApproverHostService: gemini-auto-approve binary not found.\n", stderr)
+            return 127
+        }
+
+        let parsed = parseArguments(arguments, homeDirectory: homeDirectory)
+        let proc = Process()
+        proc.executableURL = binaryURL
+        proc.arguments = ["watch", "--config", parsed.configPath] + parsed.extraArgs
+
+        var env = ProcessInfo.processInfo.environment
+        let pathEnv = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        env["PATH"] = "\(homeDirectory.appendingPathComponent(".local/bin").path):/opt/homebrew/bin:/usr/local/bin:\(pathEnv)"
+        env["PYTHONUNBUFFERED"] = "1"
+        proc.environment = env
+
+        proc.standardInput = FileHandle.nullDevice
+        proc.standardOutput = FileHandle.standardOutput
+        proc.standardError = FileHandle.standardError
+
+        let signalState = SignalForwardingState(process: proc)
+        let sigtermSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global(qos: .userInitiated))
+        let sigintSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global(qos: .userInitiated))
+
+        signal(SIGTERM, SIG_IGN)
+        signal(SIGINT, SIG_IGN)
+
+        sigtermSource.setEventHandler { signalState.forwardSignal(SIGTERM) }
+        sigintSource.setEventHandler { signalState.forwardSignal(SIGINT) }
+        sigtermSource.resume()
+        sigintSource.resume()
+
+        defer {
+            sigtermSource.cancel()
+            sigintSource.cancel()
+            signal(SIGTERM, SIG_DFL)
+            signal(SIGINT, SIG_DFL)
+        }
+
+        do {
+            try proc.run()
+        } catch {
+            fputs("ApproverHostService: failed to launch gemini-auto-approve: \(error.localizedDescription)\n", stderr)
+            return 1
+        }
+
+        proc.waitUntilExit()
+        signalState.markExited()
+        return proc.terminationStatus
+    }
+
+    private final class SignalForwardingState: @unchecked Sendable {
+        private let lock = NSLock()
+        private weak var process: Process?
+        private var exited = false
+
+        init(process: Process) { self.process = process }
+
+        func forwardSignal(_ sig: Int32) {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !exited, let proc = process, proc.isRunning else { return }
+            let pid = proc.processIdentifier
+            if pid > 0 { kill(pid, sig) }
+        }
+
+        func markExited() {
+            lock.lock()
+            exited = true
+            lock.unlock()
+        }
+    }
+}

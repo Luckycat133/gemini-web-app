@@ -79,6 +79,13 @@ public struct PermissionsService: Sendable {
             close(fd)
             return true
         }
+        let safariBookmarks = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Safari/Bookmarks.plist")
+        let safariFd = open(safariBookmarks.path, O_RDONLY)
+        if safariFd >= 0 {
+            close(safariFd)
+            return true
+        }
         return false
     }
 
@@ -124,9 +131,6 @@ public struct PermissionsService: Sendable {
     }
 
     public func openSettings(for kind: PermissionGuideKind) {
-        if kind == .accessibility {
-            _ = requestAccessibilityPrompt()
-        }
         if let url = URL(string: kind.settingsURLString) {
             NSWorkspace.shared.open(url)
         }

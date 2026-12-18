@@ -33,6 +33,7 @@ public final class AppStore {
     public var modules: [ModuleStatus] = []
     public var mcpClients: [MCPClientRegistration] = []
     public var approverConfig: ApproverConfig = ApproverConfig()
+    public var isApproverUsingStudioHost: Bool = false
     public var permissions: PermissionsSnapshot?
     public var gatewayLogs: [ParsedLogEntry] = []
     public var approverLogs: [ParsedLogEntry] = []
@@ -346,16 +347,18 @@ public final class AppStore {
         let permsSvc = permissionsService
         let cookieSvc = cookieService
         let cfgStore = approverStore
-        let (clients, perms, cfg) = await Task.detached(priority: .utility) {
+        let (clients, perms, cfg, usingStudioHost) = await Task.detached(priority: .utility) {
             (
                 mgr.detectMCPClients(),
                 permsSvc.snapshot(cookieService: cookieSvc),
-                cfgStore.load()
+                cfgStore.load(),
+                mgr.isApproverUsingStudioHost()
             )
         }.value
         modules = mods
         mcpClients = clients
         permissions = perms
+        isApproverUsingStudioHost = usingStudioHost
         if cfgVersion == approverConfigVersion {
             approverConfig = cfg
         }
@@ -409,6 +412,35 @@ public final class AppStore {
                 try? await Task.sleep(for: .milliseconds(800))
                 await refreshFastTelemetry()
             }
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+        }
+    }
+
+    public func migrateApproverToStudioHost() async {
+        guard !mutatingModules.contains(.approve) else { return }
+        guard let plist = moduleManager.plistURL(for: .approve),
+              FileManager.default.fileExists(atPath: plist.path)
+        else {
+            isApproverUsingStudioHost = moduleManager.isApproverUsingStudioHost()
+            return
+        }
+
+        mutatingModules.insert(.approve)
+        defer { mutatingModules.remove(.approve) }
+
+        do {
+            try moduleManager.writeLaunchAgentPlist(for: .approve, to: plist)
+            let approveStatus = await moduleManager.status(for: .approve)
+            if approveStatus.state == .running || approveStatus.state == .stopped {
+                _ = try await moduleManager.perform(.approve, action: .restart)
+            }
+            isApproverUsingStudioHost = moduleManager.isApproverUsingStudioHost()
+            lastBanner = "Auto-Approver switched to native Studio host mode (backend=native, no cua-driver required)."
+            lastError = nil
+            lastErrorWasTelemetry = false
+            await refreshModulesAndPermissions()
         } catch {
             lastError = error.localizedDescription
             lastErrorWasTelemetry = false

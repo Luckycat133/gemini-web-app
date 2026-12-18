@@ -13,6 +13,11 @@ struct GeminiWebStudioApp: App {
             let code = CookieRefreshService.runOnceHeadlessSync()
             Darwin.exit(code)
         }
+        // Studio-hosted native auto-approver mode: keeps Gemini Web Studio as parent Responsible Process for TCC Accessibility.
+        if CommandLine.arguments.contains("--run-approver") {
+            let code = ApproverHostService.runApproverHostSync(arguments: CommandLine.arguments)
+            Darwin.exit(code)
+        }
     }
 
     var body: some Scene {

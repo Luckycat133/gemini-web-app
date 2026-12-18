@@ -5,6 +5,13 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3] - 2026-12-18
+
+### Added
+
+- **Studio-Hosted Native Auto-Approver (`ApproverHostService`, `--run-approver`, `ModuleManager`)**: Added headless `--run-approver` mode so `com.gemini-auto-approver.watch` launches via the signed `Gemini Web Studio.app` binary as Responsible Process, letting `gemini-auto-approve` inherit Studio's macOS Accessibility grant natively (`backend=native`) with zero `cua-driver` dependency — surviving every future hot update.
+- **2-Step Codex/DSH-Style Permission Onboarding Wizard (`PermissionGuidePanel`, `OverviewView`, `PermissionsView`)**: Added a unified top-of-Overview setup banner and a floating 2-step wizard (`1. Accessibility` → `2. Full Disk Access`) with a large dashed drop-source well, 1-2-3 numbered steps (including stale-entry `-` re-drag guidance), clean side-by-side System Settings opening (without blocking Apple alerts), `500ms` auto-detection, and automatic migration of the background approver to Native Studio Host upon approval.
+
 ## [0.2.2] - 2026-12-18
 
 ### Added

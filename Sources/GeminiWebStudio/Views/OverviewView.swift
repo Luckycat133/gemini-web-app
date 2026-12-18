@@ -117,6 +117,54 @@ struct OverviewView: View {
                     .buttonStyle(.geminiPrimary)
                 }
             }
+
+            permissionSetupBanner(palette: palette)
+        }
+    }
+
+    @ViewBuilder
+    private func permissionSetupBanner(palette: GeminiPalette) -> some View {
+        let axOK = store.permissions?.accessibilityTrusted ?? store.isPermissionGranted(.accessibility)
+        let fdaOK = store.permissions?.chromeCookiesReadable ?? store.isPermissionGranted(.fullDiskAccess)
+        if !axOK || !fdaOK {
+            HStack(spacing: 14) {
+                Image(systemName: "shield.lefthalf.filled.badge.checkmark")
+                    .font(.system(size: 22))
+                    .foregroundStyle(palette.blue)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("完成 macOS 权限批准，永久固定原生自动批准（无需 cua-driver）")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(palette.textPrimary)
+                    HStack(spacing: 8) {
+                        StatusBadge(
+                            text: axOK ? "辅助功能 ✓" : "辅助功能 待批准",
+                            tone: axOK ? .positive : .warning
+                        )
+                        StatusBadge(
+                            text: fdaOK ? "完全磁盘访问 ✓" : "完全磁盘访问 待批准",
+                            tone: fdaOK ? .positive : .neutral
+                        )
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    let initialKind: PermissionGuideKind = axOK ? .fullDiskAccess : .accessibility
+                    PermissionGuideWindowController.shared.present(kind: initialKind, store: store)
+                } label: {
+                    Label("开始权限向导", systemImage: "hand.draw")
+                }
+                .buttonStyle(.geminiPrimaryCompact)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(palette.surface)
+                    .shadow(color: palette.cardShadowColor, radius: 12, x: 0, y: 3)
+            )
         }
     }
 

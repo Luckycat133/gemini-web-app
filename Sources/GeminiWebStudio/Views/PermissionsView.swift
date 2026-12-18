@@ -18,6 +18,7 @@ struct PermissionsView: View {
                 )
 
                 appUpdatesCard
+                macOSPermissionsOverviewCard
                 cookieAuthCard
                 accessibilityCard
                 connectionCard
@@ -268,9 +269,73 @@ struct PermissionsView: View {
         }
     }
 
+    private var macOSPermissionsOverviewCard: some View {
+        let perms = store.permissions
+        let signingOK = store.updateStatus?.signing.isStableSigned == true
+        let axOK = perms?.accessibilityTrusted ?? false
+        let fdaOK = perms?.chromeCookiesReadable ?? false
+        let usingStudioHost = store.isApproverUsingStudioHost
+
+        return SectionCard(
+            title: "macOS Permissions & Native Mode",
+            subtitle: "Unified status for persistent signing, TCC grants, and native Studio-hosted auto-approval.",
+            trailing: {
+                HStack(spacing: 8) {
+                    if axOK && !usingStudioHost {
+                        Button {
+                            Task { await store.migrateApproverToStudioHost() }
+                        } label: {
+                            Label("切换为原生托管", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                        .buttonStyle(.geminiTonal)
+                    }
+                    Button {
+                        let initialKind: PermissionGuideKind = axOK ? .fullDiskAccess : .accessibility
+                        PermissionGuideWindowController.shared.present(kind: initialKind, store: store)
+                    } label: {
+                        Label("打开权限向导", systemImage: "hand.draw")
+                    }
+                    .buttonStyle(.geminiPrimary)
+                }
+            }
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                GeminiStatusRow(
+                    title: "1. Persistent Signing",
+                    detail: signingOK
+                        ? "Active (\(store.updateStatus?.signing.authority ?? "Trusted")) — preserved across hot updates."
+                        : "Ad-hoc signed — permissions may reset on rebuild unless signed with a persistent certificate.",
+                    tone: signingOK ? .positive : .neutral
+                )
+                GeminiStatusRow(
+                    title: "2. Accessibility",
+                    detail: axOK
+                        ? "Granted for \(perms?.appBundlePath ?? "Gemini Web Studio.app")."
+                        : "Not granted yet — drag Gemini Web Studio into Accessibility via the wizard.",
+                    tone: axOK ? .positive : .warning
+                )
+                GeminiStatusRow(
+                    title: "3. Full Disk Access",
+                    detail: fdaOK
+                        ? "Granted — background Chrome cookie & privacy reads are unblocked."
+                        : "Not granted yet — optional for seamless Chrome cookie refresh.",
+                    tone: fdaOK ? .positive : .neutral
+                )
+                GeminiStatusRow(
+                    title: "4. Approver Host Mode",
+                    detail: usingStudioHost
+                        ? "Native Studio Host (--run-approver) — inherits Studio TCC Accessibility, no cua-driver required."
+                        : "External CLI / cua-driver fallback — switch to Native Studio Host after granting Accessibility.",
+                    tone: usingStudioHost ? .positive : .neutral
+                )
+            }
+        }
+    }
+
     private var accessibilityCard: some View {
         let perms = store.permissions
         let isTrusted = perms?.accessibilityTrusted ?? false
+        let isStableSigned = store.updateStatus?.signing.isStableSigned == true
         return SectionCard(
             title: "macOS Accessibility",
             subtitle: "Used for Gemini.app confirmation scanning. Click Grant Accessibility to open System Settings alongside a draggable approval helper.",
@@ -295,10 +360,12 @@ struct PermissionsView: View {
             VStack(alignment: .leading, spacing: 10) {
                 GeminiStatusRow(
                     title: "Studio App Accessibility",
-                    detail: (perms?.accessibilityTrusted ?? false)
+                    detail: isTrusted
                         ? "Granted for \(perms?.appBundlePath ?? "Gemini Web Studio.app")."
-                        : "Not granted yet for this app bundle. Sign once with setup_local_signing_cert.sh so grants persist across updates.",
-                    tone: (perms?.accessibilityTrusted ?? false) ? .positive : .neutral
+                        : (isStableSigned
+                            ? "Not granted yet for this app bundle. Open the Permission Wizard to drag Gemini Web Studio into Accessibility."
+                            : "Not granted yet for this app bundle. Sign once with setup_local_signing_cert.sh so grants persist across updates."),
+                    tone: isTrusted ? .positive : .neutral
                 )
                 GeminiStatusRow(
                     title: "Gemini.app Process",

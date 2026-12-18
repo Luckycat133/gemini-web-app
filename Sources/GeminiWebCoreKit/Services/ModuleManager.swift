@@ -33,6 +33,7 @@ public struct ModuleManager: Sendable {
     public let homeDirectory: URL
     public let launchAgentsDirectory: URL
     public let binDirectory: URL
+    public let studioExecutableURL: URL?
     public let uid: UInt32
     private let retryBackoffMilliseconds: Int
     private let runCommand: CommandRunner
@@ -41,6 +42,7 @@ public struct ModuleManager: Sendable {
         homeDirectory: URL? = nil,
         launchAgentsDirectory: URL? = nil,
         binDirectory: URL? = nil,
+        studioExecutableURL: URL? = Self.defaultStudioExecutableURL(),
         uid: UInt32 = getuid(),
         retryBackoffMilliseconds: Int = 300,
         runCommand: CommandRunner? = nil
@@ -49,9 +51,31 @@ public struct ModuleManager: Sendable {
         self.homeDirectory = home
         self.launchAgentsDirectory = launchAgentsDirectory ?? home.appendingPathComponent("Library/LaunchAgents")
         self.binDirectory = binDirectory ?? home.appendingPathComponent(".local/bin")
+        self.studioExecutableURL = studioExecutableURL
         self.uid = uid
         self.retryBackoffMilliseconds = max(0, retryBackoffMilliseconds)
         self.runCommand = runCommand ?? Self.defaultRunner
+    }
+
+    public static func defaultStudioExecutableURL(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+    ) -> URL? {
+        let fm = FileManager.default
+        if Bundle.main.bundleURL.pathExtension == "app",
+           let execURL = Bundle.main.executableURL,
+           fm.isExecutableFile(atPath: execURL.path) {
+            return execURL
+        }
+        let userAppExec = homeDirectory
+            .appendingPathComponent("Applications/Gemini Web Studio.app/Contents/MacOS/GeminiWebStudio")
+        if fm.isExecutableFile(atPath: userAppExec.path) {
+            return userAppExec
+        }
+        let sysAppExec = URL(fileURLWithPath: "/Applications/Gemini Web Studio.app/Contents/MacOS/GeminiWebStudio")
+        if fm.isExecutableFile(atPath: sysAppExec.path) {
+            return sysAppExec
+        }
+        return nil
     }
 
     public static let defaultRunner: CommandRunner = { executable, arguments in
@@ -235,6 +259,17 @@ public struct ModuleManager: Sendable {
     public func plistURL(for kind: ModuleKind) -> URL? {
         guard let label = kind.launchAgentLabel else { return nil }
         return launchAgentsDirectory.appendingPathComponent("\(label).plist")
+    }
+
+    public func isApproverUsingStudioHost() -> Bool {
+        guard let plist = plistURL(for: .approve),
+              let data = try? Data(contentsOf: plist),
+              let dict = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+              let args = dict["ProgramArguments"] as? [String]
+        else {
+            return false
+        }
+        return args.contains("--run-approver")
     }
 
     public func statusAll() async -> [ModuleStatus] {
@@ -444,13 +479,15 @@ public struct ModuleManager: Sendable {
             env["HOME"] = homeDirectory.path
             env["PATH"] = pathEnv
             env["PYTHONUNBUFFERED"] = "1"
+            let programArgs: [String]
+            if let studioExec = studioExecutableURL {
+                programArgs = [studioExec.path, "--run-approver", "--config", cfgPath]
+            } else {
+                programArgs = [binaryURL(for: .approve).path, "watch", "--config", cfgPath]
+            }
             dict = [
                 "Label": kind.launchAgentLabel!,
-                "ProgramArguments": [
-                    binaryURL(for: .approve).path,
-                    "watch",
-                    "--config", cfgPath,
-                ],
+                "ProgramArguments": programArgs,
                 "EnvironmentVariables": env,
                 "LimitLoadToSessionType": "Aqua",
                 "ProcessType": "Interactive",
