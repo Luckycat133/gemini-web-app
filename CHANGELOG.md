@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **One-Click In-App Updates & Persistent Code-Signing (`UpdateService`, `AppStore`, `ContentView`, `PermissionsView`, `bundle_app.sh`, `setup_local_signing_cert.sh`)**:
+  - Added `UpdateService` and `App Updates & Code Signing` card in `Permissions & Auth` (plus a sidebar `Update Available` pill when behind `origin/main`) to check `origin/main` (with automatic GitHub API fallback and zero-TCC `~/.local/share/gemini-web-studio/src` mirror when `~/Documents` is protected), rebuild via `scripts/bundle_app.sh --install`, and cleanly relaunch `~/Applications/Gemini Web Studio.app`.
+  - Added `scripts/setup_local_signing_cert.sh` and automatic certificate discovery (`Gemini Web Studio Local Signing` → `Developer ID Application` → `Apple Development` → ad-hoc `-`) in `scripts/bundle_app.sh` so macOS TCC Accessibility & Automation grants survive updates via a stable Designated Requirement (matching how Codex/ChatGPT preserves permissions across updates).
+  - Embedded `StudioSourceRepoPath`, `StudioBuildCommit`, and `StudioRemoteURL` in `Info.plist`, plus 4 unit tests in `UpdateServiceTests`.
 - **Workspace & Core Kit (`GeminiWebCoreKit`)**: Pure Foundation library with HTTP Control Plane client (`127.0.0.1:18090`), gateway models, LaunchAgent/module lifecycle management (`api` / `mcp` / `approve`), `config.json` editor, cookie-refresh runner, macOS permissions diagnostics, log tailer, and `@MainActor` `AppStore`.
 - **macOS SwiftUI App (`GeminiWebStudio`)**: Native macOS 14+ desktop dashboard and `MenuBarExtra` hub with live Queue & Scheduler controls, dedicated **Web Conversation Auto-Approver** status/toggle card, usage/quota monitoring, high-readability logs, Permissions hub, and headless `--once` cookie-refresh compatibility.
 - **App Bundle Packager (`scripts/bundle_app.sh`)**: Automated SwiftPM release/debug builder, `Info.plist` generator (`com.gemini-web-mcp.studio`), vector-rendered `.icns` app icon generator, codesign + verification pipeline, and `--install` support for `~/Applications/Gemini Web Studio.app`.

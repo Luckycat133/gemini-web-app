@@ -39,6 +39,9 @@ public final class AppStore {
     public var isRefreshingCookies: Bool = false
     public var mutatingModules: Set<ModuleKind> = []
     public var isSavingConfig: Bool = false
+    public var updateStatus: AppUpdateStatus?
+    public var isCheckingUpdates: Bool = false
+    public var isUpdatingApp: Bool = false
     public var lastError: String?
     public var lastBanner: String?
     public var lastUpdatedAt: Date?
@@ -48,6 +51,7 @@ public final class AppStore {
     private let cookieService: CookieRefreshService
     private let permissionsService: PermissionsService
     private let logTailer: LogTailer
+    private let updateService: UpdateService
     private let urlSession: URLSession
     private let userDefaults: UserDefaults
 
@@ -87,6 +91,7 @@ public final class AppStore {
         cookieService: CookieRefreshService = CookieRefreshService(),
         permissionsService: PermissionsService = PermissionsService(),
         logTailer: LogTailer = LogTailer(),
+        updateService: UpdateService = UpdateService(),
         urlSession: URLSession = .shared,
         userDefaults: UserDefaults = .standard
     ) {
@@ -103,6 +108,7 @@ public final class AppStore {
         self.cookieService = cookieService
         self.permissionsService = permissionsService
         self.logTailer = logTailer
+        self.updateService = updateService
         self.urlSession = urlSession
         self.approverConfig = approverStore.load()
     }
@@ -125,6 +131,7 @@ public final class AppStore {
         }
         slowPollTask = Task { [weak self] in
             guard let self else { return }
+            await self.checkForUpdates(silent: true)
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(12))
                 if Task.isCancelled { break }
@@ -473,5 +480,44 @@ public final class AppStore {
     public func clearError() {
         lastError = nil
         lastErrorWasTelemetry = false
+    }
+
+    public func checkForUpdates(silent: Bool = false) async {
+        guard !isCheckingUpdates else { return }
+        isCheckingUpdates = true
+        defer { isCheckingUpdates = false }
+        let status = await updateService.checkForUpdates()
+        updateStatus = status
+        if !silent {
+            if let err = status.errorMessage {
+                lastError = "Update check: \(err)"
+                lastErrorWasTelemetry = false
+            } else if status.updateAvailable {
+                lastBanner = "Update available: \(status.commitsBehind) new commit(s) on origin/main."
+                lastError = nil
+            } else {
+                lastBanner = "Gemini Web Studio is up to date (\(status.currentCommit ?? status.currentVersion))."
+                lastError = nil
+            }
+        }
+    }
+
+    public func installUpdateAndRelaunch() async -> Bool {
+        guard !isUpdatingApp else { return false }
+        isUpdatingApp = true
+        defer { isUpdatingApp = false }
+        let result = await updateService.applyUpdate()
+        if result.ok {
+            lastBanner = result.message
+            lastError = nil
+            if result.shouldRelaunch {
+                UpdateService.scheduleRelaunchAndTerminate()
+                return true
+            }
+        } else {
+            lastError = result.message
+            lastErrorWasTelemetry = false
+        }
+        return false
     }
 }

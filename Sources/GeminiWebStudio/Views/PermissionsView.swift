@@ -1,3 +1,4 @@
+import AppKit
 import GeminiWebCoreKit
 import SwiftUI
 
@@ -9,6 +10,7 @@ struct PermissionsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                appUpdatesCard
                 cookieAuthCard
                 accessibilityCard
                 connectionCard
@@ -20,6 +22,78 @@ struct PermissionsView: View {
         .onAppear {
             draftBaseURL = store.gatewayBaseURL
             draftAPIKey = store.apiKey
+        }
+    }
+
+    private var appUpdatesCard: some View {
+        let upd = store.updateStatus
+        let signing = upd?.signing
+        return SectionCard(
+            title: "App Updates & Code Signing",
+            subtitle: "One-click update from origin/main. Sign with a stable certificate so macOS preserves Accessibility & Automation permissions across updates (just like Codex).",
+            trailing: {
+                HStack(spacing: 8) {
+                    Button {
+                        Task { await store.checkForUpdates(silent: false) }
+                    } label: {
+                        if store.isCheckingUpdates {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label("Check for Updates", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                    }
+                    .buttonStyle(.geminiTonal)
+                    .disabled(store.isCheckingUpdates || store.isUpdatingApp)
+
+                    Button {
+                        Task {
+                            let shouldTerminate = await store.installUpdateAndRelaunch()
+                            if shouldTerminate {
+                                NSApp.terminate(nil)
+                            }
+                        }
+                    } label: {
+                        if store.isUpdatingApp {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Label(
+                                (upd?.updateAvailable == true) ? "Update & Relaunch" : "Rebuild & Reinstall",
+                                systemImage: "arrow.down.circle"
+                            )
+                        }
+                    }
+                    .buttonStyle(.geminiPrimary)
+                    .disabled(store.isUpdatingApp || (upd?.repoPath == nil))
+                }
+            }
+        ) {
+            VStack(alignment: .leading, spacing: 10) {
+                statusRow(
+                    title: (upd?.updateAvailable == true)
+                        ? "Update Available (\(upd?.commitsBehind ?? 0) new commit(s))"
+                        : "Version \(upd?.currentVersion ?? "0.1.0") (\(upd?.currentCommit ?? "local"))",
+                    ok: !(upd?.updateAvailable ?? false) && upd?.errorMessage == nil,
+                    detail: {
+                        if let err = upd?.errorMessage { return err }
+                        if let u = upd, u.updateAvailable {
+                            return "Latest origin/main: \(u.latestCommit ?? "") \(u.latestSummary ?? "")"
+                        }
+                        if let repo = upd?.repoPath {
+                            return "Up to date · Source repo: \(repo)"
+                        }
+                        return "Click Check for Updates to inspect origin/main."
+                    }()
+                )
+                statusRow(
+                    title: (signing?.isStableSigned == true)
+                        ? "Stable Code Signing Active (Permissions Persist Across Updates)"
+                        : "Ad-hoc Signed (macOS Resets Permissions on Rebuild)",
+                    ok: signing?.isStableSigned ?? false,
+                    detail: (signing?.isStableSigned == true)
+                        ? "Authority: \(signing?.authority ?? "Certificate"). Updating will keep your macOS TCC permissions intact."
+                        : "Run ./scripts/setup_local_signing_cert.sh once in gemini-web-app to create a trusted local certificate; bundle_app.sh auto-detects it on every future click-to-update."
+                )
+            }
         }
     }
 

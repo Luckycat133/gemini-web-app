@@ -10,7 +10,7 @@ BUILD_NUMBER="1"
 
 CONFIG="release"
 INSTALL_TO_USER_APPS="false"
-SIGN_IDENTITY="${CODESIGN_IDENTITY:--}"
+SIGN_IDENTITY="${CODESIGN_IDENTITY:-auto}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -314,6 +314,9 @@ SWIFT
   fi
 fi
 
+BUILD_COMMIT="$(git -C "$ROOT_DIR" rev-parse --short HEAD 2>/dev/null || true)"
+REMOTE_URL="$(git -C "$ROOT_DIR" remote get-url origin 2>/dev/null || echo "https://github.com/Luckycat133/gemini-web-app.git")"
+
 cat > "$CONTENTS_DIR/Info.plist" << PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -348,17 +351,38 @@ ${ICON_KEY}
     <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <key>StudioSourceRepoPath</key>
+    <string>${ROOT_DIR}</string>
+    <key>StudioBuildCommit</key>
+    <string>${BUILD_COMMIT}</string>
+    <key>StudioRemoteURL</key>
+    <string>${REMOTE_URL}</string>
 </dict>
 </plist>
 PLIST
 
 plutil -lint "$CONTENTS_DIR/Info.plist" >/dev/null
 
+if [[ "$SIGN_IDENTITY" == "auto" ]]; then
+  IDENTITIES="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+  if echo "$IDENTITIES" | grep -Fq '"Gemini Web Studio Local Signing"'; then
+    SIGN_IDENTITY="Gemini Web Studio Local Signing"
+  elif DEV_ID="$(echo "$IDENTITIES" | sed -n 's/.*"\(Developer ID Application:[^"]*\)".*/\1/p' | head -n 1)" && [[ -n "$DEV_ID" ]]; then
+    SIGN_IDENTITY="$DEV_ID"
+  elif APPLE_DEV="$(echo "$IDENTITIES" | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -n 1)" && [[ -n "$APPLE_DEV" ]]; then
+    SIGN_IDENTITY="$APPLE_DEV"
+  else
+    SIGN_IDENTITY="-"
+  fi
+fi
+
 echo "==> Codesigning ($SIGN_IDENTITY)..."
 if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  echo "    (Tip: run ./scripts/setup_local_signing_cert.sh once so macOS TCC permissions survive updates)"
   codesign --force --sign - "$APP_DIR"
 else
-  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_DIR"
+  codesign --force --options runtime --timestamp=none --sign "$SIGN_IDENTITY" "$APP_DIR" 2>/dev/null \
+    || codesign --force --sign "$SIGN_IDENTITY" "$APP_DIR"
 fi
 codesign --verify --verbose=2 "$APP_DIR"
 

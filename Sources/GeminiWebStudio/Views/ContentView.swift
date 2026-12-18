@@ -161,6 +161,27 @@ struct ContentView: View {
 
             Spacer()
 
+            if let upd = store.updateStatus, upd.updateAvailable {
+                Button {
+                    selection = .permissions
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.down.circle.fill")
+                            .foregroundStyle(palette.onBlue)
+                        Text("Update Available (\(upd.commitsBehind))")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(palette.onBlue)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(palette.blue, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 10)
+            }
+
             // Bottom Profile / Gateway Status Footer (mirrors Google Gemini.app bottom-left)
             let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
             let dotColor: Color = !store.isGatewayOnline ? palette.negative : (isDegraded ? palette.warning : palette.positive)
