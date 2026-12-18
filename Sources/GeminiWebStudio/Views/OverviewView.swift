@@ -113,6 +113,21 @@ struct OverviewView: View {
                     }
 
                     Button {
+                        Task { await store.testGatewayConnection(isChinese: lang.isChinese) }
+                    } label: {
+                        if store.isTestingGateway {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.small)
+                                Text(lang.text(zh: "检测中…", en: "Testing…"))
+                            }
+                        } else {
+                            Label(lang.text(zh: "测试连通性", en: "Test Gateway"), systemImage: "waveform.path.ecg")
+                        }
+                    }
+                    .buttonStyle(.geminiTonal)
+                    .disabled(store.isTestingGateway)
+
+                    Button {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(store.gatewayBaseURL, forType: .string)
                         copiedEndpoint = true
