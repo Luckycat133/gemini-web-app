@@ -250,24 +250,46 @@ struct PermissionsView: View {
                         tone: receipt.ok ? .positive : .warning
                     )
                 }
-                Button("Open Privacy & Security Settings") {
-                    store.openFullDiskAccessSettings()
+                HStack(spacing: 10) {
+                    if perms?.chromeCookiesReadable != true {
+                        Button {
+                            PermissionGuideWindowController.shared.present(kind: .fullDiskAccess, store: store)
+                        } label: {
+                            Label("Grant Full Disk Access (Drag & Approve)", systemImage: "hand.draw")
+                        }
+                        .buttonStyle(.geminiPrimaryCompact)
+                    }
+                    Button("Open Privacy & Security Settings") {
+                        store.openFullDiskAccessSettings()
+                    }
+                    .buttonStyle(.geminiGhost)
                 }
-                .buttonStyle(.geminiGhost)
             }
         }
     }
 
     private var accessibilityCard: some View {
         let perms = store.permissions
+        let isTrusted = perms?.accessibilityTrusted ?? false
         return SectionCard(
             title: "macOS Accessibility",
-            subtitle: "Used for Gemini.app confirmation scanning. The background auto-approver LaunchAgent maintains its own grant.",
+            subtitle: "Used for Gemini.app confirmation scanning. Click Grant Accessibility to open System Settings alongside a draggable approval helper.",
             trailing: {
-                Button("Open Accessibility") {
-                    store.openAccessibilitySettings()
+                HStack(spacing: 8) {
+                    if !isTrusted {
+                        Button {
+                            PermissionGuideWindowController.shared.present(kind: .accessibility, store: store)
+                        } label: {
+                            Label("Grant Accessibility", systemImage: "hand.draw")
+                        }
+                        .buttonStyle(.geminiPrimary)
+                    } else {
+                        Button("Open Accessibility") {
+                            store.openAccessibilitySettings()
+                        }
+                        .buttonStyle(.geminiTonal)
+                    }
                 }
-                .buttonStyle(.geminiTonal)
             }
         ) {
             VStack(alignment: .leading, spacing: 10) {

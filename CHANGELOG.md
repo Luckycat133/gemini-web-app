@@ -5,6 +5,12 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-18
+
+### Added
+
+- **One-Click Guided Drag-to-Approve Permission Helper (`PermissionGuideWindowController`, `DraggableAppTile`, `PermissionsService`)**: Clicking **Grant Accessibility** or **Grant Full Disk Access** now automatically registers the app via `AXIsProcessTrustedWithOptions`, opens the exact macOS System Settings pane, and floats an always-on-top `NSPanel` alongside it featuring a real AppKit `NSDraggingSource` (`NSURL`) draggable `Gemini Web Studio.app` icon, animated drop hint, live `0.8s` auto-detection, and auto-dismiss on approval (matching Codex / ChatGPT / DSH).
+
 ## [0.2.1] - 2026-12-18
 
 ### Added

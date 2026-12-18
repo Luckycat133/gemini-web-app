@@ -230,4 +230,10 @@ final class UpdateServiceTests: XCTestCase {
         XCTAssertTrue(ModuleManager.cliPackageSpec(for: .mcp).contains("gemini-web-mcp"))
         XCTAssertTrue(ModuleManager.cliPackageSpec(for: .approve).contains("gemini-auto-approver"))
     }
+
+    func testPermissionGuideKindDeepLinks() {
+        XCTAssertTrue(PermissionGuideKind.accessibility.settingsURLString.contains("Privacy_Accessibility"))
+        XCTAssertTrue(PermissionGuideKind.fullDiskAccess.settingsURLString.contains("Privacy_AllFiles"))
+        XCTAssertTrue(PermissionGuideKind.automation.settingsURLString.contains("Privacy_Automation"))
+    }
 }

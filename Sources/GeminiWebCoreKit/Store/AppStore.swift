@@ -467,6 +467,22 @@ public final class AppStore {
         permissionsService.openFullDiskAccessSettings()
     }
 
+    public func openPermissionSettings(for kind: PermissionGuideKind) {
+        permissionsService.openSettings(for: kind)
+    }
+
+    public func isPermissionGranted(_ kind: PermissionGuideKind) -> Bool {
+        permissionsService.isGranted(kind)
+    }
+
+    public func resolvedAppBundleURL() -> URL {
+        permissionsService.resolvedAppBundleURL()
+    }
+
+    public func revealAppInFinder() {
+        permissionsService.revealAppInFinder()
+    }
+
     public func revealLogFile(_ source: LogSource) {
         permissionsService.revealInFinder(url: logTailer.logURL(for: source))
     }
