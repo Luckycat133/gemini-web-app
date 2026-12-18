@@ -91,6 +91,12 @@ public struct LogTailer: Sendable {
         if body.contains("[UNVERIFIED]") {
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "approver", message: body, rawLine: line)
         }
+        if body.contains("gateway_request_error") {
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .error, category: "gateway", message: body, rawLine: line)
+        }
+        if body.contains("Retrying canned refusal") {
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "canned_refusal", message: body, rawLine: line)
+        }
         if body.contains("Chat retries exhausted") || body.contains("[FAILED]") || body.contains("ERROR") || body.contains("failed:") || body.contains("失败") {
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .error, category: source.rawValue, message: body, rawLine: line)
         }

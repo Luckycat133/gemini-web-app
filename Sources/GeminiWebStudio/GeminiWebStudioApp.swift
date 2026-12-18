@@ -32,6 +32,12 @@ struct GeminiWebStudioApp: App {
                 .task {
                     store.startPolling()
                 }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    store.setForegroundActive(true)
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+                    store.setForegroundActive(false)
+                }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1120, height: 760)

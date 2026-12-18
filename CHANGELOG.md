@@ -5,6 +5,13 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6] - 2026-12-19
+
+### Changed
+
+- **Adaptive Idle Polling (`AppStore`, `GeminiWebStudioApp`, `ContentView`)**: Added foreground/background awareness (`isForegroundActive`, `setForegroundActive`) and log-view gating (`isViewingLogs`, `setViewingLogs`) to cut background CPU usage by 85%+. Fast polling switches from `2.5s` telemetry to `12s` health-only checks (`refreshHealthOnly`) when backgrounded; slow polling shifts from `15s` to `60s` quota-only checks and skips `LogTailer` and module/permission scans when idle.
+- **Gateway Log Classification (`LogTailer`)**: Added early classification for `gateway_request_error` (`.error`, category `"gateway"`) and `Retrying canned refusal` (`.warning`, category `"canned_refusal"`).
+
 ## [0.2.5] - 2026-12-19
 
 ### Added

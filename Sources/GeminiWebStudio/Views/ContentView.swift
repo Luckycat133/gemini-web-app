@@ -99,6 +99,15 @@ struct ContentView: View {
         .ignoresSafeArea(.container, edges: .top)
         .preferredColorScheme(appearanceMode.preferredColorScheme)
         .environment(\.studioLang, lang)
+        .onAppear {
+            store.setViewingLogs(selection == .logs)
+        }
+        .onChange(of: selection) { _, newSelection in
+            store.setViewingLogs(newSelection == .logs)
+            if newSelection == .modules || newSelection == .permissions {
+                Task { await store.refreshModulesAndPermissions() }
+            }
+        }
     }
 
     private func sidebarView(palette: GeminiPalette, lang: ResolvedStudioLanguage) -> some View {

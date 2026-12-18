@@ -506,4 +506,86 @@ final class AppStoreTests: XCTestCase {
         await errorTask.value
         XCTAssertNil(store.quota)
     }
+
+    @MainActor
+    func testRefreshHealthOnlyUpdatesHealthWithoutQueueOrStats() async {
+        final class HealthOnlyRegistry: @unchecked Sendable {
+            static let shared = HealthOnlyRegistry()
+            private let lock = NSLock()
+            private var paths: [String] = []
+            func record(_ path: String) {
+                lock.lock(); paths.append(path); lock.unlock()
+            }
+            func allPaths() -> [String] {
+                lock.lock(); defer { lock.unlock() }; return paths
+            }
+        }
+        final class HealthOnlyURLProtocol: URLProtocol, @unchecked Sendable {
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func startLoading() {
+                let path = request.url?.path ?? ""
+                HealthOnlyRegistry.shared.record(path)
+                let body = """
+                {
+                  "status": "ok", "service": "gemini-web-api", "version": "0.1.24",
+                  "client_initialized": true, "auth_status": "ready", "auth_reason": null,
+                  "web_task_approvals_enabled": true, "task_approval_watcher_running": false,
+                  "task_prefer_conversation_allow": true, "mac_app_approver_version": "0.1.5",
+                  "mac_app_approvals_enabled": false, "mac_app_ax_backend": "auto",
+                  "chat_only": false, "automatic_transport_fallback": false, "temporary_chat": false,
+                  "process_session_models": [], "process_session_max_prompt_bytes": 48000,
+                  "process_session_cooldowns": {}, "auth_required": false,
+                  "prompt_cache_ttl_seconds": 3600, "sticky_sessions": 0, "sticky_chats": 0,
+                  "sticky_hits": 0, "sticky_misses": 0,
+                  "concurrency": {"max": 2, "active": 0, "queued": 0, "max_queue": null, "rejected": 0}
+                }
+                """
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(body.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            override func stopLoading() {}
+        }
+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [HealthOnlyURLProtocol.self]
+        let session = URLSession(configuration: cfg)
+        let cfgURL = tempDir.appendingPathComponent("approver.json")
+        let store = AppStore(
+            approverStore: ApproverConfigStore(configURL: cfgURL),
+            urlSession: session,
+            userDefaults: defaults
+        )
+        await store.refreshHealthOnly()
+        XCTAssertTrue(store.isGatewayOnline)
+        XCTAssertEqual(store.health?.version, "0.1.24")
+        XCTAssertNotNil(store.lastUpdatedAt)
+        XCTAssertNil(store.queue)
+        XCTAssertNil(store.stats)
+        XCTAssertEqual(HealthOnlyRegistry.shared.allPaths(), ["/health"])
+    }
+
+    @MainActor
+    func testForegroundAndViewingLogsStateTransitions() async {
+        let cfgURL = tempDir.appendingPathComponent("approver.json")
+        let store = AppStore(
+            approverStore: ApproverConfigStore(configURL: cfgURL),
+            userDefaults: defaults
+        )
+        XCTAssertTrue(store.isForegroundActive)
+        XCTAssertFalse(store.isViewingLogs)
+
+        store.setForegroundActive(false)
+        XCTAssertFalse(store.isForegroundActive)
+
+        store.setForegroundActive(true)
+        XCTAssertTrue(store.isForegroundActive)
+
+        store.setViewingLogs(true)
+        XCTAssertTrue(store.isViewingLogs)
+        store.setViewingLogs(false)
+        XCTAssertFalse(store.isViewingLogs)
+    }
 }

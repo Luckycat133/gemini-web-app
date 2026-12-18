@@ -24,6 +24,8 @@ public final class AppStore {
         }
     }
     public var isGatewayOnline: Bool = false
+    public private(set) var isForegroundActive: Bool = true
+    public private(set) var isViewingLogs: Bool = false
     public var health: GatewayHealth?
     public var queue: GatewayQueueSnapshot?
     public var runtimeConfig: GatewayRuntimeConfig?
@@ -133,20 +135,36 @@ public final class AppStore {
             guard let self else { return }
             await self.refreshAll()
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(2))
+                let interval: Duration = self.isForegroundActive ? .milliseconds(2500) : .seconds(12)
+                try? await Task.sleep(for: interval)
                 if Task.isCancelled { break }
-                await self.refreshFastTelemetry()
+                if self.isForegroundActive {
+                    await self.refreshFastTelemetry()
+                } else {
+                    await self.refreshHealthOnly()
+                }
             }
         }
         slowPollTask = Task { [weak self] in
             guard let self else { return }
             await self.checkForUpdates(silent: true)
+            var slowTick: UInt64 = 0
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(12))
+                let interval: Duration = self.isForegroundActive ? .seconds(15) : .seconds(60)
+                try? await Task.sleep(for: interval)
                 if Task.isCancelled { break }
-                await self.refreshModulesAndPermissions()
-                await self.refreshLogs()
-                await self.refreshQuota()
+                slowTick &+= 1
+                if self.isForegroundActive {
+                    await self.refreshQuota()
+                    if self.isViewingLogs {
+                        await self.refreshLogs()
+                    }
+                    if slowTick % 2 == 0 {
+                        await self.refreshModulesAndPermissions()
+                    }
+                } else {
+                    await self.refreshQuota()
+                }
             }
         }
     }
@@ -156,6 +174,42 @@ public final class AppStore {
         fastPollTask = nil
         slowPollTask?.cancel()
         slowPollTask = nil
+    }
+
+    public func setForegroundActive(_ active: Bool) {
+        let wasInactive = !isForegroundActive
+        isForegroundActive = active
+        if active && wasInactive {
+            Task { await self.refreshAll() }
+        }
+    }
+
+    public func setViewingLogs(_ viewing: Bool) {
+        let wasNotViewing = !isViewingLogs
+        isViewingLogs = viewing
+        if viewing && wasNotViewing {
+            Task { await self.refreshLogs() }
+        }
+    }
+
+    public func refreshHealthOnly() async {
+        let gen = connectionGeneration
+        guard let client = makeClient() else {
+            clearTelemetryState()
+            lastError = "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
+            lastErrorWasTelemetry = true
+            return
+        }
+        do {
+            let h = try await client.fetchHealth()
+            guard gen == connectionGeneration else { return }
+            health = h
+            isGatewayOnline = true
+            lastUpdatedAt = Date()
+        } catch {
+            guard gen == connectionGeneration else { return }
+            clearTelemetryState()
+        }
     }
 
     public func refreshAll() async {

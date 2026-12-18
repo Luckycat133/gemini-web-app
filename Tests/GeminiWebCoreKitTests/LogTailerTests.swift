@@ -169,4 +169,26 @@ final class LogTailerTests: XCTestCase {
         XCTAssertTrue(entries.last?.message.contains("entry-199") == true)
         XCTAssertTrue(entries.first?.message.contains("entry-190") == true)
     }
+
+    func testParseGateway022To024LogPatterns() {
+        let tailer = LogTailer()
+
+        let gwErr = tailer.parse(
+            line: "[2026-12-19 06:10:00] gateway_request_error model=gemini-2.5-pro status=502",
+            index: 0,
+            source: .gateway
+        )
+        XCTAssertEqual(gwErr.level, .error)
+        XCTAssertEqual(gwErr.category, "gateway")
+        XCTAssertEqual(gwErr.timestamp, "06:10:00")
+
+        let refusal = tailer.parse(
+            line: "[2026-12-19 06:11:00] Retrying canned refusal attempt=1/2",
+            index: 1,
+            source: .gateway
+        )
+        XCTAssertEqual(refusal.level, .warning)
+        XCTAssertEqual(refusal.category, "canned_refusal")
+        XCTAssertEqual(refusal.timestamp, "06:11:00")
+    }
 }
