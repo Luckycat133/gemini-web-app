@@ -47,9 +47,9 @@ struct MenuBarView: View {
                     palette: palette
                 )
             }
-            .padding(12)
-            .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(palette.border, lineWidth: 1))
+            .padding(14)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 2)
 
             if !store.modules.isEmpty {
                 VStack(spacing: 8) {

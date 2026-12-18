@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Build, package (.zip + .dmg + SHA256SUMS.txt), and optionally publish a GitHub Release
+# for Gemini Web Studio so in-app binary hot-updates work just like Vibe Usage.
+#
+# Usage:
+#   ./scripts/release.sh [version] [--publish] [--notes-file <path>]
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DIST_DIR="$ROOT_DIR/dist"
+ARCH="$(uname -m)"
+VERSION="0.2.0"
+PUBLISH="false"
+NOTES_FILE=""
+
+if [[ $# -gt 0 && ! "$1" =~ ^-- ]]; then
+  VERSION="${1#v}"
+  shift
+fi
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --publish)
+      PUBLISH="true"
+      shift
+      ;;
+    --notes-file)
+      NOTES_FILE="$2"
+      shift 2
+      ;;
+    -h|--help)
+      echo "Usage: $0 [version] [--publish] [--notes-file <path>]"
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
+TAG="v${VERSION}"
+ZIP_NAME="GeminiWebStudio-${TAG}-macos-${ARCH}.zip"
+DMG_NAME="GeminiWebStudio-${TAG}-macos-${ARCH}.dmg"
+
+echo "==> Building release bundle ${TAG} (${ARCH})..."
+STUDIO_VERSION="$VERSION" "$ROOT_DIR/scripts/bundle_app.sh" --release
+
+APP_PATH="$DIST_DIR/Gemini Web Studio.app"
+ZIP_PATH="$DIST_DIR/$ZIP_NAME"
+DMG_PATH="$DIST_DIR/$DMG_NAME"
+SUMS_PATH="$DIST_DIR/SHA256SUMS.txt"
+
+rm -f "$ZIP_PATH" "$DMG_PATH" "$SUMS_PATH"
+
+echo "==> Packaging $ZIP_NAME..."
+ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
+
+echo "==> Packaging $DMG_NAME..."
+DMG_STAGE="$(mktemp -d)"
+trap 'rm -rf "$DMG_STAGE"' EXIT
+cp -R "$APP_PATH" "$DMG_STAGE/"
+ln -s /Applications "$DMG_STAGE/Applications"
+hdiutil create -volname "Gemini Web Studio ${TAG}" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH" >/dev/null
+
+echo "==> Generating SHA256SUMS.txt..."
+(
+  cd "$DIST_DIR"
+  shasum -a 256 "$ZIP_NAME" "$DMG_NAME" > SHA256SUMS.txt
+)
+cat "$SUMS_PATH"
+
+if [[ "$PUBLISH" == "true" ]]; then
+  echo "==> Publishing GitHub Release ${TAG}..."
+  if [[ -n "$NOTES_FILE" && -f "$NOTES_FILE" ]]; then
+    gh release create "$TAG" "$ZIP_PATH" "$DMG_PATH" "$SUMS_PATH" \
+      --title "Gemini Web Studio ${TAG}" \
+      --notes-file "$NOTES_FILE"
+  else
+    gh release create "$TAG" "$ZIP_PATH" "$DMG_PATH" "$SUMS_PATH" \
+      --title "Gemini Web Studio ${TAG}" \
+      --generate-notes
+  fi
+fi
+
+echo "==> Done: $ZIP_PATH"

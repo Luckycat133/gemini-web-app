@@ -11,14 +11,14 @@ struct OverviewView: View {
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                heroStrip(palette: palette)
+            VStack(alignment: .leading, spacing: 24) {
+                heroSection(palette: palette)
                 kpiGrid
 
                 if let health = store.health, health.isDegraded {
                     let reasons = health.degradedReasons ?? []
                     SectionCard(
-                        title: "Gateway Health Degraded",
+                        title: "Gateway Health Attention",
                         subtitle: degradedHealthSubtitle(health),
                         trailing: {
                             StatusBadge(text: "Degraded", tone: .warning)
@@ -26,10 +26,10 @@ struct OverviewView: View {
                     ) {
                         if reasons.isEmpty {
                             Text("Gateway reported status \"\(health.status)\".")
-                                .font(.callout)
+                                .font(.system(size: 13.5))
                                 .foregroundStyle(palette.textSecondary)
                         } else {
-                            VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 8) {
                                 ForEach(reasons, id: \.self) { reason in
                                     StatusBadge(text: reason, tone: .warning)
                                 }
@@ -39,8 +39,11 @@ struct OverviewView: View {
                 }
 
                 if let cooldowns = store.stats?.processSessionCooldowns, !cooldowns.isEmpty {
-                    SectionCard(title: "Active Model Cooldowns", subtitle: "Automatic retries temporarily paused after upstream errors") {
-                        HStack(spacing: 10) {
+                    SectionCard(
+                        title: "Active Model Cooldowns",
+                        subtitle: "Automatic retries briefly paused after upstream rate limits"
+                    ) {
+                        HStack(spacing: 8) {
                             ForEach(cooldowns.sorted(by: { $0.key < $1.key }), id: \.key) { model, secs in
                                 StatusBadge(text: "\(model): \(secs)s", tone: .warning)
                             }
@@ -49,91 +52,88 @@ struct OverviewView: View {
                 }
 
                 modelBreakdownCard(palette: palette)
-                quickActionsCard
+                quickActionsRow
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 6)
-            .padding(.bottom, 28)
+            .padding(.horizontal, 28)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
         }
     }
 
-    private func heroStrip(palette: GeminiPalette) -> some View {
+    private func heroSection(palette: GeminiPalette) -> some View {
         let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
-        return HStack(spacing: 16) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(palette.surfaceElevated)
-                    .frame(width: 44, height: 44)
-                GeminiSparkleView(size: 24)
-            }
+        let greetingTitle: String = {
+            if !store.isGatewayOnline { return "Local Gateway Offline" }
+            if isDegraded { return "Gateway Needs Attention" }
+            return "Gemini Web Studio"
+        }()
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(!store.isGatewayOnline ? "Local Gateway Offline" : (isDegraded ? "Local Gateway Degraded" : "Gemini Web Control Plane"))
-                    .font(.system(size: 16, weight: .semibold))
+        return VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(greetingTitle)
+                    .font(.system(size: 32, weight: .light))
                     .foregroundStyle(palette.textPrimary)
-                Text("Anthropic & OpenAI API · \(store.gatewayBaseURL)")
-                    .font(.caption)
+                Text("Anthropic & OpenAI local gateway with real-time queue control, module orchestration, and one-click hot updates.")
+                    .font(.system(size: 14.5, weight: .regular))
                     .foregroundStyle(palette.textSecondary)
-                    .monospaced()
             }
 
-            Spacer()
+            // Signature Floating 32px Gemini Pill (zero border, level-2 shadow over aurora halo)
+            GeminiHeroPill {
+                HStack(spacing: 14) {
+                    GeminiSparkleView(size: 22)
 
-            Button {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(store.gatewayBaseURL, forType: .string)
-                copiedEndpoint = true
-                Task {
-                    try? await Task.sleep(for: .seconds(1.8))
-                    copiedEndpoint = false
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Control Plane & API Endpoint")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(palette.textTertiary)
+                        Text(store.gatewayBaseURL)
+                            .font(.system(size: 15, weight: .regular, design: .monospaced))
+                            .foregroundStyle(palette.textPrimary)
+                            .textSelection(.enabled)
+                    }
+
+                    Spacer()
+
+                    if let tier = store.quota?.tier, !tier.isEmpty {
+                        StatusBadge(text: tier.uppercased(), tone: .accent)
+                    }
+
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(store.gatewayBaseURL, forType: .string)
+                        copiedEndpoint = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(1.8))
+                            copiedEndpoint = false
+                        }
+                    } label: {
+                        Label(copiedEndpoint ? "Copied" : "Copy URL", systemImage: copiedEndpoint ? "checkmark" : "doc.on.doc")
+                    }
+                    .buttonStyle(.geminiPrimary)
                 }
-            } label: {
-                Label(copiedEndpoint ? "Copied URL" : "Copy Base URL", systemImage: copiedEndpoint ? "checkmark" : "doc.on.doc")
             }
-            .buttonStyle(.geminiTonal)
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 16)
-        .background(
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(palette.surface)
-                LinearGradient(
-                    colors: [
-                        palette.blue.opacity(colorScheme == .dark ? 0.08 : 0.06),
-                        palette.purple.opacity(colorScheme == .dark ? 0.05 : 0.03),
-                        Color.clear,
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            }
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(palette.border, lineWidth: 1)
-        )
     }
 
     private var kpiGrid: some View {
         let conc = store.queue?.concurrency ?? store.health?.concurrency
         let activeStr = conc.map { "\($0.active) / \($0.max)" } ?? "—"
+        let concProgress: Double? = conc.map { $0.max > 0 ? Double($0.active) / Double($0.max) : 0 }
         let queueSub = conc.map { c in
             let cap = c.maxQueue.map { "max \($0)" } ?? "unbounded"
             return "\(c.queued) queued · \(cap)"
         } ?? "Gateway unreachable"
 
         let stickyRate = store.stats.map { Formatters.percent($0.totals.stickyHitRate) } ?? "—"
+        let stickyProgress = store.stats?.totals.stickyHitRate
         let stickySub = store.stats.map {
             "\($0.sticky.sessions) sessions · \($0.sticky.hits)h / \($0.sticky.misses)m"
         } ?? "No stats yet"
 
         let primaryBucket = store.quota?.buckets.first
         let primaryIsAICredits: Bool = {
-            if let primaryBucket {
-                return primaryBucket.id == "ai_credits"
-            }
+            if let primaryBucket { return primaryBucket.id == "ai_credits" }
             return store.quota?.aiCreditsRemaining != nil
         }()
         let quotaVal: String = {
@@ -144,15 +144,24 @@ struct OverviewView: View {
                 return String(format: "%.0f%% used", pct)
             }
             if let rem = primaryBucket?.remaining {
-                return "\(Formatters.tokens(rem)) credits"
+                return "\(Formatters.tokens(rem))"
             }
             if let aiCredits = store.quota?.aiCreditsRemaining {
-                return "\(Formatters.tokens(aiCredits)) credits"
+                return "\(Formatters.tokens(aiCredits))"
             }
             if let ok = store.quota?.ok {
                 return ok ? "Available" : "Unavailable"
             }
             return "—"
+        }()
+        let quotaProgress: Double? = {
+            if let rem = primaryBucket?.remaining, let lim = primaryBucket?.limit, lim > 0 {
+                return Double(rem) / Double(lim)
+            }
+            if let pct = primaryBucket?.usagePercentage {
+                return max(0, min(1, 1.0 - (pct / 100.0)))
+            }
+            return nil
         }()
         let quotaSub: String = {
             if store.quota?.ok == false, let err = store.quota?.error, !err.isEmpty {
@@ -183,12 +192,12 @@ struct OverviewView: View {
             return store.health.map { "v\($0.version) · \(uptimeText)" } ?? uptimeText
         }()
 
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 14)], spacing: 14) {
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
             MetricCard(
                 title: "Gateway",
                 value: gatewayValue,
                 subtitle: gatewaySubtitle,
-                symbol: isDegraded ? "exclamationmark.triangle" : "checkmark.circle",
+                symbol: "waveform.path.ecg",
                 tone: gatewayTone
             )
             MetricCard(
@@ -196,58 +205,61 @@ struct OverviewView: View {
                 value: activeStr,
                 subtitle: queueSub,
                 symbol: "arrow.triangle.branch",
-                tone: (conc?.queued ?? 0) > 0 ? .accent : .neutral
+                tone: (conc?.queued ?? 0) > 0 ? .accent : .neutral,
+                progress: concProgress
             )
             MetricCard(
                 title: "Sticky Cache",
                 value: stickyRate,
                 subtitle: stickySub,
                 symbol: "bolt",
-                tone: .accent
+                tone: .accent,
+                progress: stickyProgress
             )
             MetricCard(
                 title: "Account Quota",
                 value: quotaVal,
                 subtitle: quotaSub,
                 symbol: "sparkles",
-                tone: (store.quota?.ok ?? false) ? .positive : .warning
+                tone: (store.quota?.ok ?? false) ? .positive : .warning,
+                progress: quotaProgress
             )
         }
     }
 
     private func modelBreakdownCard(palette: GeminiPalette) -> some View {
         SectionCard(
-            title: "Per-Model Usage & Latency",
-            subtitle: "In-memory session telemetry (zero prompt or cookie logging)",
+            title: "Model Telemetry & Latency",
+            subtitle: "In-memory session counters with zero prompt or cookie logging",
             trailing: {
                 if let totals = store.stats?.totals {
-                    Text("\(totals.requestsTotal) req · avg \(Formatters.duration(ms: totals.avgLatencyMs))")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(palette.textSecondary)
-                        .monospacedDigit()
+                    StatusBadge(
+                        text: "\(totals.requestsTotal) req · avg \(Formatters.duration(ms: totals.avgLatencyMs))",
+                        tone: .neutral
+                    )
                 }
             }
         ) {
             if let byModel = store.stats?.byModel, !byModel.isEmpty {
                 let maxReqs = max(1, byModel.values.map(\.requestsTotal).max() ?? 1)
-                VStack(spacing: 14) {
+                VStack(spacing: 16) {
                     ForEach(byModel.sorted(by: { $0.key < $1.key }), id: \.key) { model, counters in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 10) {
                                 Text(model.lowercased().hasPrefix("gemini-") ? model : "gemini-4-\(model)")
-                                    .font(.callout.weight(.semibold))
+                                    .font(.system(size: 14, weight: .medium))
                                     .foregroundStyle(palette.textPrimary)
                                 StatusBadge(
-                                    text: "\(counters.requestsOK) ok / \(counters.requestsFailed) err",
+                                    text: "\(counters.requestsOK) ok · \(counters.requestsFailed) err",
                                     tone: counters.requestsFailed == 0 ? .positive : .warning
                                 )
                                 Spacer()
                                 Text("avg \(Formatters.duration(ms: counters.avgLatencyMs))")
-                                    .font(.caption)
+                                    .font(.system(size: 12.5))
                                     .monospacedDigit()
                                     .foregroundStyle(palette.textSecondary)
                                 Text("in \(Formatters.tokens(counters.inputTokensEst)) · out \(Formatters.tokens(counters.outputTokensEst)) · cached \(Formatters.tokens(counters.cachedTokensEst))")
-                                    .font(.caption)
+                                    .font(.system(size: 12))
                                     .monospacedDigit()
                                     .foregroundStyle(palette.textTertiary)
                             }
@@ -255,10 +267,10 @@ struct OverviewView: View {
                                 let fraction = CGFloat(counters.requestsTotal) / CGFloat(maxReqs)
                                 ZStack(alignment: .leading) {
                                     Capsule()
-                                        .fill(palette.surfaceHover)
+                                        .fill(palette.surfaceChip)
                                     Capsule()
                                         .fill(modelColor(model, palette: palette))
-                                        .frame(width: max(8, geo.size.width * fraction))
+                                        .frame(width: max(10, geo.size.width * fraction))
                                 }
                             }
                             .frame(height: 6)
@@ -267,73 +279,68 @@ struct OverviewView: View {
                 }
             } else {
                 Text("No completed requests recorded yet in this gateway session.")
-                    .font(.callout)
+                    .font(.system(size: 13.5))
                     .foregroundStyle(palette.textSecondary)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, 6)
             }
         }
     }
 
-    private var quickActionsCard: some View {
-        SectionCard(title: "Quick Actions", subtitle: "Jump to scheduler, modules, logs, or refresh browser session") {
-            HStack(spacing: 10) {
-                Button {
-                    navigateTo(.queue)
-                } label: {
-                    Label("Queue & Concurrency", systemImage: "slider.horizontal.3")
-                }
-                .buttonStyle(.geminiPrimary)
-
-                Button {
-                    navigateTo(.modules)
-                } label: {
-                    Label("Modules", systemImage: "shippingbox")
-                }
-                .buttonStyle(.geminiTonal)
-
-                Button {
-                    navigateTo(.logs)
-                } label: {
-                    Label("Inspect Logs", systemImage: "text.alignleft")
-                }
-                .buttonStyle(.geminiTonal)
-
-                Spacer()
-
-                Button {
-                    Task { await store.refreshCookiesNow() }
-                } label: {
-                    Label("Refresh Cookies", systemImage: "key.radiowaves.forward")
-                }
-                .buttonStyle(.geminiTonal)
-                .disabled(store.isRefreshingCookies)
+    private var quickActionsRow: some View {
+        HStack(spacing: 10) {
+            Button {
+                navigateTo(.queue)
+            } label: {
+                Label("Queue & Concurrency", systemImage: "slider.horizontal.3")
             }
-        }
-    }
+            .buttonStyle(.geminiTonal)
 
-    private func degradedHealthSubtitle(_ health: GatewayHealth) -> String {
-        var parts = ["Status: \(health.status)"]
-        if let oldestRun = health.oldestRunningMs, oldestRun > 0 {
-            parts.append("oldest running \(Formatters.duration(ms: oldestRun))")
+            Button {
+                navigateTo(.modules)
+            } label: {
+                Label("Modules", systemImage: "shippingbox")
+            }
+            .buttonStyle(.geminiTonal)
+
+            Button {
+                navigateTo(.logs)
+            } label: {
+                Label("Inspect Logs", systemImage: "text.alignleft")
+            }
+            .buttonStyle(.geminiTonal)
+
+            Button {
+                navigateTo(.permissions)
+            } label: {
+                Label("Updates & Auth", systemImage: "checkmark.shield")
+            }
+            .buttonStyle(.geminiTonal)
+
+            Spacer()
         }
-        if let oldestQueue = health.oldestQueuedMs, oldestQueue > 0 {
-            parts.append("oldest queued \(Formatters.duration(ms: oldestQueue))")
-        }
-        return parts.joined(separator: " · ")
     }
 
     private func modelColor(_ model: String, palette: GeminiPalette) -> Color {
         var key = model.lowercased()
-        if key.hasPrefix("gemini-4-") {
-            key = String(key.dropFirst("gemini-4-".count))
-        }
+        if key.hasPrefix("gemini-4-") { key = String(key.dropFirst("gemini-4-".count)) }
+        else if key.hasPrefix("gemini-") { key = String(key.dropFirst("gemini-".count)) }
         switch key {
         case "auto": return palette.warning
-        case "hydrogen": return palette.positive
-        case "neon": return palette.blue
-        case "carbon": return palette.purple
-        case "argon": return palette.purple
+        case "hydrogen": return palette.blue
+        case "neon": return palette.purple
+        case "carbon", "argon": return palette.positive
         default: return palette.blue
         }
+    }
+
+    private func degradedHealthSubtitle(_ health: GatewayHealth) -> String {
+        var parts: [String] = []
+        if let runMs = health.oldestRunningMs, runMs > 0 {
+            parts.append("oldest running \(Formatters.duration(ms: runMs))")
+        }
+        if let qMs = health.oldestQueuedMs, qMs > 0 {
+            parts.append("oldest queued \(Formatters.duration(ms: qMs))")
+        }
+        return parts.isEmpty ? "Gateway reported degraded health" : parts.joined(separator: " · ")
     }
 }

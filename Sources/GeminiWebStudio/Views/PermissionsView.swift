@@ -6,18 +6,24 @@ struct PermissionsView: View {
     @Bindable var store: AppStore
     @State private var draftBaseURL: String = ""
     @State private var draftAPIKey: String = ""
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 22) {
+                GeminiPageHeader(
+                    title: "Updates & Permissions",
+                    subtitle: "One-click GitHub Release hot updates, persistent local signing, and macOS session auth."
+                )
+
                 appUpdatesCard
                 cookieAuthCard
                 accessibilityCard
                 connectionCard
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 6)
-            .padding(.bottom, 28)
+            .padding(.horizontal, 28)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
         }
         .onAppear {
             draftBaseURL = store.gatewayBaseURL
@@ -26,11 +32,17 @@ struct PermissionsView: View {
     }
 
     private var appUpdatesCard: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
         let upd = store.updateStatus
         let signing = upd?.signing
+        let hasBinaryRelease = upd?.canHotUpdateBinary == true
+        let hasUpdate = upd?.updateAvailable == true
+
         return SectionCard(
-            title: "App Updates & Code Signing",
-            subtitle: "One-click update from origin/main. Sign with a stable certificate so macOS preserves Accessibility & Automation permissions across updates (just like Codex).",
+            title: "Software Updates & Hot-Update Channel",
+            subtitle: hasBinaryRelease
+                ? "Downloads signed prebuilt releases from GitHub Releases (SHA-256 verified) and swaps the app in seconds — no Xcode build required."
+                : "Checks GitHub Releases first and falls back to source rebuilds when no release binary is published yet.",
             trailing: {
                 HStack(spacing: 8) {
                     Button {
@@ -39,7 +51,7 @@ struct PermissionsView: View {
                         if store.isCheckingUpdates {
                             ProgressView().controlSize(.small)
                         } else {
-                            Label("Check for Updates", systemImage: "arrow.triangle.2.circlepath")
+                            Label("Check", systemImage: "arrow.triangle.2.circlepath")
                         }
                     }
                     .buttonStyle(.geminiTonal)
@@ -47,7 +59,7 @@ struct PermissionsView: View {
 
                     Button {
                         Task {
-                            let shouldTerminate = await store.installUpdateAndRelaunch()
+                            let shouldTerminate = await store.installUpdateAndRelaunch(preferReleaseBinary: true)
                             if shouldTerminate {
                                 NSApp.terminate(nil)
                             }
@@ -57,42 +69,85 @@ struct PermissionsView: View {
                             ProgressView().controlSize(.small)
                         } else {
                             Label(
-                                (upd?.updateAvailable == true) ? "Update & Relaunch" : "Rebuild & Reinstall",
+                                hasUpdate
+                                    ? (hasBinaryRelease ? "Hot Update \(upd?.latestTag ?? "")" : "Update & Relaunch")
+                                    : (hasBinaryRelease ? "Reinstall \(upd?.latestTag ?? "Release")" : "Rebuild from Source"),
                                 systemImage: "arrow.down.circle"
                             )
                         }
                     }
                     .buttonStyle(.geminiPrimary)
-                    .disabled(store.isUpdatingApp || (upd?.repoPath == nil))
+                    .disabled(store.isUpdatingApp)
                 }
             }
         ) {
             VStack(alignment: .leading, spacing: 10) {
-                statusRow(
-                    title: (upd?.updateAvailable == true)
-                        ? "Update Available (\(upd?.commitsBehind ?? 0) new commit(s))"
-                        : "Version \(upd?.currentVersion ?? "0.1.0") (\(upd?.currentCommit ?? "local"))",
-                    ok: !(upd?.updateAvailable ?? false) && upd?.errorMessage == nil,
+                GeminiStatusRow(
+                    title: hasUpdate
+                        ? (hasBinaryRelease
+                            ? "New Release \(upd?.latestTag ?? "") Available"
+                            : "Update Available (\(upd?.commitsBehind ?? 0) new commits)")
+                        : "Version \(upd?.currentVersion ?? "0.2.0")" + (upd?.currentCommit.map { " (\($0))" } ?? ""),
                     detail: {
                         if let err = upd?.errorMessage { return err }
                         if let u = upd, u.updateAvailable {
-                            return "Latest origin/main: \(u.latestCommit ?? "") \(u.latestSummary ?? "")"
+                            var parts: [String] = []
+                            if let summary = u.latestSummary, !summary.isEmpty { parts.append(summary) }
+                            if let sz = u.releaseAssetSize { parts.append(Formatters.bytes(sz)) }
+                            if u.releaseChecksumURL != nil { parts.append("SHA-256 verified") }
+                            return parts.isEmpty ? "Ready to download and relaunch." : parts.joined(separator: " · ")
                         }
-                        if let repo = upd?.repoPath {
-                            return "Up to date · Source repo: \(repo)"
+                        if let tag = upd?.latestTag, hasBinaryRelease {
+                            return "Up to date with GitHub Release \(tag)"
                         }
-                        return "Click Check for Updates to inspect origin/main."
-                    }()
+                        return "Up to date · Checked against GitHub Releases & origin/main"
+                    }(),
+                    tone: upd?.errorMessage != nil ? .warning : (hasUpdate ? .accent : .positive)
                 )
-                statusRow(
+
+                if let notes = upd?.releaseNotes, !notes.isEmpty, hasUpdate {
+                    Text(notes)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(5)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+
+                GeminiStatusRow(
                     title: (signing?.isStableSigned == true)
-                        ? "Stable Code Signing Active (Permissions Persist Across Updates)"
-                        : "Ad-hoc Signed (macOS Resets Permissions on Rebuild)",
-                    ok: signing?.isStableSigned ?? false,
+                        ? "Persistent Code Signing Active"
+                        : "Ad-hoc Signed (Permissions Reset on Update)",
                     detail: (signing?.isStableSigned == true)
-                        ? "Authority: \(signing?.authority ?? "Certificate"). Updating will keep your macOS TCC permissions intact."
-                        : "Run ./scripts/setup_local_signing_cert.sh once in gemini-web-app to create a trusted local certificate; bundle_app.sh auto-detects it on every future click-to-update."
+                        ? "Certificate: \(signing?.authority ?? "Trusted"). Hot updates automatically re-sign with this identity so macOS preserves Accessibility & Automation permissions."
+                        : "Run ./scripts/setup_local_signing_cert.sh once in gemini-web-app. Every future hot update will auto-detect that certificate so macOS never re-prompts for permissions.",
+                    tone: (signing?.isStableSigned == true) ? .positive : .neutral
                 )
+
+                if let pageStr = upd?.releasePageURL, let pageURL = URL(string: pageStr) {
+                    HStack(spacing: 10) {
+                        Button("View Release on GitHub") {
+                            NSWorkspace.shared.open(pageURL)
+                        }
+                        .buttonStyle(.geminiGhost)
+
+                        if hasBinaryRelease {
+                            Button("Rebuild from Source") {
+                                Task {
+                                    let shouldTerminate = await store.installUpdateAndRelaunch(preferReleaseBinary: false)
+                                    if shouldTerminate {
+                                        NSApp.terminate(nil)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.geminiTonalCompact)
+                            .disabled(store.isUpdatingApp)
+                        }
+                    }
+                    .padding(.top, 2)
+                }
             }
         }
     }
@@ -100,8 +155,8 @@ struct PermissionsView: View {
     private var cookieAuthCard: some View {
         let perms = store.permissions
         return SectionCard(
-            title: "Browser Cookies & Session Auth",
-            subtitle: "Absorbs Gemini Cookie Refresh.app — supports both interactive refresh and headless --once triggers.",
+            title: "Browser Session & Cookies",
+            subtitle: "Supports interactive refresh and headless --once triggers without a separate helper app.",
             trailing: {
                 Button {
                     Task { await store.refreshCookiesNow() }
@@ -109,40 +164,38 @@ struct PermissionsView: View {
                     if store.isRefreshingCookies {
                         ProgressView().controlSize(.small)
                     } else {
-                        Label("Refresh Cookies Now", systemImage: "key.radiowaves.forward")
+                        Label("Refresh Cookies", systemImage: "key.radiowaves.forward")
                     }
                 }
-                .buttonStyle(.geminiPrimary)
+                .buttonStyle(.geminiTonal)
                 .disabled(store.isRefreshingCookies)
             }
         ) {
             VStack(alignment: .leading, spacing: 10) {
-                statusRow(
-                    title: "Chrome Default Profile Cookies Present",
-                    ok: perms?.chromeCookiesReadable ?? false,
-                    detail: (perms?.chromeCookiesReadable ?? false)
-                        ? "Chrome Default/Cookies is readable. Refreshing uses macOS Chrome Safe Storage Keychain."
-                        : "Chrome Default/Cookies not found or blocked. Ensure Chrome is signed in and approve the Keychain prompt on refresh."
+                GeminiStatusRow(
+                    title: "Verified Cookie Cache",
+                    detail: perms?.cookieCacheModifiedAt.map { "Updated \(Formatters.relativeTime($0))" } ?? "No cached browser session found yet.",
+                    tone: (perms?.cookieCacheFresh ?? false) ? .positive : .warning
                 )
-                statusRow(
-                    title: "Verified Cookie Cache Fresh",
-                    ok: perms?.cookieCacheFresh ?? false,
-                    detail: perms?.cookieCacheModifiedAt.map { "Last updated \(Formatters.relativeTime($0))" } ?? "No cached browser session found yet."
+                GeminiStatusRow(
+                    title: "Chrome Profile Access",
+                    detail: (perms?.chromeCookiesReadable ?? false)
+                        ? "Chrome Default/Cookies is readable via Keychain Safe Storage."
+                        : "Chrome cookies are protected by macOS privacy controls until you approve Keychain/Files access.",
+                    tone: (perms?.chromeCookiesReadable ?? false) ? .positive : .neutral
                 )
                 if let receipt = perms?.lastCookieRefresh {
-                    statusRow(
+                    GeminiStatusRow(
                         title: "Last Refresh Receipt",
-                        ok: receipt.ok,
                         detail: "\(receipt.checkedAt ?? "unknown") · mode=\(receipt.mode ?? "once") · verified=\(receipt.verified ?? false)"
-                            + (receipt.error.map { " · \($0)" } ?? "")
+                            + (receipt.error.map { " · \($0)" } ?? ""),
+                        tone: receipt.ok ? .positive : .warning
                     )
                 }
-                HStack {
-                    Button("Open Privacy & Security Settings") {
-                        store.openFullDiskAccessSettings()
-                    }
-                    .buttonStyle(.geminiTonalCompact)
+                Button("Open Privacy & Security Settings") {
+                    store.openFullDiskAccessSettings()
                 }
+                .buttonStyle(.geminiGhost)
             }
         }
     }
@@ -150,51 +203,64 @@ struct PermissionsView: View {
     private var accessibilityCard: some View {
         let perms = store.permissions
         return SectionCard(
-            title: "macOS Accessibility (Gemini.app Auto-Approval)",
-            subtitle: "Checks AXIsProcessTrusted() for this App. Note: the background gemini-auto-approve LaunchAgent uses its own TCC grant (or falls back to cua-driver in auto mode).",
+            title: "macOS Accessibility",
+            subtitle: "Used for Gemini.app confirmation scanning. The background auto-approver LaunchAgent maintains its own grant.",
             trailing: {
-                Button("Open Accessibility Settings") {
+                Button("Open Accessibility") {
                     store.openAccessibilitySettings()
                 }
-                .buttonStyle(.geminiPrimary)
+                .buttonStyle(.geminiTonal)
             }
         ) {
             VStack(alignment: .leading, spacing: 10) {
-                statusRow(
-                    title: "Studio App Accessibility Trusted (AXIsProcessTrusted)",
-                    ok: perms?.accessibilityTrusted ?? false,
+                GeminiStatusRow(
+                    title: "Studio App Accessibility",
                     detail: (perms?.accessibilityTrusted ?? false)
-                        ? "Granted for \(perms?.appBundlePath ?? "this app")."
-                        : "Not granted for \(perms?.appBundlePath ?? "Gemini Web Studio.app"). Sign with a stable identity (Developer ID / local cert) to avoid TCC resets across rebuilds."
+                        ? "Granted for \(perms?.appBundlePath ?? "Gemini Web Studio.app")."
+                        : "Not granted yet for this app bundle. Sign once with setup_local_signing_cert.sh so grants persist across updates.",
+                    tone: (perms?.accessibilityTrusted ?? false) ? .positive : .neutral
                 )
-                statusRow(
-                    title: "Gemini.app Running",
-                    ok: perms?.geminiAppRunning ?? false,
+                GeminiStatusRow(
+                    title: "Gemini.app Process",
                     detail: (perms?.geminiAppRunning ?? false)
-                        ? "Detected com.google.GeminiMacOS active on this Mac."
-                        : "Launch Gemini.app to enable Mac confirmation card scanning."
+                        ? "com.google.GeminiMacOS is active on this Mac."
+                        : "Launch Gemini.app when using native Mac confirmation scanning.",
+                    tone: (perms?.geminiAppRunning ?? false) ? .positive : .neutral
                 )
             }
         }
     }
 
     private var connectionCard: some View {
-        SectionCard(
+        let palette = GeminiPalette(scheme: colorScheme)
+        return SectionCard(
             title: "Control Plane Connection",
-            subtitle: "Connect to the local gateway or a remote/tunneled gemini-web-gateway instance."
+            subtitle: "Point Studio at the local gateway or a remote reverse-proxied instance."
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
                     Text("Gateway URL")
-                        .frame(width: 110, alignment: .leading)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(width: 104, alignment: .leading)
                     TextField("http://127.0.0.1:18090", text: $draftBaseURL)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13.5, design: .monospaced))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(palette.surfaceElevated, in: Capsule())
                 }
-                HStack {
+                HStack(spacing: 14) {
                     Text("API Key")
-                        .frame(width: 110, alignment: .leading)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(width: 104, alignment: .leading)
                     SecureField("Optional (when GEMINI_GATEWAY_API_KEY is set)", text: $draftAPIKey)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13.5))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(palette.surfaceElevated, in: Capsule())
                 }
                 HStack {
                     Spacer()
@@ -206,23 +272,6 @@ struct PermissionsView: View {
                     .buttonStyle(.geminiPrimary)
                 }
             }
-        }
-    }
-
-    private func statusRow(title: String, ok: Bool, detail: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(ok ? .green : .orange)
-                .padding(.top, 2)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.callout.weight(.medium))
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-            }
-            Spacer()
         }
     }
 }

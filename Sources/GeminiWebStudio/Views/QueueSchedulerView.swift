@@ -8,16 +8,22 @@ struct QueueSchedulerView: View {
     @State private var draftMaxQueue: Int = 32
     @State private var draftTimeoutText: String = "0"
     @State private var didHydrateFromServer: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 22) {
+                GeminiPageHeader(
+                    title: "Queue & Scheduler",
+                    subtitle: "Live concurrency lanes and FIFO scheduling updated via PATCH /v1/gateway/config without restarting."
+                )
+
                 schedulerConfigCard
                 liveQueueCard
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 6)
-            .padding(.bottom, 28)
+            .padding(.horizontal, 28)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
         }
         .onAppear {
             syncDraftFromStore(force: !didHydrateFromServer)
@@ -46,9 +52,10 @@ struct QueueSchedulerView: View {
     }
 
     private var schedulerConfigCard: some View {
-        SectionCard(
-            title: "Live Concurrency & Queue Policy",
-            subtitle: "Updates take effect immediately via PATCH /v1/gateway/config without restarting the gateway or dropping active requests.",
+        let palette = GeminiPalette(scheme: colorScheme)
+        return SectionCard(
+            title: "Concurrency & Queue Policy",
+            subtitle: "Changes apply live without dropping active streams.",
             trailing: {
                 HStack(spacing: 8) {
                     Button("Reset") {
@@ -84,16 +91,18 @@ struct QueueSchedulerView: View {
                 }
             }
         ) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 24) {
-                    VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(alignment: .top, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text("Max Concurrency")
-                                .font(.callout.weight(.medium))
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(palette.textPrimary)
                             Spacer()
                             Text("\(draftMaxConcurrency)")
-                                .font(.callout.weight(.semibold))
+                                .font(.system(size: 18, weight: .light))
                                 .monospacedDigit()
+                                .foregroundStyle(palette.textPrimary)
                         }
                         HStack {
                             Slider(
@@ -104,63 +113,70 @@ struct QueueSchedulerView: View {
                                 in: 1...16,
                                 step: 1
                             )
+                            .tint(palette.blue)
                             Stepper("", value: $draftMaxConcurrency, in: 1...16)
                                 .labelsHidden()
                         }
-                        Text("hydrogen/auto share open slots while neon (default 3) and carbon (default 2) run in per-model concurrency lanes.")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                        Text("hydrogen & auto share open slots while neon (default 3) and carbon (default 2) run in dedicated per-model lanes.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.textTertiary)
                     }
-                    .frame(maxWidth: .infinity)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-                    Divider().frame(height: 60)
-
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 10) {
                         Toggle("Unbounded FIFO Queue", isOn: $draftUnboundedQueue)
-                            .font(.callout.weight(.medium))
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
                         if !draftUnboundedQueue {
                             HStack {
                                 Text("Max Queue Size")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(palette.textSecondary)
                                 Spacer()
                                 Stepper("\(draftMaxQueue)", value: $draftMaxQueue, in: 0...1000, step: 5)
                                     .monospacedDigit()
                             }
                         } else {
-                            Text("Requests wait in FIFO order without 429 overload rejections.")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                            Text("Incoming requests wait cleanly in FIFO order with zero 429 overload rejections.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(palette.textTertiary)
                         }
                     }
-                    .frame(maxWidth: .infinity)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
 
-                Divider()
-
-                HStack(spacing: 16) {
+                HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 10) {
                             Text("Queue Timeout (s)")
-                                .font(.callout)
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundStyle(palette.textSecondary)
                             TextField("0", text: $draftTimeoutText)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 80)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 13.5, design: .monospaced))
                                 .monospacedDigit()
-                            Text("(0 = no wait limit)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .frame(width: 78)
+                                .background(palette.surfaceElevated, in: Capsule())
+                            Text("0 = unlimited wait")
+                                .font(.system(size: 12))
+                                .foregroundStyle(palette.textTertiary)
                         }
                         if parsedTimeout == nil {
-                            Text("Enter a valid non-negative number (0–3600)")
-                                .font(.caption2)
-                                .foregroundStyle(.orange)
+                            Text("Enter a valid number between 0 and 3600")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(palette.warning)
                         }
                     }
                     Spacer()
                     if let cfg = store.runtimeConfig {
                         HStack(spacing: 8) {
-                            StatusBadge(text: cfg.temporaryChat ? "Temp Chat: ON" : "Temp Chat: OFF", tone: cfg.temporaryChat ? .positive : .neutral)
+                            StatusBadge(text: cfg.temporaryChat ? "Temp Chat ON" : "Temp Chat OFF", tone: cfg.temporaryChat ? .positive : .neutral)
                             StatusBadge(text: formatTTL(cfg.promptCacheTTLSeconds), tone: .accent)
                             StatusBadge(
                                 text: cfg.processSessionModels.isEmpty ? "PS None" : "PS \(cfg.processSessionModels.joined(separator: "/"))",
@@ -174,11 +190,12 @@ struct QueueSchedulerView: View {
     }
 
     private var liveQueueCard: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
         let running = store.queue?.running ?? []
         let queued = store.queue?.queued ?? []
         return SectionCard(
             title: "Live Request Queue",
-            subtitle: "Refreshed automatically every 2 seconds",
+            subtitle: "Auto-refreshed every 2 seconds",
             trailing: {
                 if let conc = store.queue?.concurrency {
                     HStack(spacing: 8) {
@@ -189,30 +206,27 @@ struct QueueSchedulerView: View {
             }
         ) {
             if running.isEmpty && queued.isEmpty {
-                HStack(spacing: 10) {
-                    Image(systemName: "checkmark.circle")
-                        .foregroundStyle(.green)
-                    Text("Gateway queue is idle — no running or waiting requests.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 12)
+                GeminiStatusRow(
+                    title: "Queue Idle",
+                    detail: "No requests are currently running or waiting in the FIFO queue.",
+                    tone: .positive
+                )
             } else {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
                     if !running.isEmpty {
                         Text("Running (\(running.count))")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.textTertiary)
                         ForEach(running) { item in
-                            queueRow(item: item, position: nil)
+                            queueRow(item: item, position: nil, palette: palette)
                         }
                     }
                     if !queued.isEmpty {
                         Text("Queued FIFO (\(queued.count))")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.textTertiary)
                         ForEach(Array(queued.enumerated()), id: \.element.id) { idx, item in
-                            queueRow(item: item, position: idx + 1)
+                            queueRow(item: item, position: idx + 1, palette: palette)
                         }
                     }
                 }
@@ -220,13 +234,13 @@ struct QueueSchedulerView: View {
         }
     }
 
-    private func queueRow(item: QueueItem, position: Int?) -> some View {
+    private func queueRow(item: QueueItem, position: Int?, palette: GeminiPalette) -> some View {
         HStack(spacing: 12) {
             if let position {
                 Text("#\(position)")
-                    .font(.caption.weight(.bold))
+                    .font(.system(size: 12, weight: .medium))
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.textTertiary)
                     .frame(width: 28, alignment: .leading)
             } else {
                 ProgressView()
@@ -239,35 +253,34 @@ struct QueueSchedulerView: View {
             )
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.endpoint.isEmpty ? "/v1/messages (retry)" : item.endpoint)
-                    .font(.callout.weight(.medium))
+                    .font(.system(size: 13.5, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
                 Text("\(item.id) · thinking: \(item.thinkingLevel.isEmpty ? "default" : item.thinkingLevel)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(palette.textTertiary)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 if item.state == "running" {
                     Text("Running \(Formatters.duration(ms: item.elapsedMs))")
-                        .font(.callout.weight(.semibold))
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
                         .monospacedDigit()
                 }
                 Text("Waited \(Formatters.duration(ms: item.waitMs))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(palette.textSecondary)
                     .monospacedDigit()
             }
         }
-        .padding(12)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func formatTTL(_ ttl: Int) -> String {
-        if ttl < 60 {
-            return "TTL \(ttl)s"
-        }
-        if ttl % 60 == 0 {
-            return "TTL \(ttl / 60)m"
-        }
+        if ttl < 60 { return "TTL \(ttl)s" }
+        if ttl % 60 == 0 { return "TTL \(ttl / 60)m" }
         return "TTL \(ttl / 60)m \(ttl % 60)s"
     }
 

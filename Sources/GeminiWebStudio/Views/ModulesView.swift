@@ -9,13 +9,15 @@ struct ModulesView: View {
     @State private var showApproverSheet = false
     @State private var draftApproverConfig = ApproverConfig()
     @State private var showMCPSheet = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Install, uninstall, start, stop, or configure each module independently. Uninstalling a LaunchAgent removes only its service plist and preserves your logs and configuration.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 22) {
+                GeminiPageHeader(
+                    title: "Modules",
+                    subtitle: "Install, start, stop, or configure API, MCP, and Auto-Approver independently while keeping logs and config safe."
+                )
 
                 ForEach(ModuleKind.allCases) { kind in
                     let status = store.modules.first(where: { $0.kind == kind }) ?? ModuleStatus(
@@ -30,9 +32,9 @@ struct ModulesView: View {
 
                 webTaskApproverCard
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 6)
-            .padding(.bottom, 28)
+            .padding(.horizontal, 28)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
         }
         .sheet(isPresented: $showApproverSheet) {
             approverConfigSheet
@@ -43,6 +45,7 @@ struct ModulesView: View {
     }
 
     private func moduleCard(_ mod: ModuleStatus) -> some View {
+        let palette = GeminiPalette(scheme: colorScheme)
         let isBusy = store.mutatingModules.contains(mod.kind)
         return SectionCard(
             title: mod.kind.displayName,
@@ -53,24 +56,24 @@ struct ModulesView: View {
                 StatusBadge(text: badgeText(mod.state), tone: badgeTone(mod.state))
             }
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 16) {
-                    infoItem("Binary", mod.binaryPath ?? "Not found in ~/.local/bin")
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    infoTile("Binary", mod.binaryPath ?? "Not found in ~/.local/bin", palette: palette)
                     if let version = mod.version, !version.isEmpty {
-                        infoItem("Version", version)
+                        infoTile("Version", version, palette: palette)
                     }
                     if let pid = mod.pid {
-                        infoItem("PID", "\(pid)")
+                        infoTile("PID", "\(pid)", palette: palette)
                     }
                     if let label = mod.kind.launchAgentLabel {
-                        infoItem("LaunchAgent", mod.serviceInstalled ? label : "Not installed")
+                        infoTile("LaunchAgent", mod.serviceInstalled ? label : "Not installed", palette: palette)
                     }
                 }
 
                 if let detail = mod.detail, !detail.isEmpty {
                     Text(detail)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(palette.textSecondary)
                 }
 
                 if mod.kind == .mcp && !store.mcpClients.isEmpty {
@@ -84,14 +87,12 @@ struct ModulesView: View {
                     }
                 }
 
-                Divider()
-
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     if isBusy {
                         ProgressView().controlSize(.small)
                         Text("Applying action…")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(palette.textSecondary)
                     } else if mod.kind == .mcp {
                         Button("Register in Clients") {
                             Task { await store.performModuleAction(.mcp, action: .install) }
@@ -107,7 +108,7 @@ struct ModulesView: View {
                         Button("View JSON Snippet") {
                             showMCPSheet = true
                         }
-                        .buttonStyle(.geminiTonal)
+                        .buttonStyle(.geminiGhost)
                     } else {
                         if !mod.serviceInstalled {
                             Button("Install Service") {
@@ -134,7 +135,7 @@ struct ModulesView: View {
                                 .disabled(!mod.binaryInstalled)
                             }
 
-                            Button("Uninstall Service", role: .destructive) {
+                            Button("Uninstall", role: .destructive) {
                                 Task { await store.performModuleAction(mod.kind, action: .uninstall) }
                             }
                             .buttonStyle(.geminiDestructive)
@@ -163,9 +164,9 @@ struct ModulesView: View {
     private var approverConfigSheet: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Mac Auto-Approver Configuration")
-                .font(.title3.weight(.semibold))
+                .font(.system(size: 20, weight: .light))
             Text("Saved atomically to ~/.config/gemini-auto-approver/config.json")
-                .font(.caption)
+                .font(.system(size: 12.5))
                 .foregroundStyle(.secondary)
 
             Form {
@@ -195,6 +196,7 @@ struct ModulesView: View {
             HStack {
                 Spacer()
                 Button("Cancel") { showApproverSheet = false }
+                    .buttonStyle(.geminiTonal)
                     .keyboardShortcut(.cancelAction)
                 Button("Save & Restart Approver") {
                     let updated = draftApproverConfig
@@ -205,17 +207,18 @@ struct ModulesView: View {
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(20)
-        .frame(width: 520, height: 470)
+        .padding(24)
+        .frame(width: 520, height: 480)
     }
 
     private var mcpSnippetSheet: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
         let snippet = store.mcpConfigSnippet()
         return VStack(alignment: .leading, spacing: 14) {
             Text("MCP Client Configuration")
-                .font(.title3.weight(.semibold))
+                .font(.system(size: 20, weight: .light))
             Text("Add this block to your MCP client configuration (Claude Code, Claude Desktop, Antigravity, or Cursor):")
-                .font(.caption)
+                .font(.system(size: 13))
                 .foregroundStyle(.secondary)
 
             ScrollView {
@@ -223,9 +226,9 @@ struct ModulesView: View {
                     .font(.system(.caption, design: .monospaced))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
+                    .padding(16)
             }
-            .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
             HStack {
                 Button {
@@ -237,14 +240,16 @@ struct ModulesView: View {
                 .buttonStyle(.geminiPrimary)
                 Spacer()
                 Button("Close") { showMCPSheet = false }
+                    .buttonStyle(.geminiTonal)
                     .keyboardShortcut(.cancelAction)
             }
         }
-        .padding(20)
-        .frame(width: 520, height: 340)
+        .padding(24)
+        .frame(width: 520, height: 360)
     }
 
     private var webTaskApproverCard: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
         let snap = store.stats?.webTaskApprovals ?? store.health?.webTaskApprovals
         let isOnline = store.isGatewayOnline
         let enabled = store.runtimeConfig?.webTaskApprovalsEnabled
@@ -274,38 +279,36 @@ struct ModulesView: View {
 
         return SectionCard(
             title: "Web Conversation Auto-Approver",
-            subtitle: "Auto-approves browser/sandbox Task confirmation cards on gemini.google.com while isolating Mac-attached chats",
+            subtitle: "Auto-approves browser/sandbox Task confirmation cards on gemini.google.com while isolating Mac-attached chats.",
             trailing: {
                 StatusBadge(text: badgeLabel, tone: tone)
             }
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 16) {
-                    infoItem("Hosted In", "API Gateway (\(store.gatewayBaseURL))")
-                    infoItem("Active Web Tasks", snap.map { "\($0.activeTasks)" } ?? "—")
-                    infoItem("Approved (Session)", snap.map { "\($0.approvedTotal)" } ?? "—")
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 14) {
+                    infoTile("Hosted In", "API Gateway", palette: palette)
+                    infoTile("Active Web Tasks", snap.map { "\($0.activeTasks)" } ?? "—", palette: palette)
+                    infoTile("Approved (Session)", snap.map { "\($0.approvedTotal)" } ?? "—", palette: palette)
                     if let lastScan = snap?.lastScanAt {
-                        infoItem("Last Scan", Formatters.clockTime(lastScan))
+                        infoTile("Last Scan", Formatters.clockTime(lastScan), palette: palette)
                     }
                     if let lastErr = snap?.lastError, !lastErr.isEmpty {
-                        infoItem("Last Error", lastErr)
+                        infoTile("Last Error", lastErr, palette: palette)
                     }
                 }
 
                 if let recent = snap?.recentApprovals, !recent.isEmpty {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 8) {
                         Text("Recent:")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.textTertiary)
                         ForEach(recent.prefix(4)) { item in
                             StatusBadge(text: item.chatId, tone: .positive)
                         }
                     }
                 }
 
-                Divider()
-
-                HStack(spacing: 18) {
+                HStack(spacing: 20) {
                     Toggle(
                         "Enable Web Task Auto-Approval",
                         isOn: Binding(
@@ -338,22 +341,26 @@ struct ModulesView: View {
 
                     Spacer()
                 }
-                .font(.callout)
+                .font(.system(size: 13.5))
             }
         }
     }
 
-    private func infoItem(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+    private func infoTile(_ label: String, _ value: String, palette: GeminiPalette) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
             Text(label)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(palette.textTertiary)
             Text(value)
-                .font(.caption.weight(.medium))
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .textSelection(.enabled)
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     private func badgeText(_ state: ModuleInstallState) -> String {

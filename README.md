@@ -11,6 +11,8 @@
 | **Modular Lifecycle (`api` / `mcp` / `approve`)** | Install, start, stop, and configure `LaunchAgent` services and `~/.config/gemini-auto-approver/config.json` from one place. |
 | **Built-in Cookie Refresh (`--once`)** | Absorbs standalone macOS cookie-refresh helpers; supports both interactive refresh and headless `--once` CLI execution for scheduled tasks. |
 | **High-Readability Logs** | Tail service logs and inspect recent structured gateway request metadata without wading through raw terminal dumps. |
+| **GitHub Releases Hot-Updates** | One-click binary updates directly from GitHub Releases (SHA-256 verified via `CryptoKit`, auto re-signed with your local signing cert so macOS TCC permissions survive updates) with source-rebuild fallback. |
+| **Google Gemini Design (`DESIGN.md`)** | Borderless Material 3 Expressive + Google Gemini macOS interface with Light / Dark / Auto appearance switcher, radial sky-blue aurora hero, `28px`/`32px` tonal surfaces, and porcelain-white 4-color Gemini icon. |
 | **macOS Permissions Hub** | Unified diagnostics for Accessibility, Automation (`NSAppleEventsUsageDescription`), and browser/app integration status. |
 
 ## Ecosystem Architecture

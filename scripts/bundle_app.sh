@@ -5,8 +5,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="Gemini Web Studio"
 EXECUTABLE_NAME="GeminiWebStudio"
 BUNDLE_ID="com.gemini-web-mcp.studio"
-VERSION="0.1.0"
-BUILD_NUMBER="1"
+VERSION="${STUDIO_VERSION:-0.2.0}"
+BUILD_NUMBER="${STUDIO_BUILD_NUMBER:-2}"
 
 CONFIG="release"
 INSTALL_TO_USER_APPS="false"
@@ -131,32 +131,32 @@ for (filename, px) in sizes {
     let radius = rect.width * 0.2237
     let squircle = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
 
-    // Soft macOS dock shadow beneath squircle
+    // Soft macOS dock shadow beneath luminous porcelain white squircle (matches official Gemini.app)
     cg.saveGState()
     cg.setShadow(
-        offset: CGSize(width: 0, height: -s * 0.018),
-        blur: s * 0.045,
-        color: CGColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.34)
+        offset: CGSize(width: 0, height: -s * 0.020),
+        blur: s * 0.048,
+        color: CGColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.16)
     )
-    cg.setFillColor(CGColor(red: 0.082, green: 0.086, blue: 0.098, alpha: 1.0))
+    cg.setFillColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0))
     cg.addPath(squircle)
     cg.fillPath()
     cg.restoreGState()
 
-    // Clip to squircle for obsidian ceramic surface + subtle aurora depth
+    // Clip to squircle for porcelain white ceramic surface
     cg.saveGState()
     cg.addPath(squircle)
     cg.clip()
 
-    // Deep Google Gemini Obsidian base gradient (#191B20 top -> #0F1013 bottom)
+    // Pure luminous porcelain white gradient (#FFFFFF top -> #F6F8FB subtle bottom ceramic sheen)
     let baseGrad = CGGradient(
         colorsSpace: colorSpace,
         colors: [
-            CGColor(red: 0.118, green: 0.125, blue: 0.149, alpha: 1.0),
-            CGColor(red: 0.075, green: 0.078, blue: 0.094, alpha: 1.0),
-            CGColor(red: 0.055, green: 0.059, blue: 0.071, alpha: 1.0),
+            CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0),
+            CGColor(red: 0.992, green: 0.994, blue: 0.998, alpha: 1.0),
+            CGColor(red: 0.957, green: 0.965, blue: 0.980, alpha: 1.0),
         ] as CFArray,
-        locations: [0.0, 0.55, 1.0]
+        locations: [0.0, 0.65, 1.0]
     )!
     cg.drawLinearGradient(
         baseGrad,
@@ -165,32 +165,32 @@ for (filename, px) in sizes {
         options: []
     )
 
-    // Subtle ambient colored halo behind the sparkle on the obsidian ceramic
     let cx = s * 0.5
     let cy = s * 0.5
+    // Whisper sky-blue ambient halo under the sparkle on porcelain white
     let haloGrad = CGGradient(
         colorsSpace: colorSpace,
         colors: [
-            CGColor(red: 0.259, green: 0.522, blue: 0.957, alpha: 0.22),
-            CGColor(red: 0.580, green: 0.360, blue: 0.880, alpha: 0.08),
-            CGColor(red: 0.0, green: 0.0, blue: 0.0, alpha: 0.0),
+            CGColor(red: 0.620, green: 0.824, blue: 1.0, alpha: 0.16),
+            CGColor(red: 0.761, green: 0.886, blue: 0.992, alpha: 0.06),
+            CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.0),
         ] as CFArray,
-        locations: [0.0, 0.45, 1.0]
+        locations: [0.0, 0.48, 1.0]
     )!
     cg.drawRadialGradient(
         haloGrad,
         startCenter: CGPoint(x: cx, y: cy),
         startRadius: 0,
         endCenter: CGPoint(x: cx, y: cy),
-        endRadius: rect.width * 0.46,
+        endRadius: rect.width * 0.44,
         options: []
     )
 
-    // Sleek, slender 4-point Google Gemini sparkle with mathematically smooth rounded tips
-    let r = rect.width * 0.345
+    // Sculpted 4-point Google Gemini sparkle matching real Gemini.app proportions
+    let r = rect.width * 0.365
     let innerStar = CGMutablePath()
-    let c1 = r * 0.24
-    let c2 = r * 0.025
+    let c1 = r * 0.345
+    let c2 = r * 0.115
     innerStar.move(to: CGPoint(x: cx, y: cy + r))
     innerStar.addCurve(to: CGPoint(x: cx + r, y: cy), control1: CGPoint(x: cx + c2, y: cy + c1), control2: CGPoint(x: cx + c1, y: cy + c2))
     innerStar.addCurve(to: CGPoint(x: cx, y: cy - r), control1: CGPoint(x: cx + c1, y: cy - c2), control2: CGPoint(x: cx + c2, y: cy - c1))
@@ -198,8 +198,8 @@ for (filename, px) in sizes {
     innerStar.addCurve(to: CGPoint(x: cx, y: cy + r), control1: CGPoint(x: cx - c1, y: cy + c2), control2: CGPoint(x: cx - c2, y: cy + c1))
     innerStar.closeSubpath()
 
-    // Render smooth rounded-tip alpha mask (fill + round-joined stroke guarantees zero tangent kinks!)
-    let tipWidth = r * 0.095
+    // Smooth rounded-tip alpha mask (fill + round-joined stroke guarantees zero tangent kinks!)
+    let tipWidth = r * 0.088
     let maskCtx = CGContext(
         data: nil,
         width: px,
@@ -220,12 +220,12 @@ for (filename, px) in sizes {
     maskCtx.drawPath(using: .fillStroke)
     let starMask = maskCtx.makeImage()!
 
-    // Soft ambient drop glow behind the 4-color sparkle
+    // Subtle soft elevation drop shadow beneath the sparkle on white porcelain
     cg.saveGState()
     cg.setShadow(
-        offset: .zero,
-        blur: s * 0.036,
-        color: CGColor(red: 0.259, green: 0.522, blue: 0.957, alpha: 0.45)
+        offset: CGSize(width: 0, height: -s * 0.010),
+        blur: s * 0.028,
+        color: CGColor(red: 0.16, green: 0.34, blue: 0.72, alpha: 0.22)
     )
     cg.setFillColor(CGColor(red: 0.259, green: 0.522, blue: 0.957, alpha: 1.0))
     cg.setStrokeColor(CGColor(red: 0.259, green: 0.522, blue: 0.957, alpha: 1.0))
@@ -239,18 +239,18 @@ for (filename, px) in sizes {
     cg.saveGState()
     cg.clip(to: CGRect(x: 0, y: 0, width: s, height: s), mask: starMask)
 
-    // Base vivid Google Blue (#4285F4 -> #2B6EF2)
+    // Base vivid Google Blue (#4285F4 -> #1A73E8)
     let blueGrad = CGGradient(
         colorsSpace: colorSpace,
         colors: [
             CGColor(red: 0.259, green: 0.545, blue: 1.0, alpha: 1.0),
-            CGColor(red: 0.165, green: 0.445, blue: 0.960, alpha: 1.0),
+            CGColor(red: 0.102, green: 0.451, blue: 0.910, alpha: 1.0),
         ] as CFArray,
         locations: [0.0, 1.0]
     )!
     cg.drawLinearGradient(
         blueGrad,
-        start: CGPoint(x: cx + r, y: cy + r * 0.25),
+        start: CGPoint(x: cx + r, y: cy + r * 0.20),
         end: CGPoint(x: cx - r * 0.4, y: cy - r * 0.5),
         options: []
     )
@@ -260,44 +260,28 @@ for (filename, px) in sizes {
             colorsSpace: colorSpace,
             colors: [
                 CGColor(red: cR, green: cG, blue: cB, alpha: peakAlpha),
-                CGColor(red: cR, green: cG, blue: cB, alpha: peakAlpha * 0.82),
+                CGColor(red: cR, green: cG, blue: cB, alpha: peakAlpha * 0.85),
                 CGColor(red: cR, green: cG, blue: cB, alpha: 0.0),
             ] as CFArray,
-            locations: [0.0, 0.44, 1.0]
+            locations: [0.0, 0.45, 1.0]
         )!
         cg.drawRadialGradient(g, startCenter: CGPoint(x: x, y: y), startRadius: 0, endCenter: CGPoint(x: x, y: y), endRadius: radius, options: [])
     }
 
     // Top lobe: Google Red (#EA4335)
-    paintLobe(x: cx - r * 0.08, y: cy + r * 0.92, radius: r * 1.02, r: 0.945, g: 0.245, b: 0.205)
+    paintLobe(x: cx - r * 0.08, y: cy + r * 0.94, radius: r * 1.06, r: 0.937, g: 0.255, b: 0.208)
     // Left lobe: Google Yellow (#FBBC04)
-    paintLobe(x: cx - r * 0.92, y: cy - r * 0.04, radius: r * 0.98, r: 1.0, g: 0.745, b: 0.02)
+    paintLobe(x: cx - r * 0.94, y: cy - r * 0.04, radius: r * 1.00, r: 0.996, g: 0.745, b: 0.020)
     // Bottom lobe: Google Green (#34A853)
-    paintLobe(x: cx - r * 0.08, y: cy - r * 0.92, radius: r * 1.02, r: 0.165, g: 0.695, b: 0.345)
-    // Subtle center glass sheen
-    paintLobe(x: cx + r * 0.20, y: cy + r * 0.18, radius: r * 0.52, r: 1.0, g: 1.0, b: 1.0, peakAlpha: 0.18)
+    paintLobe(x: cx - r * 0.08, y: cy - r * 0.94, radius: r * 1.06, r: 0.196, g: 0.678, b: 0.341)
+    // Soft 3D inner specular glow
+    paintLobe(x: cx + r * 0.16, y: cy + r * 0.16, radius: r * 0.56, r: 1.0, g: 1.0, b: 1.0, peakAlpha: 0.20)
+    cg.restoreGState()
     cg.restoreGState()
 
-    // Top subtle satin light sheen on the obsidian squircle
-    let sheenGrad = CGGradient(
-        colorsSpace: colorSpace,
-        colors: [
-            CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.09),
-            CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.0),
-        ] as CFArray,
-        locations: [0.0, 1.0]
-    )!
-    cg.drawLinearGradient(
-        sheenGrad,
-        start: CGPoint(x: cx, y: rect.maxY),
-        end: CGPoint(x: cx, y: rect.maxY - rect.height * 0.36),
-        options: []
-    )
-    cg.restoreGState()
-
-    // Whisper-thin luminous rim highlight around squircle
-    cg.setStrokeColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.16))
-    cg.setLineWidth(max(1.0, s * 0.010))
+    // Pure seamless porcelain edge (zero grey outline stroke, matching real Gemini.app)
+    cg.setStrokeColor(CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.70))
+    cg.setLineWidth(max(0.75, s * 0.004))
     cg.addPath(squircle)
     cg.strokePath()
 

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 public struct CodeSigningStatus: Sendable, Equatable {
@@ -12,12 +13,53 @@ public struct CodeSigningStatus: Sendable, Equatable {
     }
 }
 
+public struct ParsedGitHubRelease: Sendable, Equatable {
+    public let tagName: String
+    public let version: String
+    public let title: String
+    public let notes: String
+    public let htmlURL: String?
+    public let zipAssetName: String?
+    public let zipAssetURL: String?
+    public let zipAssetSize: Int64?
+    public let checksumURL: String?
+
+    public init(
+        tagName: String,
+        version: String,
+        title: String,
+        notes: String,
+        htmlURL: String?,
+        zipAssetName: String?,
+        zipAssetURL: String?,
+        zipAssetSize: Int64?,
+        checksumURL: String?
+    ) {
+        self.tagName = tagName
+        self.version = version
+        self.title = title
+        self.notes = notes
+        self.htmlURL = htmlURL
+        self.zipAssetName = zipAssetName
+        self.zipAssetURL = zipAssetURL
+        self.zipAssetSize = zipAssetSize
+        self.checksumURL = checksumURL
+    }
+}
+
 public struct AppUpdateStatus: Sendable, Equatable {
     public let currentVersion: String
     public let currentCommit: String?
+    public let latestVersion: String?
     public let latestCommit: String?
     public let latestSummary: String?
     public let latestTag: String?
+    public let releaseNotes: String?
+    public let releaseAssetName: String?
+    public let releaseAssetURL: String?
+    public let releaseAssetSize: Int64?
+    public let releaseChecksumURL: String?
+    public let releasePageURL: String?
     public let commitsBehind: Int
     public let updateAvailable: Bool
     public let repoPath: String?
@@ -26,12 +68,23 @@ public struct AppUpdateStatus: Sendable, Equatable {
     public let checkedAt: Date
     public let errorMessage: String?
 
+    public var canHotUpdateBinary: Bool {
+        releaseAssetURL != nil
+    }
+
     public init(
         currentVersion: String,
         currentCommit: String? = nil,
+        latestVersion: String? = nil,
         latestCommit: String? = nil,
         latestSummary: String? = nil,
         latestTag: String? = nil,
+        releaseNotes: String? = nil,
+        releaseAssetName: String? = nil,
+        releaseAssetURL: String? = nil,
+        releaseAssetSize: Int64? = nil,
+        releaseChecksumURL: String? = nil,
+        releasePageURL: String? = nil,
         commitsBehind: Int = 0,
         updateAvailable: Bool = false,
         repoPath: String? = nil,
@@ -42,9 +95,16 @@ public struct AppUpdateStatus: Sendable, Equatable {
     ) {
         self.currentVersion = currentVersion
         self.currentCommit = currentCommit
+        self.latestVersion = latestVersion
         self.latestCommit = latestCommit
         self.latestSummary = latestSummary
         self.latestTag = latestTag
+        self.releaseNotes = releaseNotes
+        self.releaseAssetName = releaseAssetName
+        self.releaseAssetURL = releaseAssetURL
+        self.releaseAssetSize = releaseAssetSize
+        self.releaseChecksumURL = releaseChecksumURL
+        self.releasePageURL = releasePageURL
         self.commitsBehind = commitsBehind
         self.updateAvailable = updateAvailable
         self.repoPath = repoPath
@@ -81,19 +141,38 @@ public struct ProcessResult: Sendable, Equatable {
 
 public final class UpdateService: @unchecked Sendable {
     public typealias CommandRunner = @Sendable (String, [String], String?, TimeInterval) async -> ProcessResult
+    public typealias DataFetcher = @Sendable (URL, TimeInterval) async throws -> (Data, Int)
+
+    public static let githubRepoSlug = "Luckycat133/gemini-web-app"
+    public static let expectedBundleID = "com.gemini-web-mcp.studio"
 
     private let appBundlePath: String
     private let explicitRepoPath: String?
+    private let explicitCurrentVersion: String?
     private let runner: CommandRunner
+    private let fetcher: DataFetcher
 
     public init(
         appBundlePath: String = Bundle.main.bundlePath,
         repoPath: String? = nil,
-        runner: CommandRunner? = nil
+        currentVersion: String? = nil,
+        runner: CommandRunner? = nil,
+        fetcher: DataFetcher? = nil
     ) {
         self.appBundlePath = appBundlePath
         self.explicitRepoPath = repoPath
+        self.explicitCurrentVersion = currentVersion
         self.runner = runner ?? Self.defaultRunner
+        self.fetcher = fetcher ?? Self.defaultFetcher
+    }
+
+    public static func defaultFetcher(url: URL, timeout: TimeInterval) async throws -> (Data, Int) {
+        var req = URLRequest(url: url, timeoutInterval: timeout)
+        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        req.setValue("GeminiWebStudio/0.2.0", forHTTPHeaderField: "User-Agent")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        return (data, code)
     }
 
     public static func defaultRunner(
@@ -197,42 +276,132 @@ public final class UpdateService: @unchecked Sendable {
         }
     }
 
-    public static func parseCodeSigning(dvOutput: String, drOutput: String) -> CodeSigningStatus {
-        let combined = dvOutput
-        let lines = combined.split(whereSeparator: \.isNewline).map { String($0).trimmingCharacters(in: .whitespaces) }
-        var authorities: [String] = []
-        var isAdhoc = false
-        for line in lines {
-            if line.hasPrefix("Authority=") {
-                authorities.append(String(line.dropFirst("Authority=".count)))
-            } else if line.lowercased() == "signature=adhoc" {
-                isAdhoc = true
+    // MARK: - Pure Parsers (Unit-Tested)
+
+    public static func compareSemver(_ lhs: String, _ rhs: String) -> Int {
+        func parts(_ raw: String) -> [Int] {
+            var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if s.hasPrefix("v") || s.hasPrefix("V") {
+                s.removeFirst()
+            }
+            if let dash = s.firstIndex(of: "-") {
+                s = String(s[..<dash])
+            }
+            return s.split(separator: ".").map { Int($0) ?? 0 }
+        }
+        let a = parts(lhs)
+        let b = parts(rhs)
+        let n = max(a.count, b.count)
+        for i in 0..<n {
+            let av = i < a.count ? a[i] : 0
+            let bv = i < b.count ? b[i] : 0
+            if av != bv {
+                return av < bv ? -1 : 1
             }
         }
-        let dr = drOutput
-            .split(whereSeparator: \.isNewline)
-            .map { String($0).trimmingCharacters(in: .whitespaces) }
-            .first(where: { $0.contains("designated =>") })
-        let drUsesCDHash = dr?.contains("cdhash ") ?? false
-        if !authorities.isEmpty && !isAdhoc && !drUsesCDHash {
-            return CodeSigningStatus(
-                isStableSigned: true,
-                authority: authorities.first ?? "Signed Certificate",
-                designatedRequirement: dr
-            )
+        return 0
+    }
+
+    public static func parseGitHubReleaseJSON(_ data: Data) -> ParsedGitHubRelease? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tag = obj["tag_name"] as? String, !tag.isEmpty else {
+            return nil
         }
-        if isAdhoc || drUsesCDHash {
-            return CodeSigningStatus(
-                isStableSigned: false,
-                authority: "Ad-hoc (resets macOS TCC on update)",
-                designatedRequirement: dr
-            )
+        let version = (tag.hasPrefix("v") || tag.hasPrefix("V")) ? String(tag.dropFirst()) : tag
+        let title = (obj["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let notes = (obj["body"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let htmlURL = obj["html_url"] as? String
+        let assets = (obj["assets"] as? [[String: Any]]) ?? []
+
+        var zipName: String?
+        var zipURL: String?
+        var zipSize: Int64?
+        var checksumURL: String?
+
+        // Prefer arm64/universal zip matching macOS Apple Silicon, else any .zip asset.
+        let zipAssets = assets.filter {
+            let name = ($0["name"] as? String ?? "").lowercased()
+            return name.hasSuffix(".zip")
         }
-        return CodeSigningStatus(
-            isStableSigned: false,
-            authority: "Unsigned / Unknown",
-            designatedRequirement: dr
+        let preferredZip = zipAssets.first(where: {
+            let n = ($0["name"] as? String ?? "").lowercased()
+            return n.contains("universal") || n.contains("arm64") || n.contains("macos")
+        }) ?? zipAssets.first
+
+        if let preferredZip {
+            zipName = preferredZip["name"] as? String
+            zipURL = preferredZip["browser_download_url"] as? String
+            if let sz = preferredZip["size"] as? NSNumber {
+                zipSize = sz.int64Value
+            }
+        }
+        if let shaAsset = assets.first(where: {
+            let n = ($0["name"] as? String ?? "").lowercased()
+            return n.contains("sha256") || n.hasSuffix(".sha256")
+        }) {
+            checksumURL = shaAsset["browser_download_url"] as? String
+        }
+
+        return ParsedGitHubRelease(
+            tagName: tag,
+            version: version,
+            title: (title?.isEmpty == false ? title! : tag),
+            notes: notes,
+            htmlURL: htmlURL,
+            zipAssetName: zipName,
+            zipAssetURL: zipURL,
+            zipAssetSize: zipSize,
+            checksumURL: checksumURL
         )
+    }
+
+    public static func parseSHA256Sums(_ text: String, filename: String) -> String? {
+        for rawLine in text.split(whereSeparator: \.isNewline) {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.isEmpty { continue }
+            let parts = line.split(maxSplits: 1, omittingEmptySubsequences: true, whereSeparator: { $0 == " " || $0 == "\t" })
+            guard parts.count == 2 else { continue }
+            let digest = String(parts[0]).lowercased()
+            var name = String(parts[1]).trimmingCharacters(in: .whitespaces)
+            if name.hasPrefix("*") { name.removeFirst() }
+            if name == filename || (name as NSString).lastPathComponent == filename {
+                if digest.count == 64 {
+                    return digest
+                }
+            }
+        }
+        return nil
+    }
+
+    public static func sha256Hex(of data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    public static func parseCodeSigning(dvOutput: String, drOutput: String) -> CodeSigningStatus {
+        let lines = dvOutput.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        let authorities = lines.compactMap { line -> String? in
+            guard line.hasPrefix("Authority=") else { return nil }
+            return String(line.dropFirst("Authority=".count))
+        }
+        let isAdhoc = lines.contains { $0 == "Signature=adhoc" } || authorities.isEmpty
+        let drLine = drOutput
+            .split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { $0.contains("designated =>") }
+        let usesCDHashOnly = (drLine?.contains("cdhash") ?? false) && !(drLine?.contains("certificate") ?? false)
+        let stable = !isAdhoc && !usesCDHashOnly
+        let authorityLabel = authorities.first ?? (isAdhoc ? "Ad-hoc (resets TCC permissions on rebuild)" : "Unsigned")
+        return CodeSigningStatus(
+            isStableSigned: stable,
+            authority: authorityLabel,
+            designatedRequirement: drLine
+        )
+    }
+
+    // MARK: - Paths & Signing Detection
+
+    public static var managedCacheRepoPath: String {
+        "\(NSHomeDirectory())/.local/share/gemini-web-studio/src"
     }
 
     public func resolveRepoPath() -> String? {
@@ -260,20 +429,6 @@ public final class UpdateService: @unchecked Sendable {
         return nil
     }
 
-    public func inspectSigning() async -> CodeSigningStatus {
-        guard appBundlePath.hasSuffix(".app") else {
-            return CodeSigningStatus(isStableSigned: false, authority: "Debug binary (not .app bundle)")
-        }
-        let dv = await runner("/usr/bin/codesign", ["-dv", "--verbose=2", appBundlePath], nil, 8)
-        let dr = await runner("/usr/bin/codesign", ["-dr", "-", appBundlePath], nil, 8)
-        // codesign prints metadata to stderr
-        return Self.parseCodeSigning(dvOutput: dv.stderr + "\n" + dv.stdout, drOutput: dr.stdout + "\n" + dr.stderr)
-    }
-
-    public static var managedCacheRepoPath: String {
-        "\(NSHomeDirectory())/.local/share/gemini-web-studio/src"
-    }
-
     private func embeddedBuildCommit() -> String? {
         guard let raw = Bundle.main.object(forInfoDictionaryKey: "StudioBuildCommit") as? String else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -285,141 +440,304 @@ public final class UpdateService: @unchecked Sendable {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmed.isEmpty { return trimmed }
         }
-        return "https://github.com/Luckycat133/gemini-web-app.git"
+        return "https://github.com/\(Self.githubRepoSlug).git"
     }
 
-    private func checkViaGitHubAPI(
-        version: String,
-        currentCommit: String?,
-        repoPath: String?,
-        signing: CodeSigningStatus
-    ) async -> AppUpdateStatus? {
-        guard let url = URL(string: "https://api.github.com/repos/Luckycat133/gemini-web-app/commits/main") else {
+    public func inspectSigning() async -> CodeSigningStatus {
+        guard appBundlePath.hasSuffix(".app") else {
+            return CodeSigningStatus(isStableSigned: false, authority: "Debug binary (not .app bundle)")
+        }
+        let dv = await runner("/usr/bin/codesign", ["-dv", "--verbose=2", appBundlePath], nil, 8)
+        let dr = await runner("/usr/bin/codesign", ["-dr", "-", appBundlePath], nil, 8)
+        return Self.parseCodeSigning(dvOutput: dv.stderr + "\n" + dv.stdout, drOutput: dr.stdout + "\n" + dr.stderr)
+    }
+
+    private func detectPreferredLocalSigningIdentity() async -> String? {
+        let res = await runner("/usr/bin/security", ["find-identity", "-v", "-p", "codesigning"], nil, 8)
+        guard res.exitCode == 0 else { return nil }
+        let out = res.stdout
+        if out.contains("\"Gemini Web Studio Local Signing\"") {
+            return "Gemini Web Studio Local Signing"
+        }
+        for prefix in ["Developer ID Application:", "Apple Development:"] {
+            for line in out.split(whereSeparator: \.isNewline) {
+                let s = String(line)
+                if let range = s.range(of: "\"\(prefix)") {
+                    let rest = s[range.lowerBound...]
+                    let trimmed = rest.dropFirst()
+                    if let endQuote = trimmed.firstIndex(of: "\"") {
+                        return String(trimmed[..<endQuote])
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Check for Updates (GitHub Releases first, then origin/main fallback)
+
+    private func fetchLatestGitHubRelease() async -> ParsedGitHubRelease? {
+        guard let url = URL(string: "https://api.github.com/repos/\(Self.githubRepoSlug)/releases/latest") else {
             return nil
         }
-        var req = URLRequest(url: url, timeoutInterval: 10)
-        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        req.setValue("GeminiWebStudio/\(version)", forHTTPHeaderField: "User-Agent")
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              let http = resp as? HTTPURLResponse,
-              (200..<300).contains(http.statusCode),
+        guard let (data, code) = try? await fetcher(url, 12), (200..<300).contains(code) else {
+            return nil
+        }
+        return Self.parseGitHubReleaseJSON(data)
+    }
+
+    private func fetchLatestMainCommit() async -> (sha: String, summary: String?)? {
+        guard let url = URL(string: "https://api.github.com/repos/\(Self.githubRepoSlug)/commits/main") else {
+            return nil
+        }
+        guard let (data, code) = try? await fetcher(url, 10),
+              (200..<300).contains(code),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let sha = json["sha"] as? String else {
             return nil
         }
-        let shortLatest = String(sha.prefix(7))
         let commitObj = json["commit"] as? [String: Any]
         let rawMsg = (commitObj?["message"] as? String) ?? ""
         let summary = rawMsg.split(whereSeparator: \.isNewline).first.map(String.init)
-        let isBehind: Bool = {
-            guard let cur = currentCommit, !cur.isEmpty else { return false }
-            return !sha.hasPrefix(cur) && cur != shortLatest
-        }()
-        return AppUpdateStatus(
-            currentVersion: version,
-            currentCommit: currentCommit,
-            latestCommit: shortLatest,
-            latestSummary: summary,
-            latestTag: nil,
-            commitsBehind: isBehind ? 1 : 0,
-            updateAvailable: isBehind,
-            repoPath: repoPath ?? Self.managedCacheRepoPath,
-            repoDirty: false,
-            signing: signing,
-            checkedAt: Date(),
-            errorMessage: nil
-        )
+        return (String(sha.prefix(7)), summary)
     }
 
     public func checkForUpdates() async -> AppUpdateStatus {
-        let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "0.1.0"
+        let version: String = {
+            if let explicit = explicitCurrentVersion, !explicit.isEmpty { return explicit }
+            if Bundle.main.bundleIdentifier == Self.expectedBundleID,
+               let bundleVer = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+               !bundleVer.isEmpty {
+                return bundleVer
+            }
+            return "0.2.0"
+        }()
         let signing = await inspectSigning()
         let buildCommit = embeddedBuildCommit()
         let repo = resolveRepoPath()
 
+        var currentCommit = buildCommit
+        var isDirty = false
+        var localBehind = 0
+        var localLatestCommit: String?
+        var localLatestSummary: String?
+        var localTag: String?
+
         if let repo {
             let headRes = await runner("/usr/bin/git", ["rev-parse", "--short", "HEAD"], repo, 8)
-            let localReadable = headRes.exitCode == 0
-            let currentCommit = localReadable
-                ? headRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-                : buildCommit
-
-            if localReadable {
+            if headRes.exitCode == 0 {
+                let parsed = headRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !parsed.isEmpty { currentCommit = parsed }
                 let statusRes = await runner("/usr/bin/git", ["status", "--porcelain"], repo, 8)
-                let isDirty = statusRes.exitCode == 0 && !statusRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                isDirty = statusRes.exitCode == 0 && !statusRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
-                let fetchRes = await runner("/usr/bin/git", ["fetch", "--quiet", "origin", "main"], repo, 20)
+                let fetchRes = await runner("/usr/bin/git", ["fetch", "--quiet", "origin", "main"], repo, 18)
                 if fetchRes.exitCode == 0 {
                     let countRes = await runner("/usr/bin/git", ["rev-list", "--count", "HEAD..origin/main"], repo, 8)
-                    let behind = Int(countRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
-
+                    localBehind = Int(countRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines)) ?? 0
                     let latestRes = await runner("/usr/bin/git", ["log", "-1", "--format=%h%n%s", "origin/main"], repo, 8)
-                    let latestLines = latestRes.stdout.split(whereSeparator: \.isNewline).map(String.init)
-                    let latestCommit = latestLines.first
-                    let latestSummary = latestLines.count > 1 ? latestLines[1] : nil
-
+                    let lines = latestRes.stdout.split(whereSeparator: \.isNewline).map(String.init)
+                    localLatestCommit = lines.first
+                    localLatestSummary = lines.count > 1 ? lines[1] : nil
                     let tagRes = await runner("/usr/bin/git", ["describe", "--tags", "--abbrev=0", "origin/main"], repo, 8)
-                    let latestTag = tagRes.exitCode == 0 ? tagRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines) : nil
-
-                    return AppUpdateStatus(
-                        currentVersion: version,
-                        currentCommit: currentCommit,
-                        latestCommit: latestCommit,
-                        latestSummary: latestSummary,
-                        latestTag: latestTag,
-                        commitsBehind: behind,
-                        updateAvailable: behind > 0,
-                        repoPath: repo,
-                        repoDirty: isDirty,
-                        signing: signing,
-                        checkedAt: Date(),
-                        errorMessage: nil
-                    )
+                    if tagRes.exitCode == 0 {
+                        localTag = tagRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
                 }
-
-                // Local git fetch failed (e.g., offline or credential issue) — try public GitHub API before surfacing error.
-                if let apiStatus = await checkViaGitHubAPI(
-                    version: version,
-                    currentCommit: currentCommit,
-                    repoPath: repo,
-                    signing: signing
-                ) {
-                    return apiStatus
-                }
-                let err = fetchRes.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-                return AppUpdateStatus(
-                    currentVersion: version,
-                    currentCommit: currentCommit,
-                    repoPath: repo,
-                    repoDirty: isDirty,
-                    signing: signing,
-                    checkedAt: Date(),
-                    errorMessage: err.isEmpty ? "git fetch failed (exit \(fetchRes.exitCode))" : err
-                )
             }
         }
 
-        // Fallback when local source repo is absent or protected by macOS Documents TCC: check GitHub API directly.
-        if let apiStatus = await checkViaGitHubAPI(
-            version: version,
-            currentCommit: buildCommit,
-            repoPath: Self.managedCacheRepoPath,
-            signing: signing
-        ) {
-            return apiStatus
+        // 1. Primary consumer channel: GitHub Releases prebuilt binary (.zip)
+        if let release = await fetchLatestGitHubRelease() {
+            let releaseIsNewer = Self.compareSemver(release.version, version) > 0
+            return AppUpdateStatus(
+                currentVersion: version,
+                currentCommit: currentCommit,
+                latestVersion: release.version,
+                latestCommit: localLatestCommit,
+                latestSummary: release.title,
+                latestTag: release.tagName,
+                releaseNotes: release.notes.isEmpty ? nil : release.notes,
+                releaseAssetName: release.zipAssetName,
+                releaseAssetURL: release.zipAssetURL,
+                releaseAssetSize: release.zipAssetSize,
+                releaseChecksumURL: release.checksumURL,
+                releasePageURL: release.htmlURL,
+                commitsBehind: localBehind,
+                updateAvailable: releaseIsNewer,
+                repoPath: repo ?? Self.managedCacheRepoPath,
+                repoDirty: isDirty,
+                signing: signing,
+                checkedAt: Date(),
+                errorMessage: nil
+            )
+        }
+
+        // 2. Fallback when no GitHub Release exists yet: origin/main commit check
+        if let localLatestCommit {
+            return AppUpdateStatus(
+                currentVersion: version,
+                currentCommit: currentCommit,
+                latestVersion: version,
+                latestCommit: localLatestCommit,
+                latestSummary: localLatestSummary,
+                latestTag: localTag,
+                commitsBehind: localBehind,
+                updateAvailable: localBehind > 0,
+                repoPath: repo,
+                repoDirty: isDirty,
+                signing: signing,
+                checkedAt: Date(),
+                errorMessage: nil
+            )
+        }
+
+        if let remoteMain = await fetchLatestMainCommit() {
+            let isBehind = currentCommit.map { !$0.isEmpty && !remoteMain.sha.hasPrefix($0) && $0 != remoteMain.sha } ?? false
+            return AppUpdateStatus(
+                currentVersion: version,
+                currentCommit: currentCommit,
+                latestVersion: version,
+                latestCommit: remoteMain.sha,
+                latestSummary: remoteMain.summary,
+                commitsBehind: isBehind ? 1 : 0,
+                updateAvailable: isBehind,
+                repoPath: repo ?? Self.managedCacheRepoPath,
+                repoDirty: isDirty,
+                signing: signing,
+                checkedAt: Date(),
+                errorMessage: nil
+            )
         }
 
         return AppUpdateStatus(
             currentVersion: version,
-            currentCommit: buildCommit,
+            currentCommit: currentCommit,
             repoPath: repo,
+            repoDirty: isDirty,
             signing: signing,
             checkedAt: Date(),
-            errorMessage: "Unable to check origin/main (offline or Documents folder access not granted)."
+            errorMessage: "Unable to reach GitHub Releases or origin/main (offline?)."
         )
     }
 
-    public func applyUpdate() async -> UpdateApplyResult {
+    // MARK: - Hot Update (Binary Release .zip first, Source Build fallback)
+
+    public func applyUpdate(preferReleaseBinary: Bool = true, cachedStatus: AppUpdateStatus? = nil) async -> UpdateApplyResult {
+        if preferReleaseBinary {
+            let status: AppUpdateStatus
+            if let cachedStatus, cachedStatus.releaseAssetURL != nil {
+                status = cachedStatus
+            } else {
+                status = await checkForUpdates()
+            }
+            if let assetURLStr = status.releaseAssetURL, let assetURL = URL(string: assetURLStr) {
+                return await installReleaseBinary(
+                    assetURL: assetURL,
+                    assetName: status.releaseAssetName ?? "GeminiWebStudio.zip",
+                    checksumURL: status.releaseChecksumURL.flatMap(URL.init(string:)),
+                    versionLabel: status.latestTag ?? status.latestVersion ?? "latest"
+                )
+            }
+        }
+        return await rebuildFromSource()
+    }
+
+    public func installReleaseBinary(
+        assetURL: URL,
+        assetName: String,
+        checksumURL: URL?,
+        versionLabel: String
+    ) async -> UpdateApplyResult {
+        let fm = FileManager.default
+        let tmpRoot = fm.temporaryDirectory.appendingPathComponent("gemini-studio-hotupdate-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: tmpRoot) }
+
+        do {
+            try fm.createDirectory(at: tmpRoot, withIntermediateDirectories: true)
+            let (zipData, code) = try await fetcher(assetURL, 120)
+            guard (200..<300).contains(code), !zipData.isEmpty else {
+                return UpdateApplyResult(ok: false, message: "Download failed for \(assetName) (HTTP \(code)).")
+            }
+
+            if let checksumURL {
+                let (sumData, sumCode) = try await fetcher(checksumURL, 20)
+                if (200..<300).contains(sumCode),
+                   let sumText = String(data: sumData, encoding: .utf8),
+                   let expected = Self.parseSHA256Sums(sumText, filename: assetName) {
+                    let actual = Self.sha256Hex(of: zipData)
+                    guard actual == expected else {
+                        return UpdateApplyResult(
+                            ok: false,
+                            message: "SHA-256 verification failed for \(assetName). Aborting update for safety."
+                        )
+                    }
+                }
+            }
+
+            let zipPath = tmpRoot.appendingPathComponent(assetName)
+            try zipData.write(to: zipPath, options: .atomic)
+
+            let extractDir = tmpRoot.appendingPathComponent("extracted")
+            try fm.createDirectory(at: extractDir, withIntermediateDirectories: true)
+            let unzip = await runner("/usr/bin/ditto", ["-xk", zipPath.path, extractDir.path], nil, 60)
+            guard unzip.exitCode == 0 else {
+                return UpdateApplyResult(ok: false, message: "Unzip failed: \(unzip.stderr)")
+            }
+
+            guard let extractedApp = findAppBundle(in: extractDir) else {
+                return UpdateApplyResult(ok: false, message: "Downloaded archive did not contain Gemini Web Studio.app.")
+            }
+
+            // Validate bundle identifier before replacing installed app
+            let plistURL = extractedApp.appendingPathComponent("Contents/Info.plist")
+            guard let plistData = try? Data(contentsOf: plistURL),
+                  let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any],
+                  let bid = plist["CFBundleIdentifier"] as? String,
+                  bid == Self.expectedBundleID else {
+                return UpdateApplyResult(ok: false, message: "Bundle identifier mismatch in downloaded update.")
+            }
+
+            _ = await runner("/usr/bin/xattr", ["-dr", "com.apple.quarantine", extractedApp.path], nil, 15)
+
+            // Re-sign with local persistent certificate if present so macOS TCC permissions survive binary hot-updates!
+            if let localIdentity = await detectPreferredLocalSigningIdentity() {
+                let signRes = await runner(
+                    "/usr/bin/codesign",
+                    ["--force", "--options", "runtime", "--timestamp=none", "--sign", localIdentity, extractedApp.path],
+                    nil,
+                    20
+                )
+                if signRes.exitCode != 0 {
+                    _ = await runner("/usr/bin/codesign", ["--force", "--sign", localIdentity, extractedApp.path], nil, 20)
+                }
+            }
+
+            let destPath = resolvedInstallDestination()
+            let destDir = (destPath as NSString).deletingLastPathComponent
+            try fm.createDirectory(atPath: destDir, withIntermediateDirectories: true)
+            let stagingPath = (destDir as NSString).appendingPathComponent(".Gemini Web Studio.staging.app")
+            try? fm.removeItem(atPath: stagingPath)
+
+            let copyRes = await runner("/usr/bin/ditto", [extractedApp.path, stagingPath], nil, 30)
+            guard copyRes.exitCode == 0 else {
+                return UpdateApplyResult(ok: false, message: "Staging copy failed: \(copyRes.stderr)")
+            }
+
+            try? fm.removeItem(atPath: destPath)
+            try fm.moveItem(atPath: stagingPath, toPath: destPath)
+
+            return UpdateApplyResult(
+                ok: true,
+                message: "Hot-updated to \(versionLabel). Relaunching Gemini Web Studio…",
+                shouldRelaunch: true
+            )
+        } catch {
+            return UpdateApplyResult(ok: false, message: "Hot-update error: \(error.localizedDescription)")
+        }
+    }
+
+    public func rebuildFromSource() async -> UpdateApplyResult {
         var targetRepo: String?
         if let local = resolveRepoPath() {
             let probe = await runner("/usr/bin/git", ["status", "--porcelain"], local, 8)
@@ -429,7 +747,7 @@ public final class UpdateService: @unchecked Sendable {
                     ? branchRes.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
                     : ""
                 if !branch.isEmpty && branch != "main" {
-                    // Do not pull into a non-main developer branch; use the isolated managed mirror instead.
+                    // Preserve developer's non-main branch; use isolated mirror instead.
                 } else {
                     if !probe.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         return UpdateApplyResult(
@@ -443,7 +761,6 @@ public final class UpdateService: @unchecked Sendable {
         }
 
         if targetRepo == nil {
-            // Use ~/.local/share/gemini-web-studio/src (outside ~/Documents so macOS never blocks TCC).
             let managed = Self.managedCacheRepoPath
             let fm = FileManager.default
             if !fm.fileExists(atPath: (managed as NSString).appendingPathComponent(".git")) {
@@ -479,9 +796,32 @@ public final class UpdateService: @unchecked Sendable {
 
         return UpdateApplyResult(
             ok: true,
-            message: "Updated and installed ~/Applications/Gemini Web Studio.app. Relaunching…",
+            message: "Rebuilt and installed ~/Applications/Gemini Web Studio.app. Relaunching…",
             shouldRelaunch: true
         )
+    }
+
+    private func findAppBundle(in directory: URL) -> URL? {
+        let fm = FileManager.default
+        let direct = directory.appendingPathComponent("Gemini Web Studio.app")
+        if fm.fileExists(atPath: direct.path) { return direct }
+        guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }
+        for item in items {
+            if item.pathExtension == "app" { return item }
+            let nested = item.appendingPathComponent("Gemini Web Studio.app")
+            if fm.fileExists(atPath: nested.path) { return nested }
+        }
+        return nil
+    }
+
+    public func resolvedInstallDestination() -> String {
+        let userApps = "\(NSHomeDirectory())/Applications/Gemini Web Studio.app"
+        if appBundlePath.hasSuffix(".app"),
+           (appBundlePath.hasPrefix("/Applications/") || appBundlePath.hasPrefix("\(NSHomeDirectory())/Applications/")),
+           FileManager.default.isWritableFile(atPath: (appBundlePath as NSString).deletingLastPathComponent) {
+            return appBundlePath
+        }
+        return userApps
     }
 
     public static func scheduleRelaunchAndTerminate(appPath: String = "\(NSHomeDirectory())/Applications/Gemini Web Studio.app") {

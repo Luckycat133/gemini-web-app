@@ -3,6 +3,57 @@ import Foundation
 import XCTest
 
 final class UpdateServiceTests: XCTestCase {
+    func testCompareSemverOrdersVersionsNumerically() {
+        XCTAssertEqual(UpdateService.compareSemver("0.2.0", "0.1.9"), 1)
+        XCTAssertEqual(UpdateService.compareSemver("v0.10.0", "v0.2.0"), 1)
+        XCTAssertEqual(UpdateService.compareSemver("v0.2.0", "0.2.0"), 0)
+        XCTAssertEqual(UpdateService.compareSemver("0.1.0", "0.2.0"), -1)
+    }
+
+    func testParseGitHubReleaseExtractsZipAndChecksumAssets() {
+        let json = """
+        {
+          "tag_name": "v0.2.0",
+          "name": "Gemini Web Studio v0.2.0",
+          "body": "Google Gemini redesign + hot updates",
+          "html_url": "https://github.com/Luckycat133/gemini-web-app/releases/tag/v0.2.0",
+          "assets": [
+            {
+              "name": "GeminiWebStudio-v0.2.0-macos-arm64.zip",
+              "browser_download_url": "https://github.com/Luckycat133/gemini-web-app/releases/download/v0.2.0/GeminiWebStudio-v0.2.0-macos-arm64.zip",
+              "size": 4512345
+            },
+            {
+              "name": "SHA256SUMS.txt",
+              "browser_download_url": "https://github.com/Luckycat133/gemini-web-app/releases/download/v0.2.0/SHA256SUMS.txt",
+              "size": 128
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let parsed = UpdateService.parseGitHubReleaseJSON(json)
+        XCTAssertEqual(parsed?.tagName, "v0.2.0")
+        XCTAssertEqual(parsed?.version, "0.2.0")
+        XCTAssertEqual(parsed?.zipAssetName, "GeminiWebStudio-v0.2.0-macos-arm64.zip")
+        XCTAssertEqual(parsed?.zipAssetSize, 4512345)
+        XCTAssertNotNil(parsed?.checksumURL)
+    }
+
+    func testParseSHA256SumsMatchesExactFilename() {
+        let sample = Data("hello release".utf8)
+        let digest = UpdateService.sha256Hex(of: sample)
+        let sums = """
+        0000000000000000000000000000000000000000000000000000000000000000  other.dmg
+        \(digest)  GeminiWebStudio-v0.2.0-macos-arm64.zip
+        """
+        XCTAssertEqual(
+            UpdateService.parseSHA256Sums(sums, filename: "GeminiWebStudio-v0.2.0-macos-arm64.zip"),
+            digest
+        )
+        XCTAssertNil(UpdateService.parseSHA256Sums(sums, filename: "missing.zip"))
+    }
+
     func testParseCodeSigningRecognizesStableDeveloperID() {
         let dv = """
         Identifier=com.openai.codex
@@ -32,7 +83,50 @@ final class UpdateServiceTests: XCTestCase {
         XCTAssertTrue(parsed.authority.lowercased().contains("ad-hoc"))
     }
 
-    func testCheckForUpdatesReportsBehindCommitsUsingMockedRunner() async throws {
+    func testCheckForUpdatesPrefersGitHubReleaseBinaryWhenNewer() async throws {
+        let releaseJSON = """
+        {
+          "tag_name": "v9.9.9",
+          "name": "Studio v9.9.9",
+          "body": "Faster hot update",
+          "html_url": "https://github.com/Luckycat133/gemini-web-app/releases/tag/v9.9.9",
+          "assets": [
+            {
+              "name": "GeminiWebStudio-v9.9.9-macos-arm64.zip",
+              "browser_download_url": "https://example.com/studio.zip",
+              "size": 2048000
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let service = UpdateService(
+            appBundlePath: "/tmp/Gemini Web Studio.app",
+            repoPath: nil,
+            runner: { exe, args, _, _ in
+                if exe.hasSuffix("codesign") && args.first == "-dv" {
+                    return ProcessResult(exitCode: 0, stdout: "", stderr: "Authority=Gemini Web Studio Local Signing\n")
+                }
+                if exe.hasSuffix("codesign") && args.first == "-dr" {
+                    return ProcessResult(exitCode: 0, stdout: "designated => identifier \"com.gemini-web-mcp.studio\" and certificate leaf[subject.CN] = \"Gemini Web Studio Local Signing\"\n", stderr: "")
+                }
+                return ProcessResult(exitCode: 1, stdout: "", stderr: "")
+            },
+            fetcher: { _, _ in
+                (releaseJSON, 200)
+            }
+        )
+
+        let status = await service.checkForUpdates()
+        XCTAssertTrue(status.updateAvailable)
+        XCTAssertTrue(status.canHotUpdateBinary)
+        XCTAssertEqual(status.latestTag, "v9.9.9")
+        XCTAssertEqual(status.latestVersion, "9.9.9")
+        XCTAssertEqual(status.releaseAssetURL, "https://example.com/studio.zip")
+        XCTAssertTrue(status.signing.isStableSigned)
+    }
+
+    func testCheckForUpdatesFallsBackToGitCommitsWhenNoReleasePublished() async throws {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("studio-upd-\(UUID().uuidString)")
         let scripts = tmp.appendingPathComponent("scripts")
         try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
@@ -64,10 +158,10 @@ final class UpdateServiceTests: XCTestCase {
                 if args.first == "log" {
                     return ProcessResult(exitCode: 0, stdout: "def5678\nfeat: awesome update\n", stderr: "")
                 }
-                if args.first == "describe" {
-                    return ProcessResult(exitCode: 128, stdout: "", stderr: "no tags")
-                }
-                return ProcessResult(exitCode: 0, stdout: "", stderr: "")
+                return ProcessResult(exitCode: 128, stdout: "", stderr: "")
+            },
+            fetcher: { _, _ in
+                (Data(), 404)
             }
         )
 
@@ -77,11 +171,10 @@ final class UpdateServiceTests: XCTestCase {
         XCTAssertEqual(status.currentCommit, "abc1234")
         XCTAssertEqual(status.latestCommit, "def5678")
         XCTAssertEqual(status.latestSummary, "feat: awesome update")
-        XCTAssertTrue(status.signing.isStableSigned)
         XCTAssertNil(status.errorMessage)
     }
 
-    func testApplyUpdateRefusesDirtyRepo() async throws {
+    func testApplyUpdateRefusesDirtyRepoInSourceMode() async throws {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("studio-dirty-\(UUID().uuidString)")
         let scripts = tmp.appendingPathComponent("scripts")
         try FileManager.default.createDirectory(at: scripts, withIntermediateDirectories: true)
@@ -95,11 +188,15 @@ final class UpdateServiceTests: XCTestCase {
                 if args.prefix(2) == ["status", "--porcelain"] {
                     return ProcessResult(exitCode: 0, stdout: " M README.md\n", stderr: "")
                 }
+                if args.prefix(2) == ["rev-parse", "--abbrev-ref"] {
+                    return ProcessResult(exitCode: 0, stdout: "main\n", stderr: "")
+                }
                 return ProcessResult(exitCode: 0, stdout: "", stderr: "")
-            }
+            },
+            fetcher: { _, _ in (Data(), 404) }
         )
 
-        let res = await service.applyUpdate()
+        let res = await service.applyUpdate(preferReleaseBinary: false)
         XCTAssertFalse(res.ok)
         XCTAssertFalse(res.shouldRelaunch)
         XCTAssertTrue(res.message.contains("uncommitted"))

@@ -5,6 +5,20 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-18
+
+### Added
+
+- **Authoritative Google Gemini Design System (`DESIGN.md`)**: Codified Material 3 Expressive + Google Gemini macOS design tokens (YAML front-matter + design rules) covering Light (`#FAF9F9` warm off-white canvas, `#FFFFFF` borderless rail & cards, `#C2E2FD` radial sky-blue aurora glow, `#9DD2FF` primary pills with `#000000` ink) and Dark (`#131314` obsidian canvas, `#1B1C1E` rail, `#1E1F20` tonal cards, `#A8C7FA` primary pills) appearances.
+- **GitHub Releases Binary Hot-Update Pipeline (`UpdateService`, `scripts/release.sh`, `.github/workflows/release.yml`)**:
+  - In-app updater now checks `github.com/Luckycat133/gemini-web-app/releases/latest`, compares semantic versions, previews release notes & asset size, downloads the prebuilt `.zip` binary, verifies its SHA-256 digest via `CryptoKit`, automatically re-signs with any locally installed signing certificate (`Gemini Web Studio Local Signing` / Developer ID) so macOS TCC permissions persist across updates, atomically swaps the `.app` bundle, and relaunches in ~2 seconds (no Xcode/Swift build required for end users).
+  - Added `scripts/release.sh` (packages `.zip`, `.dmg`, and `SHA256SUMS.txt` with optional `--publish`) and `.github/workflows/release.yml` for automated macOS release builds on `v*` tags.
+  - Added 1-click **Auto / Light / Dark** appearance switcher in the left navigation rail.
+
+### Changed
+
+- **Full Google Gemini UI & Porcelain White App Icon Redesign**: Removed all hairline borders across cards, pills, badges, and rail; upgraded to `28px` borderless tonal cards with soft elevation shadows, `32px` floating Gemini hero & search pills over a radial aurora glow, light-weight (`300`) editorial display/page headers, symmetric 4-column Overview Bento KPI row with progress bars, calm tonal dot status rows, and a porcelain-white macOS squircle `.icns` icon with a sculpted 4-color Google Gemini sparkle matching first-party `Gemini.app`.
+
 ## [0.1.0] - 2026-12-15
 
 ### Added

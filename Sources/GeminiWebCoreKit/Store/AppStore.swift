@@ -493,25 +493,30 @@ public final class AppStore {
                 lastError = "Update check: \(err)"
                 lastErrorWasTelemetry = false
             } else if status.updateAvailable {
-                lastBanner = "Update available: \(status.commitsBehind) new commit(s) on origin/main."
+                if let tag = status.latestTag, status.canHotUpdateBinary {
+                    lastBanner = "New release \(tag) is ready for one-click hot update."
+                } else {
+                    lastBanner = "Update available: \(status.commitsBehind) new commit(s) on origin/main."
+                }
                 lastError = nil
             } else {
-                lastBanner = "Gemini Web Studio is up to date (\(status.currentCommit ?? status.currentVersion))."
+                let id = status.latestTag ?? status.currentCommit ?? "v\(status.currentVersion)"
+                lastBanner = "Gemini Web Studio is up to date (\(id))."
                 lastError = nil
             }
         }
     }
 
-    public func installUpdateAndRelaunch() async -> Bool {
+    public func installUpdateAndRelaunch(preferReleaseBinary: Bool = true) async -> Bool {
         guard !isUpdatingApp else { return false }
         isUpdatingApp = true
         defer { isUpdatingApp = false }
-        let result = await updateService.applyUpdate()
+        let result = await updateService.applyUpdate(preferReleaseBinary: preferReleaseBinary, cachedStatus: updateStatus)
         if result.ok {
             lastBanner = result.message
             lastError = nil
             if result.shouldRelaunch {
-                UpdateService.scheduleRelaunchAndTerminate()
+                UpdateService.scheduleRelaunchAndTerminate(appPath: updateService.resolvedInstallDestination())
                 return true
             }
         } else {
