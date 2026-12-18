@@ -5,11 +5,16 @@ import SwiftUI
 struct MenuBarView: View {
     @Bindable var store: AppStore
     @AppStorage("geminiStudioAppearance") private var appearanceRaw: String = GeminiAppearanceMode.system.rawValue
+    @AppStorage("geminiStudioLanguage") private var languageRaw: String = AppLanguageMode.system.rawValue
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var systemColorScheme
 
     private var appearanceMode: GeminiAppearanceMode {
         GeminiAppearanceMode(rawValue: appearanceRaw) ?? .system
+    }
+
+    private var resolvedLang: ResolvedStudioLanguage {
+        (AppLanguageMode(rawValue: languageRaw) ?? .system).resolved()
     }
 
     private var effectiveScheme: ColorScheme {
@@ -18,6 +23,7 @@ struct MenuBarView: View {
 
     var body: some View {
         let palette = GeminiPalette(scheme: effectiveScheme)
+        let lang = resolvedLang
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 GeminiSparkleView(size: 20)
@@ -32,7 +38,9 @@ struct MenuBarView: View {
                 Spacer()
                 let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
                 StatusBadge(
-                    text: !store.isGatewayOnline ? "Offline" : (isDegraded ? "Degraded" : "Online"),
+                    text: !store.isGatewayOnline
+                        ? lang.text(zh: "离线", en: "Offline")
+                        : (isDegraded ? lang.text(zh: "需关注", en: "Degraded") : lang.text(zh: "在线", en: "Online")),
                     tone: !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
                 )
             }
@@ -44,8 +52,11 @@ struct MenuBarView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "arrow.down.circle.fill")
-                        Text(upd.latestTag.map { "Update \($0) Available" } ?? "Update Available")
-                            .font(.system(size: 12.5, weight: .medium))
+                        Text(
+                            upd.latestTag.map { lang.text(zh: "发现新版本 \($0)", en: "Update \($0) Available") }
+                                ?? lang.text(zh: "有新版本可用", en: "Update Available")
+                        )
+                        .font(.system(size: 12.5, weight: .medium))
                         Spacer()
                         Image(systemName: "chevron.right")
                             .font(.system(size: 10.5, weight: .medium))
@@ -61,23 +72,29 @@ struct MenuBarView: View {
             HStack(spacing: 10) {
                 let conc = store.queue?.concurrency ?? store.health?.concurrency
                 miniStat(
-                    label: "Active / Queue",
-                    value: conc.map { "\($0.active)/\($0.max) · \($0.queued)q" } ?? "—",
+                    label: lang.text(zh: "并发 / 排队", en: "Active / Queue"),
+                    value: conc.map {
+                        lang.text(zh: "\($0.active)/\($0.max) · 排\($0.queued)", en: "\($0.active)/\($0.max) · \($0.queued)q")
+                    } ?? "—",
                     palette: palette
                 )
                 miniStat(
-                    label: "Sticky Hit",
+                    label: lang.text(zh: "粘性命中", en: "Sticky Hit"),
                     value: store.stats.map { Formatters.percent($0.totals.stickyHitRate) } ?? "—",
                     palette: palette
                 )
                 miniStat(
-                    label: "Requests",
+                    label: lang.text(zh: "总请求数", en: "Requests"),
                     value: store.stats.map { "\($0.totals.requestsTotal)" } ?? "—",
                     palette: palette
                 )
             }
             .padding(14)
             .background(palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+            )
             .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 2)
 
             if !store.modules.isEmpty {
@@ -87,24 +104,24 @@ struct MenuBarView: View {
                             Image(systemName: mod.kind.symbolName)
                                 .foregroundStyle(palette.textSecondary)
                                 .frame(width: 18)
-                            Text(mod.kind.displayName)
+                            Text(localizedModuleName(mod.kind, lang: lang))
                                 .font(.system(size: 13))
                                 .foregroundStyle(palette.textPrimary)
                             Spacer()
                             if store.mutatingModules.contains(mod.kind) {
                                 ProgressView().controlSize(.small)
                             } else if mod.state == .running {
-                                Button("Stop") {
+                                Button(lang.text(zh: "停止", en: "Stop")) {
                                     Task { await store.performModuleAction(mod.kind, action: .stop) }
                                 }
                                 .buttonStyle(.geminiTonalCompact)
                             } else if mod.binaryInstalled {
-                                Button("Start") {
+                                Button(lang.text(zh: "启动", en: "Start")) {
                                     Task { await store.performModuleAction(mod.kind, action: .start) }
                                 }
                                 .buttonStyle(.geminiPrimaryCompact)
                             } else {
-                                Button("Install") {
+                                Button(lang.text(zh: "安装", en: "Install")) {
                                     Task { await store.installModuleCLI(mod.kind) }
                                 }
                                 .buttonStyle(.geminiTonalCompact)
@@ -121,7 +138,11 @@ struct MenuBarView: View {
                 } label: {
                     HStack {
                         Image(systemName: "key.radiowaves.forward")
-                        Text(store.isRefreshingCookies ? "Refreshing Cookies…" : "Refresh Cookies Now")
+                        Text(
+                            store.isRefreshingCookies
+                                ? lang.text(zh: "正在刷新 Cookie…", en: "Refreshing Cookies…")
+                                : lang.text(zh: "立即刷新 Cookie", en: "Refresh Cookies Now")
+                        )
                         Spacer()
                     }
                 }
@@ -134,7 +155,7 @@ struct MenuBarView: View {
                 } label: {
                     HStack {
                         Image(systemName: "macwindow")
-                        Text("Open Studio")
+                        Text(lang.text(zh: "打开 Studio", en: "Open Studio"))
                         Spacer()
                     }
                 }
@@ -143,12 +164,13 @@ struct MenuBarView: View {
 
             HStack {
                 TimelineView(.periodic(from: .now, by: 5)) { context in
-                    Text("Synced \(Formatters.relativeTime(store.lastUpdatedAt, relativeTo: context.date))")
+                    let rel = Formatters.relativeTime(store.lastUpdatedAt, relativeTo: context.date, lang: lang)
+                    Text(lang.text(zh: "已同步 · \(rel)", en: "Synced \(rel)"))
                         .font(.system(size: 11))
                         .foregroundStyle(palette.textTertiary)
                 }
                 Spacer()
-                Button("Check Updates") {
+                Button(lang.text(zh: "检查更新", en: "Check Updates")) {
                     Task { await store.checkForUpdates(silent: false) }
                 }
                 .buttonStyle(.plain)
@@ -160,7 +182,7 @@ struct MenuBarView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(palette.textTertiary)
 
-                Button("Quit") {
+                Button(lang.text(zh: "退出", en: "Quit")) {
                     NSApp.terminate(nil)
                 }
                 .buttonStyle(.plain)
@@ -172,6 +194,15 @@ struct MenuBarView: View {
         .frame(width: 328)
         .background(palette.canvas)
         .preferredColorScheme(appearanceMode.preferredColorScheme)
+        .environment(\.studioLang, lang)
+    }
+
+    private func localizedModuleName(_ kind: ModuleKind, lang: ResolvedStudioLanguage) -> String {
+        switch kind {
+        case .api: return lang.text(zh: "API 网关", en: "API Gateway")
+        case .mcp: return lang.text(zh: "MCP 服务", en: "MCP Server")
+        case .approve: return lang.text(zh: "Mac 自动批准器", en: "Mac Auto-Approver")
+        }
     }
 
     private func miniStat(label: String, value: String, palette: GeminiPalette) -> some View {

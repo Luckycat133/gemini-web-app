@@ -9,13 +9,17 @@ struct QueueSchedulerView: View {
     @State private var draftTimeoutText: String = "0"
     @State private var didHydrateFromServer: Bool = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.studioLang) private var lang
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 GeminiPageHeader(
-                    title: "Queue & Scheduler",
-                    subtitle: "Live concurrency lanes and FIFO scheduling updated via PATCH /v1/gateway/config without restarting."
+                    title: lang.text(zh: "调度与队列", en: "Queue & Scheduler"),
+                    subtitle: lang.text(
+                        zh: "通过 PATCH /v1/gateway/config 实时调整并发通道与 FIFO 调度，无需重启服务。",
+                        en: "Live concurrency lanes and FIFO scheduling updated via PATCH /v1/gateway/config without restarting."
+                    )
                 )
 
                 schedulerConfigCard
@@ -54,11 +58,14 @@ struct QueueSchedulerView: View {
     private var schedulerConfigCard: some View {
         let palette = GeminiPalette(scheme: colorScheme)
         return SectionCard(
-            title: "Concurrency & Queue Policy",
-            subtitle: "Changes apply live without dropping active streams.",
+            title: lang.text(zh: "并发与队列策略", en: "Concurrency & Queue Policy"),
+            subtitle: lang.text(
+                zh: "更改立即生效，不会中断活跃的流式请求。",
+                en: "Changes apply live without dropping active streams."
+            ),
             trailing: {
                 HStack(spacing: 8) {
-                    Button("Reset") {
+                    Button(lang.text(zh: "重置", en: "Reset")) {
                         syncDraftFromStore(force: true)
                     }
                     .buttonStyle(.geminiTonal)
@@ -83,7 +90,7 @@ struct QueueSchedulerView: View {
                         if store.isSavingConfig {
                             ProgressView().controlSize(.small)
                         } else {
-                            Text("Apply Live")
+                            Text(lang.text(zh: "实时应用", en: "Apply Live"))
                         }
                     }
                     .buttonStyle(.geminiPrimary)
@@ -95,7 +102,7 @@ struct QueueSchedulerView: View {
                 HStack(alignment: .top, spacing: 20) {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("Max Concurrency")
+                            Text(lang.text(zh: "最大并发数", en: "Max Concurrency"))
                                 .font(.system(size: 13.5, weight: .medium))
                                 .foregroundStyle(palette.textPrimary)
                             Spacer()
@@ -117,21 +124,30 @@ struct QueueSchedulerView: View {
                             Stepper("", value: $draftMaxConcurrency, in: 1...16)
                                 .labelsHidden()
                         }
-                        Text("hydrogen & auto share open slots while neon (default 3) and carbon (default 2) run in dedicated per-model lanes.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(palette.textTertiary)
+                        Text(
+                            lang.text(
+                                zh: "hydrogen 与 auto 共享开放槽位；neon（默认 3）与 carbon（默认 2）运行在独立的按模型并发通道中。",
+                                en: "hydrogen & auto share open slots while neon (default 3) and carbon (default 2) run in dedicated per-model lanes."
+                            )
+                        )
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.textTertiary)
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                    )
 
                     VStack(alignment: .leading, spacing: 10) {
-                        Toggle("Unbounded FIFO Queue", isOn: $draftUnboundedQueue)
+                        Toggle(lang.text(zh: "无界 FIFO 队列", en: "Unbounded FIFO Queue"), isOn: $draftUnboundedQueue)
                             .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(palette.textPrimary)
                         if !draftUnboundedQueue {
                             HStack {
-                                Text("Max Queue Size")
+                                Text(lang.text(zh: "最大队列长度", en: "Max Queue Size"))
                                     .font(.system(size: 12.5))
                                     .foregroundStyle(palette.textSecondary)
                                 Spacer()
@@ -139,36 +155,50 @@ struct QueueSchedulerView: View {
                                     .monospacedDigit()
                             }
                         } else {
-                            Text("Incoming requests wait cleanly in FIFO order with zero 429 overload rejections.")
-                                .font(.system(size: 12))
-                                .foregroundStyle(palette.textTertiary)
+                            Text(
+                                lang.text(
+                                    zh: "新请求按 FIFO 顺序平滑排队等待，避免出现 429 过载拒绝。",
+                                    en: "Incoming requests wait cleanly in FIFO order with zero 429 overload rejections."
+                                )
+                            )
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.textTertiary)
                         }
                     }
                     .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                    )
                 }
 
                 HStack(spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 10) {
-                            Text("Queue Timeout (s)")
+                            Text(lang.text(zh: "排队超时（秒）", en: "Queue Timeout (s)"))
                                 .font(.system(size: 13.5, weight: .medium))
                                 .foregroundStyle(palette.textSecondary)
                             TextField("0", text: $draftTimeoutText)
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 13.5, design: .monospaced))
+                                .foregroundStyle(palette.textPrimary)
                                 .monospacedDigit()
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
                                 .frame(width: 78)
                                 .background(palette.surfaceElevated, in: Capsule())
-                            Text("0 = unlimited wait")
+                                .overlay(
+                                    Capsule()
+                                        .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                                )
+                            Text(lang.text(zh: "0 = 不限等待时间", en: "0 = unlimited wait"))
                                 .font(.system(size: 12))
                                 .foregroundStyle(palette.textTertiary)
                         }
                         if parsedTimeout == nil {
-                            Text("Enter a valid number between 0 and 3600")
+                            Text(lang.text(zh: "请输入 0 到 3600 之间的有效数字", en: "Enter a valid number between 0 and 3600"))
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(palette.warning)
                         }
@@ -176,13 +206,25 @@ struct QueueSchedulerView: View {
                     Spacer()
                     if let cfg = store.runtimeConfig {
                         HStack(spacing: 8) {
-                            StatusBadge(text: cfg.temporaryChat ? "Temp Chat ON" : "Temp Chat OFF", tone: cfg.temporaryChat ? .positive : .neutral)
-                            StatusBadge(text: formatTTL(cfg.promptCacheTTLSeconds), tone: .accent)
                             StatusBadge(
-                                text: cfg.processSessionModels.isEmpty ? "PS None" : "PS \(cfg.processSessionModels.count) models",
+                                text: cfg.temporaryChat
+                                    ? lang.text(zh: "临时对话 已开", en: "Temp Chat ON")
+                                    : lang.text(zh: "临时对话 已关", en: "Temp Chat OFF"),
+                                tone: cfg.temporaryChat ? .positive : .neutral
+                            )
+                            StatusBadge(text: formatTTL(cfg.promptCacheTTLSeconds), tone: .accent)
+                                .help(lang.text(zh: "提示词缓存存活时间", en: "Prompt cache TTL"))
+                            StatusBadge(
+                                text: cfg.processSessionModels.isEmpty
+                                    ? lang.text(zh: "进程会话 无", en: "PS None")
+                                    : lang.text(zh: "进程会话 \(cfg.processSessionModels.count) 模型", en: "PS \(cfg.processSessionModels.count) models"),
                                 tone: .neutral
                             )
-                            .help(cfg.processSessionModels.joined(separator: ", "))
+                            .help(
+                                cfg.processSessionModels.isEmpty
+                                    ? lang.text(zh: "未启用常驻进程会话模型", en: "No persistent process-session models")
+                                    : cfg.processSessionModels.joined(separator: ", ")
+                            )
                         }
                     }
                 }
@@ -195,27 +237,36 @@ struct QueueSchedulerView: View {
         let running = store.queue?.running ?? []
         let queued = store.queue?.queued ?? []
         return SectionCard(
-            title: "Live Request Queue",
-            subtitle: "Auto-refreshed every 2 seconds",
+            title: lang.text(zh: "实时请求队列", en: "Live Request Queue"),
+            subtitle: lang.text(zh: "每 2 秒自动刷新", en: "Auto-refreshed every 2 seconds"),
             trailing: {
                 if let conc = store.queue?.concurrency {
                     HStack(spacing: 8) {
-                        StatusBadge(text: "Active \(conc.active)/\(conc.max)", tone: conc.active > 0 ? .positive : .neutral)
-                        StatusBadge(text: "Queued \(conc.queued)", tone: conc.queued > 0 ? .accent : .neutral)
+                        StatusBadge(
+                            text: lang.text(zh: "运行中 \(conc.active)/\(conc.max)", en: "Active \(conc.active)/\(conc.max)"),
+                            tone: conc.active > 0 ? .positive : .neutral
+                        )
+                        StatusBadge(
+                            text: lang.text(zh: "排队中 \(conc.queued)", en: "Queued \(conc.queued)"),
+                            tone: conc.queued > 0 ? .accent : .neutral
+                        )
                     }
                 }
             }
         ) {
             if running.isEmpty && queued.isEmpty {
                 GeminiStatusRow(
-                    title: "Queue Idle",
-                    detail: "No requests are currently running or waiting in the FIFO queue.",
+                    title: lang.text(zh: "队列空闲", en: "Queue Idle"),
+                    detail: lang.text(
+                        zh: "当前没有正在运行或在 FIFO 队列中等待的请求。",
+                        en: "No requests are currently running or waiting in the FIFO queue."
+                    ),
                     tone: .positive
                 )
             } else {
                 VStack(alignment: .leading, spacing: 12) {
                     if !running.isEmpty {
-                        Text("Running (\(running.count))")
+                        Text(lang.text(zh: "运行中 (\(running.count))", en: "Running (\(running.count))"))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(palette.textTertiary)
                         ForEach(running) { item in
@@ -223,7 +274,7 @@ struct QueueSchedulerView: View {
                         }
                     }
                     if !queued.isEmpty {
-                        Text("Queued FIFO (\(queued.count))")
+                        Text(lang.text(zh: "FIFO 排队中 (\(queued.count))", en: "Queued FIFO (\(queued.count))"))
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(palette.textTertiary)
                         ForEach(Array(queued.enumerated()), id: \.element.id) { idx, item in
@@ -236,7 +287,10 @@ struct QueueSchedulerView: View {
     }
 
     private func queueRow(item: QueueItem, position: Int?, palette: GeminiPalette) -> some View {
-        HStack(spacing: 12) {
+        let thinkingLabel = item.thinkingLevel.isEmpty
+            ? lang.text(zh: "默认", en: "default")
+            : item.thinkingLevel
+        return HStack(spacing: 12) {
             if let position {
                 Text("#\(position)")
                     .font(.system(size: 12, weight: .medium))
@@ -249,26 +303,31 @@ struct QueueSchedulerView: View {
                     .frame(width: 28)
             }
             StatusBadge(
-                text: item.model.isEmpty ? "unknown" : item.model,
+                text: item.model.isEmpty ? lang.text(zh: "未知", en: "unknown") : item.model,
                 tone: item.state == "running" ? .positive : .accent
             )
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.endpoint.isEmpty ? "/v1/messages (retry)" : item.endpoint)
+                Text(item.endpoint.isEmpty ? lang.text(zh: "/v1/messages（重试）", en: "/v1/messages (retry)") : item.endpoint)
                     .font(.system(size: 13.5, weight: .medium))
                     .foregroundStyle(palette.textPrimary)
-                Text("\(item.id) · thinking: \(item.thinkingLevel.isEmpty ? "default" : item.thinkingLevel)")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(palette.textTertiary)
+                Text(
+                    lang.text(
+                        zh: "\(item.id) · 思考深度：\(thinkingLabel)",
+                        en: "\(item.id) · thinking: \(thinkingLabel)"
+                    )
+                )
+                .font(.system(size: 11.5))
+                .foregroundStyle(palette.textTertiary)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 if item.state == "running" {
-                    Text("Running \(Formatters.duration(ms: item.elapsedMs))")
+                    Text(lang.text(zh: "已运行 \(Formatters.duration(ms: item.elapsedMs))", en: "Running \(Formatters.duration(ms: item.elapsedMs))"))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(palette.textPrimary)
                         .monospacedDigit()
                 }
-                Text("Waited \(Formatters.duration(ms: item.waitMs))")
+                Text(lang.text(zh: "已等待 \(Formatters.duration(ms: item.waitMs))", en: "Waited \(Formatters.duration(ms: item.waitMs))"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(palette.textSecondary)
                     .monospacedDigit()
@@ -277,6 +336,10 @@ struct QueueSchedulerView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+        )
     }
 
     private func formatTTL(_ ttl: Int) -> String {

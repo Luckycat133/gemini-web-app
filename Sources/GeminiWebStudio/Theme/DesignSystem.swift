@@ -1,4 +1,16 @@
+import GeminiWebCoreKit
 import SwiftUI
+
+private struct StudioLanguageKey: EnvironmentKey {
+    static let defaultValue: ResolvedStudioLanguage = AppLanguageMode.system.resolved()
+}
+
+extension EnvironmentValues {
+    var studioLang: ResolvedStudioLanguage {
+        get { self[StudioLanguageKey.self] }
+        set { self[StudioLanguageKey.self] = newValue }
+    }
+}
 
 enum GeminiAppearanceMode: String, CaseIterable, Identifiable {
     case system = "Auto"
@@ -22,97 +34,127 @@ enum GeminiAppearanceMode: String, CaseIterable, Identifiable {
         case .dark: return "moon"
         }
     }
+
+    func label(in lang: ResolvedStudioLanguage) -> String {
+        switch self {
+        case .system: return lang.text(zh: "自动", en: "Auto")
+        case .light: return lang.text(zh: "浅色", en: "Light")
+        case .dark: return lang.text(zh: "深色", en: "Dark")
+        }
+    }
 }
 
-/// Color & surface tokens strictly implementing DESIGN.md (Google Gemini + Material 3 Expressive).
+extension AppLanguageMode {
+    func shortLabel(in lang: ResolvedStudioLanguage) -> String {
+        switch self {
+        case .system: return lang.text(zh: "自动", en: "Auto")
+        case .zhHans: return "中文"
+        case .en: return "EN"
+        }
+    }
+}
+
+/// First-party color & surface tokens reverse-engineered from `/Applications/Gemini.app`
+/// (`Assets.car` GM3v13 Light & Dark palettes + live macOS window atmosphere).
 struct GeminiPalette {
     let scheme: ColorScheme
 
     private var dark: Bool { scheme == .dark }
 
-    /// Main content backdrop: warm off-white (#FAF9F9) in Light, obsidian (#131314) in Dark.
+    /// Main content canvas: GM3v13 Surface `#FFFFFF` (Light), deep midnight `#0C0D12` (Dark).
     var canvas: Color {
-        dark ? Color(red: 0.075, green: 0.075, blue: 0.078) : Color(red: 0.980, green: 0.976, blue: 0.976)
+        dark ? Color(red: 0.047, green: 0.051, blue: 0.071) : Color.white
     }
 
-    /// Fixed left navigation rail: pure white (#FFFFFF) in Light, #1B1C1E in Dark. Zero border.
+    /// Left navigation rail: GM3v13 SurfaceContainer `#F0F4F9` (Light), matte obsidian `#191A1D` (Dark).
     var sidebar: Color {
-        dark ? Color(red: 0.106, green: 0.110, blue: 0.118) : Color.white
+        dark ? Color(red: 0.098, green: 0.102, blue: 0.114) : Color(red: 0.941, green: 0.957, blue: 0.976)
     }
 
-    /// Primary card & floating pill surface: #FFFFFF in Light, #1E1F20 in Dark. Zero border.
+    /// Primary glass card surface: luminous translucent `#FFFFFF@0.94` (Light), smoky slate-blue glass `#202533@0.72` (Dark).
     var surface: Color {
-        dark ? Color(red: 0.118, green: 0.122, blue: 0.125) : Color.white
+        dark ? Color(red: 0.125, green: 0.145, blue: 0.200).opacity(0.72) : Color.white.opacity(0.94)
     }
 
-    /// Secondary chip & active nav pill fill: #F2F0F0 in Light, #282A2C in Dark.
+    /// Hero floating pill surface matching Gemini.app's prompt capsule.
+    var surfaceHero: Color {
+        dark ? Color(red: 0.149, green: 0.173, blue: 0.239).opacity(0.78) : Color.white.opacity(0.97)
+    }
+
+    /// Subtle translucent hairline rim around glass cards & floating pills.
+    var glassStroke: Color {
+        dark ? Color.white.opacity(0.11) : Color(red: 0.769, green: 0.780, blue: 0.773).opacity(0.55)
+    }
+
+    /// Secondary chip & control pill fill: GM3v13 SurfaceContainerHigh `#E9EEF6` (Light), translucent glass `#FFFFFF@0.09` (Dark).
     var surfaceChip: Color {
-        dark ? Color(red: 0.157, green: 0.165, blue: 0.173) : Color(red: 0.949, green: 0.941, blue: 0.941)
+        dark ? Color.white.opacity(0.09) : Color(red: 0.914, green: 0.933, blue: 0.965)
     }
 
-    /// Subtle elevated nested surface inside cards.
+    /// Nested row surface inside cards: GM3v13 SurfaceContainerLow `#F8FAFD` (Light), smoky glass `#282E3E@0.56` (Dark).
     var surfaceElevated: Color {
-        dark ? Color(red: 0.149, green: 0.157, blue: 0.165) : Color(red: 0.969, green: 0.965, blue: 0.965)
+        dark ? Color(red: 0.157, green: 0.180, blue: 0.243).opacity(0.56) : Color(red: 0.973, green: 0.980, blue: 0.992)
     }
 
     /// Hover fill for interactive pills and rows.
     var surfaceHover: Color {
-        dark ? Color(red: 0.200, green: 0.212, blue: 0.224) : Color(red: 0.914, green: 0.906, blue: 0.906)
+        dark ? Color.white.opacity(0.15) : Color(red: 0.867, green: 0.890, blue: 0.918)
     }
 
-    /// Active rail item fill: warm chip grey (#F2F0F0) in Light, #282A2C in Dark.
+    /// Active rail item capsule fill: GM3v13 PrimaryContainer `#D3E3FD` (Light), Gemini.app capsule `white@0.12` (Dark).
     var pillActive: Color {
-        surfaceChip
+        dark ? Color.white.opacity(0.12) : Color(red: 0.827, green: 0.890, blue: 0.992)
     }
 
-    /// Radial aurora glow peak (#C2E2FD in Light, deep Gemini sky mist in Dark).
+    var pillActiveText: Color {
+        dark ? Color.white : Color(red: 0.031, green: 0.259, blue: 0.627)
+    }
+
+    /// Deep midnight-indigo ambient glow matching real `/Applications/Gemini.app` dark canvas.
     var glowPeak: Color {
-        dark ? Color(red: 0.145, green: 0.302, blue: 0.545) : Color(red: 0.761, green: 0.886, blue: 0.992)
+        dark ? Color(red: 0.114, green: 0.200, blue: 0.447) : Color(red: 0.827, green: 0.890, blue: 0.992)
     }
 
     var glowSecondary: Color {
-        dark ? Color(red: 0.275, green: 0.210, blue: 0.455) : Color(red: 0.855, green: 0.918, blue: 0.996)
+        dark ? Color(red: 0.075, green: 0.133, blue: 0.310) : Color(red: 0.945, green: 0.902, blue: 0.996)
     }
 
-    /// Subtle divider used only sparingly inside dense sheets (never around cards or rail).
     var dividerSubtle: Color {
-        dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06)
+        dark ? Color.white.opacity(0.08) : Color(red: 0.769, green: 0.780, blue: 0.773).opacity(0.45)
     }
 
-    // Typography inks
+    // Exact GM3v13 Typography inks from Gemini.app Assets.car
     var textPrimary: Color {
         dark ? Color(red: 0.890, green: 0.890, blue: 0.890) : Color(red: 0.122, green: 0.122, blue: 0.122)
     }
 
     var textStrong: Color {
-        dark ? Color.white : Color.black
+        dark ? Color.white : Color(red: 0.08, green: 0.08, blue: 0.09)
     }
 
     var textSecondary: Color {
-        dark ? Color(red: 0.604, green: 0.627, blue: 0.651) : Color(red: 0.267, green: 0.278, blue: 0.275)
+        dark ? Color(red: 0.769, green: 0.780, blue: 0.773) : Color(red: 0.267, green: 0.278, blue: 0.275)
     }
 
     var textTertiary: Color {
-        dark ? Color(red: 0.455, green: 0.478, blue: 0.502) : Color(red: 0.451, green: 0.451, blue: 0.451)
+        dark ? Color(red: 0.557, green: 0.569, blue: 0.561) : Color(red: 0.455, green: 0.467, blue: 0.459)
     }
 
-    // Strict Gemini primary & semantic tones
-    /// Primary pill fill: Pale Sky Blue (#9DD2FF Light / #A8C7FA Dark) paired with dark ink.
+    // Exact GM3v13 Primary & Semantic colors from Gemini.app Assets.car
     var primaryFill: Color {
-        dark ? Color(red: 0.659, green: 0.780, blue: 0.980) : Color(red: 0.616, green: 0.824, blue: 1.0)
+        dark ? Color(red: 0.659, green: 0.780, blue: 0.980) : Color(red: 0.043, green: 0.341, blue: 0.816)
     }
 
     var onPrimary: Color {
-        dark ? Color(red: 0.016, green: 0.118, blue: 0.286) : Color.black
+        dark ? Color(red: 0.024, green: 0.180, blue: 0.435) : Color.white
     }
 
-    /// Google Blue (#0B57D0 Light / #8AB4F8 Dark) for text links & subtle accents.
     var blue: Color {
-        dark ? Color(red: 0.541, green: 0.706, blue: 0.973) : Color(red: 0.043, green: 0.341, blue: 0.816)
+        dark ? Color(red: 0.659, green: 0.780, blue: 0.980) : Color(red: 0.043, green: 0.341, blue: 0.816)
     }
 
     var positive: Color {
-        dark ? Color(red: 0.506, green: 0.788, blue: 0.584) : Color(red: 0.075, green: 0.451, blue: 0.200)
+        dark ? Color(red: 0.427, green: 0.835, blue: 0.549) : Color(red: 0.078, green: 0.424, blue: 0.180)
     }
 
     var warning: Color {
@@ -120,21 +162,19 @@ struct GeminiPalette {
     }
 
     var negative: Color {
-        dark ? Color(red: 0.949, green: 0.545, blue: 0.510) : Color(red: 0.702, green: 0.149, blue: 0.118)
+        dark ? Color(red: 0.949, green: 0.722, blue: 0.710) : Color(red: 0.702, green: 0.149, blue: 0.118)
     }
 
     var purple: Color {
-        dark ? Color(red: 0.773, green: 0.541, blue: 0.976) : Color(red: 0.482, green: 0.122, blue: 0.635)
+        dark ? Color(red: 0.792, green: 0.620, blue: 0.988) : Color(red: 0.482, green: 0.122, blue: 0.635)
     }
 
-    /// Level 1 card shadow (whisper soft in Light, zero halo in Dark).
     var cardShadowColor: Color {
-        dark ? Color.black.opacity(0.24) : Color.black.opacity(0.042)
+        dark ? Color.black.opacity(0.32) : Color(red: 0.043, green: 0.141, blue: 0.341).opacity(0.055)
     }
 
-    /// Level 2 floating hero pill shadow.
     var pillShadowColor: Color {
-        dark ? Color.black.opacity(0.38) : Color.black.opacity(0.085)
+        dark ? Color.black.opacity(0.45) : Color(red: 0.043, green: 0.141, blue: 0.341).opacity(0.09)
     }
 }
 
@@ -156,26 +196,38 @@ enum StatusTone {
     }
 }
 
-/// Soft radial sky-blue aurora glow behind the main hero (confined strictly to main canvas).
+/// Atmospheric deep midnight-indigo radial aura matching native `/Applications/Gemini.app`.
 struct GeminiAuroraBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
         ZStack {
+            // Lower-center luminous navy/indigo bloom (signature native Gemini.app atmosphere)
             RadialGradient(
                 colors: [
-                    palette.glowPeak.opacity(colorScheme == .dark ? 0.34 : 0.62),
-                    palette.glowSecondary.opacity(colorScheme == .dark ? 0.14 : 0.26),
+                    palette.glowPeak.opacity(colorScheme == .dark ? 0.62 : 0.48),
+                    palette.glowSecondary.opacity(colorScheme == .dark ? 0.32 : 0.22),
                     Color.clear,
                 ],
-                center: UnitPoint(x: 0.50, y: 0.16),
-                startRadius: 10,
-                endRadius: 420
+                center: UnitPoint(x: 0.54, y: 0.72),
+                startRadius: 20,
+                endRadius: 560
             )
-            .scaleEffect(x: 1.45, y: 0.85, anchor: .top)
-            .allowsHitTesting(false)
+            .scaleEffect(x: 1.55, y: 1.05, anchor: .center)
+
+            // Subtle upper-right celestial mist
+            RadialGradient(
+                colors: [
+                    palette.glowPeak.opacity(colorScheme == .dark ? 0.24 : 0.36),
+                    Color.clear,
+                ],
+                center: UnitPoint(x: 0.82, y: 0.12),
+                startRadius: 10,
+                endRadius: 360
+            )
         }
+        .allowsHitTesting(false)
         .ignoresSafeArea()
     }
 }
@@ -248,7 +300,7 @@ enum GeminiPillKind {
     case destructive
 }
 
-/// Borderless Material 3 Expressive pill button implementing DESIGN.md strictly.
+/// Material 3 Expressive translucent capsule button matching native Gemini.app.
 struct GeminiPillButtonStyle: ButtonStyle {
     let kind: GeminiPillKind
     var compact: Bool = false
@@ -262,17 +314,17 @@ struct GeminiPillButtonStyle: ButtonStyle {
             case .primary:
                 return palette.primaryFill.opacity(configuration.isPressed ? 0.82 : 1.0)
             case .tonal:
-                return (configuration.isPressed ? palette.surfaceHover : palette.surfaceChip)
+                return configuration.isPressed ? palette.surfaceHover : palette.surfaceChip
             case .ghost:
                 return configuration.isPressed ? palette.surfaceChip : Color.clear
             case .destructive:
-                return palette.negative.opacity(configuration.isPressed ? 0.22 : 0.12)
+                return palette.negative.opacity(configuration.isPressed ? 0.24 : 0.14)
             }
         }()
         let fg: Color = {
             switch kind {
             case .primary: return palette.onPrimary
-            case .tonal: return palette.textStrong
+            case .tonal: return palette.textPrimary
             case .ghost: return palette.blue
             case .destructive: return palette.negative
             }
@@ -281,9 +333,16 @@ struct GeminiPillButtonStyle: ButtonStyle {
         configuration.label
             .font(.system(size: compact ? 12.5 : 13.5, weight: .medium))
             .foregroundStyle(fg)
-            .padding(.horizontal, compact ? 12 : 16)
-            .padding(.vertical, compact ? 6 : 9)
+            .padding(.horizontal, compact ? 13 : 17)
+            .padding(.vertical, compact ? 6.5 : 9)
             .background(bg, in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        kind == .tonal ? palette.glassStroke : Color.clear,
+                        lineWidth: 0.5
+                    )
+            )
             .opacity(isEnabled ? 1.0 : 0.42)
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(.spring(response: 0.24, dampingFraction: 0.82), value: configuration.isPressed)
@@ -310,16 +369,17 @@ struct GeminiIconCircleButtonStyle: ButtonStyle {
             .foregroundStyle(palette.textSecondary)
             .frame(width: 34, height: 34)
             .background(
-                (configuration.isPressed ? palette.surfaceHover : palette.surfaceChip),
+                configuration.isPressed ? palette.surfaceHover : palette.surfaceChip,
                 in: Circle()
             )
+            .overlay(Circle().strokeBorder(palette.glassStroke, lineWidth: 0.5))
             .opacity(isEnabled ? 1.0 : 0.42)
             .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
             .animation(.spring(response: 0.24, dampingFraction: 0.82), value: configuration.isPressed)
     }
 }
 
-/// Borderless soft tonal status pill with 6.5px indicator dot.
+/// Soft glass tonal status pill with indicator dot.
 struct StatusBadge: View {
     let text: String
     let tone: StatusTone
@@ -339,12 +399,19 @@ struct StatusBadge: View {
                 .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 11)
-        .padding(.vertical, 5)
+        .padding(.vertical, 5.5)
         .background(
             tone == .neutral
                 ? palette.surfaceChip
-                : accent.opacity(colorScheme == .dark ? 0.14 : 0.10),
+                : accent.opacity(colorScheme == .dark ? 0.16 : 0.11),
             in: Capsule()
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(
+                    tone == .neutral ? palette.glassStroke : accent.opacity(colorScheme == .dark ? 0.25 : 0.18),
+                    lineWidth: 0.5
+                )
         )
     }
 }
@@ -385,7 +452,7 @@ struct GeminiPageHeader<Trailing: View>: View {
     }
 }
 
-/// Signature 32px floating Gemini hero pill (zero border, level-2 elevation shadow).
+/// Signature 28px translucent floating Gemini hero capsule (modeled on Gemini.app's main input pill).
 struct GeminiHeroPill<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Environment(\.colorScheme) private var colorScheme
@@ -397,14 +464,18 @@ struct GeminiHeroPill<Content: View>: View {
             .padding(.vertical, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 32, style: .continuous)
-                    .fill(palette.surface)
-                    .shadow(color: palette.pillShadowColor, radius: 18, x: 0, y: 6)
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(palette.surfaceHero)
+                    .shadow(color: palette.pillShadowColor, radius: 22, x: 0, y: 8)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.75)
             )
     }
 }
 
-/// Borderless 28px Bento metric card with calm light-weight tabular numeral.
+/// Glass Bento metric card with tabular numerals and soft luminous rim.
 struct MetricCard: View {
     let title: String
     let value: String
@@ -425,7 +496,7 @@ struct MetricCard: View {
                 Spacer()
                 ZStack {
                     Circle()
-                        .fill(tone == .neutral ? palette.surfaceChip : accent.opacity(colorScheme == .dark ? 0.15 : 0.10))
+                        .fill(tone == .neutral ? palette.surfaceChip : accent.opacity(colorScheme == .dark ? 0.16 : 0.11))
                         .frame(width: 30, height: 30)
                     Image(systemName: symbol)
                         .font(.system(size: 12.5, weight: .medium))
@@ -466,14 +537,18 @@ struct MetricCard: View {
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(palette.surface)
-                .shadow(color: palette.cardShadowColor, radius: 14, x: 0, y: 3)
+                .shadow(color: palette.cardShadowColor, radius: 16, x: 0, y: 4)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(palette.glassStroke, lineWidth: 0.6)
         )
     }
 }
 
-/// Borderless 28px tonal section card implementing DESIGN.md elevation & whitespace rules.
+/// Translucent 24px Gemini glass section card.
 struct SectionCard<HeaderTrailing: View, Content: View>: View {
     let title: String
     let subtitle: String?
@@ -495,7 +570,7 @@ struct SectionCard<HeaderTrailing: View, Content: View>: View {
 
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .top, spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title)
@@ -513,17 +588,21 @@ struct SectionCard<HeaderTrailing: View, Content: View>: View {
             }
             content()
         }
-        .padding(24)
+        .padding(22)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(palette.surface)
-                .shadow(color: palette.cardShadowColor, radius: 16, x: 0, y: 4)
+                .shadow(color: palette.cardShadowColor, radius: 18, x: 0, y: 5)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(palette.glassStroke, lineWidth: 0.6)
         )
     }
 }
 
-/// Calm status row using a soft tonal indicator dot instead of harsh warning triangles.
+/// Calm status row with tonal indicator dot inside a nested translucent surface.
 struct GeminiStatusRow: View {
     let title: String
     let detail: String
@@ -536,7 +615,7 @@ struct GeminiStatusRow: View {
         HStack(alignment: .top, spacing: 12) {
             ZStack {
                 Circle()
-                    .fill(tone == .neutral ? palette.surfaceChip : accent.opacity(colorScheme == .dark ? 0.16 : 0.12))
+                    .fill(tone == .neutral ? palette.surfaceChip : accent.opacity(colorScheme == .dark ? 0.18 : 0.12))
                     .frame(width: 24, height: 24)
                 Circle()
                     .fill(accent)
@@ -558,7 +637,11 @@ struct GeminiStatusRow: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
-        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(palette.glassStroke.opacity(0.6), lineWidth: 0.5)
+        )
     }
 }
 
@@ -612,13 +695,17 @@ enum Formatters {
         calendar: .autoupdatingCurrent
     )
 
-    static func relativeTime(_ date: Date?, relativeTo now: Date = Date()) -> String {
-        guard let date else { return "Never" }
+    static func relativeTime(
+        _ date: Date?,
+        relativeTo now: Date = Date(),
+        lang: ResolvedStudioLanguage = .en
+    ) -> String {
+        guard let date else { return lang.text(zh: "从未", en: "Never") }
         let delta = Int(now.timeIntervalSince(date))
-        if delta < 5 { return "Just now" }
-        if delta < 60 { return "\(delta)s ago" }
-        if delta < 3600 { return "\(delta / 60)m ago" }
-        return "\(delta / 3600)h ago"
+        if delta < 5 { return lang.text(zh: "刚刚", en: "Just now") }
+        if delta < 60 { return lang.text(zh: "\(delta) 秒前", en: "\(delta)s ago") }
+        if delta < 3600 { return lang.text(zh: "\(delta / 60) 分钟前", en: "\(delta / 60)m ago") }
+        return lang.text(zh: "\(delta / 3600) 小时前", en: "\(delta / 3600)h ago")
     }
 
     static func clockTime(_ epoch: Double) -> String {

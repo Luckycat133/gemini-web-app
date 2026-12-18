@@ -1,0 +1,78 @@
+import CoreGraphics
+import Foundation
+
+/// Persisted UI language selection supporting System, Simplified Chinese, and English.
+public enum AppLanguageMode: String, CaseIterable, Identifiable, Sendable {
+    case system = "system"
+    case zhHans = "zh-Hans"
+    case en = "en"
+
+    public var id: String { rawValue }
+
+    /// Resolves `.system` against the preferred languages list (defaults to `Locale.preferredLanguages`).
+    public func resolved(preferredLanguages: [String] = Locale.preferredLanguages) -> ResolvedStudioLanguage {
+        switch self {
+        case .zhHans:
+            return .zhHans
+        case .en:
+            return .en
+        case .system:
+            if let first = preferredLanguages.first?.lowercased(), first.hasPrefix("zh") {
+                return .zhHans
+            }
+            return .en
+        }
+    }
+}
+
+public enum ResolvedStudioLanguage: String, Sendable, Equatable {
+    case zhHans = "zh-Hans"
+    case en = "en"
+
+    public var isChinese: Bool { self == .zhHans }
+
+    public func text(zh: String, en: String) -> String {
+        isChinese ? zh : en
+    }
+}
+
+/// Window metadata for pinning the docked permission drag bar onto macOS System Settings.
+public struct PermissionGuideWindow: Sendable, Equatable {
+    public let id: CGWindowID
+    public let frame: CGRect
+
+    public init(id: CGWindowID, frame: CGRect) {
+        self.id = id
+        self.frame = frame
+    }
+}
+
+/// Pure, unit-testable window docking & ordering math modeled on Codex / DSH's docked permission bar.
+public enum PermissionGuidePlacement {
+    /// Bind to the largest System Settings window once; transient dialogs never replace an existing anchor.
+    public static func target(in windows: [PermissionGuideWindow], pinned: CGWindowID?) -> PermissionGuideWindow? {
+        if let pinned {
+            return windows.first { $0.id == pinned }
+        }
+        return windows.max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+    }
+
+    /// Keep the docked bar immediately above its parent window without repeating an already satisfied order.
+    public static func needsOrdering(guide: CGWindowID, above target: CGWindowID, frontToBack: [CGWindowID]) -> Bool {
+        guard let targetIndex = frontToBack.firstIndex(of: target) else { return false }
+        guard let guideIndex = frontToBack.firstIndex(of: guide) else { return true }
+        return guideIndex + 1 != targetIndex
+    }
+
+    /// AppKit bottom-left coordinates: centers the drag bar cleanly across the lower margin of System Settings,
+    /// clamped inside the visible screen area with a 12pt safety margin.
+    public static func frame(settings: CGRect?, visible: CGRect, size: CGSize) -> CGRect {
+        let width = min(size.width, max(1, visible.width - 24))
+        let height = min(size.height, max(1, visible.height - 24))
+        let rawX = (settings?.midX ?? visible.midX) - width / 2
+        let rawY = (settings?.minY ?? visible.minY) + 8
+        let x = min(max(rawX, visible.minX + 12), visible.maxX - width - 12)
+        let y = min(max(rawY, visible.minY + 12), visible.maxY - height - 12)
+        return CGRect(x: x, y: y, width: width, height: height)
+    }
+}

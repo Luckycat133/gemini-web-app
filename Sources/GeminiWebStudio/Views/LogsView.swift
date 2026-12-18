@@ -3,11 +3,19 @@ import GeminiWebCoreKit
 import SwiftUI
 
 private enum LogsTab: String, CaseIterable, Identifiable {
-    case requests = "Requests"
-    case gateway = "Gateway"
-    case approver = "Approver"
+    case requests
+    case gateway
+    case approver
 
     var id: String { rawValue }
+
+    func title(in lang: ResolvedStudioLanguage) -> String {
+        switch self {
+        case .requests: return lang.text(zh: "请求", en: "Requests")
+        case .gateway: return lang.text(zh: "网关", en: "Gateway")
+        case .approver: return lang.text(zh: "批准器", en: "Approver")
+        }
+    }
 }
 
 struct LogsView: View {
@@ -22,13 +30,17 @@ struct LogsView: View {
     @State private var expandedRequestID: String?
     @State private var copiedRequestID: String?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.studioLang) private var lang
 
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
         VStack(alignment: .leading, spacing: 18) {
             GeminiPageHeader(
-                title: "Logs & Requests",
-                subtitle: "Real-time request telemetry and local daemon logs (zero prompt or cookie content).",
+                title: lang.text(zh: "日志与请求", en: "Logs & Requests"),
+                subtitle: lang.text(
+                    zh: "实时请求遥测与本地守护进程日志（不含任何提示词或 Cookie 内容）。",
+                    en: "Real-time request telemetry and local daemon logs (zero prompt or cookie content)."
+                ),
                 trailing: {
                     Button {
                         if isPaused {
@@ -38,9 +50,19 @@ struct LogsView: View {
                             isPaused = true
                         }
                     } label: {
-                        Label(isPaused ? "Resume Live" : "Pause", systemImage: isPaused ? "play.fill" : "pause.fill")
+                        Label(
+                            isPaused
+                                ? lang.text(zh: "恢复实时", en: "Resume Live")
+                                : lang.text(zh: "暂停", en: "Pause"),
+                            systemImage: isPaused ? "play.fill" : "pause.fill"
+                        )
                     }
                     .buttonStyle(isPaused ? .geminiPrimaryCompact : .geminiTonalCompact)
+                    .help(
+                        isPaused
+                            ? lang.text(zh: "恢复实时请求流更新", en: "Resume live request tail")
+                            : lang.text(zh: "暂停实时更新以便检视当前条目", en: "Pause live updates to inspect entries")
+                    )
                 }
             )
             .padding(.horizontal, 28)
@@ -58,7 +80,7 @@ struct LogsView: View {
                                     selectedTab = tab
                                 }
                             } label: {
-                                Text(tab.rawValue)
+                                Text(tab.title(in: lang))
                                     .font(.system(size: 12.5, weight: active ? .medium : .regular))
                                     .foregroundStyle(active ? palette.textStrong : palette.textSecondary)
                                     .lineLimit(1)
@@ -66,6 +88,10 @@ struct LogsView: View {
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 6)
                                     .background(active ? palette.surfaceChip : Color.clear, in: Capsule())
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(active ? palette.glassStroke : Color.clear, lineWidth: 0.5)
+                                    )
                             }
                             .buttonStyle(.plain)
                         }
@@ -75,9 +101,13 @@ struct LogsView: View {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 12.5))
                             .foregroundStyle(palette.textTertiary)
-                        TextField("Search endpoint, model, or message…", text: $searchText)
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 13))
+                        TextField(
+                            lang.text(zh: "搜索端点、模型或消息…", en: "Search endpoint, model, or message…"),
+                            text: $searchText
+                        )
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .foregroundStyle(palette.textPrimary)
                         if !searchText.isEmpty {
                             Button {
                                 searchText = ""
@@ -87,53 +117,59 @@ struct LogsView: View {
                                     .foregroundStyle(palette.textTertiary)
                             }
                             .buttonStyle(.plain)
+                            .help(lang.text(zh: "清除搜索内容", en: "Clear search"))
                         }
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background(palette.surfaceElevated, in: Capsule())
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                    )
 
                     if selectedTab == .requests {
                         geminiMenuPill(
-                            label: modelFilter == "all" ? "All Models" : modelFilter,
+                            label: modelFilter == "all" ? lang.text(zh: "全部模型", en: "All Models") : modelFilter,
                             palette: palette
                         ) {
                             ForEach(["all", "auto", "hydrogen", "neon", "carbon", "argon"], id: \.self) { m in
-                                Button(m == "all" ? "All Models" : m) { modelFilter = m }
+                                Button(m == "all" ? lang.text(zh: "全部模型", en: "All Models") : m) { modelFilter = m }
                             }
                         }
 
                         geminiMenuPill(
-                            label: statusFilter == "all" ? "All Status" : statusFilter.uppercased(),
+                            label: statusFilterLabel(statusFilter),
                             palette: palette
                         ) {
-                            Button("All Status") { statusFilter = "all" }
-                            Button("OK") { statusFilter = "ok" }
-                            Button("Error") { statusFilter = "error" }
+                            Button(lang.text(zh: "全部状态", en: "All Status")) { statusFilter = "all" }
+                            Button(lang.text(zh: "成功", en: "OK")) { statusFilter = "ok" }
+                            Button(lang.text(zh: "错误", en: "Error")) { statusFilter = "error" }
                         }
                     } else {
                         geminiMenuPill(
                             label: levelLabel(minLevel),
                             palette: palette
                         ) {
-                            Button("All Levels") { minLevel = .debug }
-                            Button("Info+") { minLevel = .info }
-                            Button("Warn+") { minLevel = .warning }
-                            Button("Error") { minLevel = .error }
+                            Button(lang.text(zh: "全部级别", en: "All Levels")) { minLevel = .debug }
+                            Button(lang.text(zh: "信息+", en: "Info+")) { minLevel = .info }
+                            Button(lang.text(zh: "警告+", en: "Warn+")) { minLevel = .warning }
+                            Button(lang.text(zh: "错误", en: "Error")) { minLevel = .error }
                         }
 
                         Button {
                             store.revealLogFile(selectedTab == .gateway ? .gateway : .approver)
                         } label: {
-                            Label("Finder", systemImage: "folder")
+                            Label(lang.text(zh: "访达", en: "Finder"), systemImage: "folder")
                         }
                         .buttonStyle(.geminiTonalCompact)
+                        .help(lang.text(zh: "在访达中显示原始日志文件", en: "Reveal raw log file in Finder"))
                     }
                 }
             }
             .padding(.horizontal, 28)
 
-            // Clean borderless 28px log surface
+            // Clean glass 28px log surface
             Group {
                 switch selectedTab {
                 case .requests:
@@ -151,6 +187,10 @@ struct LogsView: View {
                     .shadow(color: palette.cardShadowColor, radius: 16, x: 0, y: 4)
             )
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+            )
             .padding(.horizontal, 28)
             .padding(.bottom, 28)
         }
@@ -176,6 +216,10 @@ struct LogsView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .background(palette.surfaceChip, in: Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            )
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -205,15 +249,22 @@ struct LogsView: View {
         return Group {
             if filtered.isEmpty {
                 ContentUnavailableView(
-                    "No Matching Requests",
+                    lang.text(zh: "没有匹配的请求", en: "No Matching Requests"),
                     systemImage: "tray",
-                    description: Text("Recent gateway requests appear here in real time (metadata only, zero prompt content).")
+                    description: Text(
+                        lang.text(
+                            zh: "最近的网关请求会实时显示在此处（仅元数据，不包含任何提示词内容）。",
+                            en: "Recent gateway requests appear here in real time (metadata only, zero prompt content)."
+                        )
+                    )
                 )
             } else {
                 ScrollView {
                     LazyVStack(spacing: 8) {
                         ForEach(filtered) { req in
                             let isExpanded = expandedRequestID == req.id
+                            let inTokens = Formatters.tokens(req.inputTokensEst)
+                            let outTokens = Formatters.tokens(req.outputTokensEst)
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 12) {
                                     Text(Formatters.clockTime(req.timestamp))
@@ -222,7 +273,9 @@ struct LogsView: View {
                                         .frame(width: 64, alignment: .leading)
 
                                     StatusBadge(
-                                        text: req.status == "ok" ? "OK" : (req.errorCode ?? "ERR"),
+                                        text: req.status == "ok"
+                                            ? lang.text(zh: "成功", en: "OK")
+                                            : (req.errorCode ?? lang.text(zh: "错误", en: "ERR")),
                                         tone: req.status == "ok" ? .positive : .negative
                                     )
 
@@ -234,19 +287,24 @@ struct LogsView: View {
                                                 .font(.system(size: 13.5, weight: .medium))
                                                 .foregroundStyle(palette.textPrimary)
                                             if req.stickyHit {
-                                                Text("Sticky Hit")
+                                                Text(lang.text(zh: "会话命中", en: "Sticky Hit"))
                                                     .font(.system(size: 11, weight: .medium))
                                                     .foregroundStyle(palette.positive)
                                             }
                                             if req.toolCallsCount > 0 {
-                                                Text("\(req.toolCallsCount) tools")
+                                                Text(lang.text(zh: "\(req.toolCallsCount) 次工具调用", en: "\(req.toolCallsCount) tools"))
                                                     .font(.system(size: 11, weight: .medium))
                                                     .foregroundStyle(palette.blue)
                                             }
                                         }
-                                        Text("\(req.transport) · thinking \(req.thinkingLevel) · in \(Formatters.tokens(req.inputTokensEst)) / out \(Formatters.tokens(req.outputTokensEst))" + (req.errorType.map { " · \($0)" } ?? ""))
-                                            .font(.system(size: 11.5))
-                                            .foregroundStyle(palette.textTertiary)
+                                        Text(
+                                            lang.text(
+                                                zh: "\(req.transport) · 思考 \(req.thinkingLevel) · 输入 \(inTokens) / 输出 \(outTokens)",
+                                                en: "\(req.transport) · thinking \(req.thinkingLevel) · in \(inTokens) / out \(outTokens)"
+                                            ) + (req.errorType.map { " · \($0)" } ?? "")
+                                        )
+                                        .font(.system(size: 11.5))
+                                        .foregroundStyle(palette.textTertiary)
                                     }
 
                                     Spacer()
@@ -257,7 +315,7 @@ struct LogsView: View {
                                             .foregroundStyle(palette.textPrimary)
                                             .monospacedDigit()
                                         if req.waitMs > 0 {
-                                            Text("wait \(Formatters.duration(ms: req.waitMs))")
+                                            Text(lang.text(zh: "等待 \(Formatters.duration(ms: req.waitMs))", en: "wait \(Formatters.duration(ms: req.waitMs))"))
                                                 .font(.system(size: 11))
                                                 .foregroundStyle(palette.textTertiary)
                                                 .monospacedDigit()
@@ -277,12 +335,19 @@ struct LogsView: View {
 
                                 if isExpanded {
                                     HStack(spacing: 14) {
-                                        detailField("Request ID", req.id, palette: palette)
-                                        detailField("Transport", req.transport, palette: palette)
-                                        detailField("Thinking", req.thinkingLevel, palette: palette)
-                                        detailField("Tokens", "in \(req.inputTokensEst) / out \(req.outputTokensEst)", palette: palette)
+                                        detailField(lang.text(zh: "请求 ID", en: "Request ID"), req.id, palette: palette)
+                                        detailField(lang.text(zh: "传输方式", en: "Transport"), req.transport, palette: palette)
+                                        detailField(lang.text(zh: "思考深度", en: "Thinking"), req.thinkingLevel, palette: palette)
+                                        detailField(
+                                            lang.text(zh: "Token 用量", en: "Tokens"),
+                                            lang.text(
+                                                zh: "输入 \(req.inputTokensEst) / 输出 \(req.outputTokensEst)",
+                                                en: "in \(req.inputTokensEst) / out \(req.outputTokensEst)"
+                                            ),
+                                            palette: palette
+                                        )
                                         if let errType = req.errorType {
-                                            detailField("Error", errType, palette: palette)
+                                            detailField(lang.text(zh: "错误类型", en: "Error"), errType, palette: palette)
                                         }
                                         Spacer()
                                         Button {
@@ -295,16 +360,31 @@ struct LogsView: View {
                                                 if copiedRequestID == req.id { copiedRequestID = nil }
                                             }
                                         } label: {
-                                            Label(copiedRequestID == req.id ? "Copied" : "Copy", systemImage: copiedRequestID == req.id ? "checkmark" : "doc.on.doc")
+                                            Label(
+                                                copiedRequestID == req.id
+                                                    ? lang.text(zh: "已复制", en: "Copied")
+                                                    : lang.text(zh: "复制", en: "Copy"),
+                                                systemImage: copiedRequestID == req.id ? "checkmark" : "doc.on.doc"
+                                            )
                                         }
                                         .buttonStyle(.geminiTonalCompact)
                                     }
-                                    .padding(.top, 4)
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 10)
+                                    .background(palette.surfaceHero.opacity(0.65), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                            .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                                    )
                                 }
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 11)
                             .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                            )
                         }
                     }
                     .padding(16)
@@ -340,9 +420,14 @@ struct LogsView: View {
         return Group {
             if filtered.isEmpty {
                 ContentUnavailableView(
-                    "No Matching Log Entries",
+                    lang.text(zh: "没有匹配的日志条目", en: "No Matching Log Entries"),
                     systemImage: "doc.text",
-                    description: Text("Adjust the level or search filter, or reveal the raw \(source.displayName) log file in Finder.")
+                    description: Text(
+                        lang.text(
+                            zh: "请调整日志级别或搜索条件，或在访达中显示原始 \(sourceName(source)) 日志文件。",
+                            en: "Adjust the level or search filter, or reveal the raw \(sourceName(source)) log file in Finder."
+                        )
+                    )
                 )
             } else {
                 ScrollView {
@@ -355,7 +440,7 @@ struct LogsView: View {
                                         .foregroundStyle(palette.textTertiary)
                                         .frame(width: 72, alignment: .leading)
                                 }
-                                StatusBadge(text: entry.level.rawValue.uppercased(), tone: tone(for: entry.level))
+                                StatusBadge(text: levelBadgeText(entry.level), tone: tone(for: entry.level))
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(entry.category)
                                         .font(.system(size: 11.5, weight: .medium))
@@ -370,6 +455,10 @@ struct LogsView: View {
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
                             .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                            )
                         }
                     }
                     .padding(16)
@@ -378,13 +467,38 @@ struct LogsView: View {
         }
     }
 
+    private func sourceName(_ source: LogSource) -> String {
+        switch source {
+        case .gateway: return lang.text(zh: "API 网关", en: "API Gateway")
+        case .approver: return lang.text(zh: "自动批准器", en: "Auto-Approver")
+        }
+    }
+
+    private func statusFilterLabel(_ status: String) -> String {
+        switch status {
+        case "ok": return lang.text(zh: "成功", en: "OK")
+        case "error": return lang.text(zh: "错误", en: "Error")
+        default: return lang.text(zh: "全部状态", en: "All Status")
+        }
+    }
+
     private func levelLabel(_ level: LogLevel) -> String {
         switch level {
-        case .debug: return "All Levels"
-        case .info: return "Info+"
-        case .success: return "Success+"
-        case .warning: return "Warn+"
-        case .error: return "Error"
+        case .debug: return lang.text(zh: "全部级别", en: "All Levels")
+        case .info: return lang.text(zh: "信息+", en: "Info+")
+        case .success: return lang.text(zh: "成功+", en: "Success+")
+        case .warning: return lang.text(zh: "警告+", en: "Warn+")
+        case .error: return lang.text(zh: "错误", en: "Error")
+        }
+    }
+
+    private func levelBadgeText(_ level: LogLevel) -> String {
+        switch level {
+        case .debug: return lang.text(zh: "调试", en: "DEBUG")
+        case .info: return lang.text(zh: "信息", en: "INFO")
+        case .success: return lang.text(zh: "成功", en: "SUCCESS")
+        case .warning: return lang.text(zh: "警告", en: "WARNING")
+        case .error: return lang.text(zh: "错误", en: "ERROR")
         }
     }
 

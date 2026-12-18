@@ -9,14 +9,19 @@ struct ModulesView: View {
     @State private var showApproverSheet = false
     @State private var draftApproverConfig = ApproverConfig()
     @State private var showMCPSheet = false
+    @State private var copiedMCPSnippet = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.studioLang) private var lang
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 GeminiPageHeader(
-                    title: "Modules",
-                    subtitle: "Install, start, stop, or configure API, MCP, and Auto-Approver independently while keeping logs and config safe."
+                    title: lang.text(zh: "模块管理", en: "Modules"),
+                    subtitle: lang.text(
+                        zh: "独立安装、启停或配置 API、MCP 与自动批准器，同时保护日志与配置安全。",
+                        en: "Install, start, stop, or configure API, MCP, and Auto-Approver independently while keeping logs and config safe."
+                    )
                 )
 
                 ForEach(ModuleKind.allCases) { kind in
@@ -48,25 +53,31 @@ struct ModulesView: View {
         let palette = GeminiPalette(scheme: colorScheme)
         let isBusy = store.mutatingModules.contains(mod.kind)
         return SectionCard(
-            title: mod.kind.displayName,
-            subtitle: mod.kind == .api
-                ? "Local Anthropic & OpenAI HTTP API (\(store.gatewayBaseURL))"
-                : mod.kind.subtitle,
+            title: moduleTitle(mod.kind),
+            subtitle: moduleSubtitle(mod.kind),
             trailing: {
                 StatusBadge(text: badgeText(mod.state), tone: badgeTone(mod.state))
             }
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    infoTile("Binary", mod.binaryPath ?? "Not found in ~/.local/bin", palette: palette)
+                    infoTile(
+                        lang.text(zh: "可执行文件", en: "Binary"),
+                        mod.binaryPath ?? lang.text(zh: "未在 ~/.local/bin 中找到", en: "Not found in ~/.local/bin"),
+                        palette: palette
+                    )
                     if let version = mod.version, !version.isEmpty {
-                        infoTile("Version", version, palette: palette)
+                        infoTile(lang.text(zh: "版本", en: "Version"), version, palette: palette)
                     }
                     if let pid = mod.pid {
                         infoTile("PID", "\(pid)", palette: palette)
                     }
                     if let label = mod.kind.launchAgentLabel {
-                        infoTile("LaunchAgent", mod.serviceInstalled ? label : "Not installed", palette: palette)
+                        infoTile(
+                            "LaunchAgent",
+                            mod.serviceInstalled ? label : lang.text(zh: "未安装", en: "Not installed"),
+                            palette: palette
+                        )
                     }
                 }
 
@@ -79,8 +90,13 @@ struct ModulesView: View {
                 if mod.kind == .mcp && !store.mcpClients.isEmpty {
                     HStack(spacing: 8) {
                         ForEach(store.mcpClients) { client in
+                            let clientState = client.registered
+                                ? lang.text(zh: "已注册", en: "Registered")
+                                : (client.detected
+                                    ? lang.text(zh: "已检测到", en: "Detected")
+                                    : lang.text(zh: "未找到", en: "Not found"))
                             StatusBadge(
-                                text: "\(client.name): \(client.registered ? "Registered" : (client.detected ? "Detected" : "Not found"))",
+                                text: "\(client.name): \(clientState)",
                                 tone: client.registered ? .positive : (client.detected ? .warning : .neutral)
                             )
                         }
@@ -90,68 +106,74 @@ struct ModulesView: View {
                 HStack(spacing: 10) {
                     if isBusy {
                         ProgressView().controlSize(.small)
-                        Text("Applying action…")
+                        Text(lang.text(zh: "正在执行操作…", en: "Applying action…"))
                             .font(.system(size: 12.5))
                             .foregroundStyle(palette.textSecondary)
                     } else if !mod.binaryInstalled {
                         Button {
                             Task { await store.installModuleCLI(mod.kind) }
                         } label: {
-                            Label("Install \(mod.kind.displayName) CLI", systemImage: "arrow.down.circle")
+                            Label(
+                                lang.text(
+                                    zh: "安装 \(moduleTitle(mod.kind)) CLI",
+                                    en: "Install \(moduleTitle(mod.kind)) CLI"
+                                ),
+                                systemImage: "arrow.down.circle"
+                            )
                         }
                         .buttonStyle(.geminiPrimary)
 
                         if mod.kind == .mcp {
-                            Button("View JSON Snippet") {
+                            Button(lang.text(zh: "查看 JSON 片段", en: "View JSON Snippet")) {
                                 showMCPSheet = true
                             }
                             .buttonStyle(.geminiGhost)
                         }
                     } else if mod.kind == .mcp {
-                        Button("Register in Clients") {
+                        Button(lang.text(zh: "注册到客户端", en: "Register in Clients")) {
                             Task { await store.performModuleAction(.mcp, action: .install) }
                         }
                         .buttonStyle(.geminiPrimary)
 
-                        Button("Unregister") {
+                        Button(lang.text(zh: "取消注册", en: "Unregister")) {
                             Task { await store.performModuleAction(.mcp, action: .uninstall) }
                         }
                         .buttonStyle(.geminiTonal)
 
-                        Button("Upgrade CLI") {
+                        Button(lang.text(zh: "升级 CLI", en: "Upgrade CLI")) {
                             Task { await store.installModuleCLI(.mcp) }
                         }
                         .buttonStyle(.geminiTonal)
 
-                        Button("View JSON Snippet") {
+                        Button(lang.text(zh: "查看 JSON 片段", en: "View JSON Snippet")) {
                             showMCPSheet = true
                         }
                         .buttonStyle(.geminiGhost)
                     } else {
                         if !mod.serviceInstalled {
-                            Button("Install Service") {
+                            Button(lang.text(zh: "安装服务", en: "Install Service")) {
                                 Task { await store.performModuleAction(mod.kind, action: .install) }
                             }
                             .buttonStyle(.geminiPrimary)
                         } else {
                             if mod.state == .running {
-                                Button("Restart") {
+                                Button(lang.text(zh: "重启", en: "Restart")) {
                                     Task { await store.performModuleAction(mod.kind, action: .restart) }
                                 }
                                 .buttonStyle(.geminiPrimary)
 
-                                Button("Stop") {
+                                Button(lang.text(zh: "停止", en: "Stop")) {
                                     Task { await store.performModuleAction(mod.kind, action: .stop) }
                                 }
                                 .buttonStyle(.geminiTonal)
                             } else {
-                                Button("Start") {
+                                Button(lang.text(zh: "启动", en: "Start")) {
                                     Task { await store.performModuleAction(mod.kind, action: .start) }
                                 }
                                 .buttonStyle(.geminiPrimary)
                             }
 
-                            Button("Uninstall", role: .destructive) {
+                            Button(lang.text(zh: "卸载", en: "Uninstall"), role: .destructive) {
                                 Task { await store.performModuleAction(mod.kind, action: .uninstall) }
                             }
                             .buttonStyle(.geminiDestructive)
@@ -159,18 +181,18 @@ struct ModulesView: View {
 
                         Spacer()
 
-                        Button("Upgrade CLI") {
+                        Button(lang.text(zh: "升级 CLI", en: "Upgrade CLI")) {
                             Task { await store.installModuleCLI(mod.kind) }
                         }
                         .buttonStyle(.geminiTonal)
 
                         if mod.kind == .api {
-                            Button("Scheduler Settings") {
+                            Button(lang.text(zh: "调度设置", en: "Scheduler Settings")) {
                                 openScheduler()
                             }
                             .buttonStyle(.geminiTonal)
                         } else if mod.kind == .approve {
-                            Button("Configure Rules") {
+                            Button(lang.text(zh: "配置规则", en: "Configure Rules")) {
                                 draftApproverConfig = store.approverConfig
                                 showApproverSheet = true
                             }
@@ -183,43 +205,75 @@ struct ModulesView: View {
     }
 
     private var approverConfigSheet: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Mac Auto-Approver Configuration")
+        let palette = GeminiPalette(scheme: colorScheme)
+        return VStack(alignment: .leading, spacing: 16) {
+            Text(lang.text(zh: "Mac 自动批准器配置", en: "Mac Auto-Approver Configuration"))
                 .font(.system(size: 20, weight: .light))
-            Text("Saved atomically to ~/.config/gemini-auto-approver/config.json")
-                .font(.system(size: 12.5))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.textPrimary)
+            Text(
+                lang.text(
+                    zh: "原子写入至 ~/.config/gemini-auto-approver/config.json",
+                    en: "Saved atomically to ~/.config/gemini-auto-approver/config.json"
+                )
+            )
+            .font(.system(size: 12.5))
+            .foregroundStyle(palette.textSecondary)
 
             Form {
-                Picker("Accessibility Backend", selection: $draftApproverConfig.backend) {
-                    Text("Auto (Native when trusted, else cua-driver)").tag("auto")
-                    Text("Native macOS AX (fastest, <1s)").tag("native")
+                Picker(lang.text(zh: "辅助功能后端", en: "Accessibility Backend"), selection: $draftApproverConfig.backend) {
+                    Text(lang.text(zh: "自动（已授权时用原生，否则用 cua-driver）", en: "Auto (Native when trusted, else cua-driver)")).tag("auto")
+                    Text(lang.text(zh: "原生 macOS AX（最快，<1s）", en: "Native macOS AX (fastest, <1s)")).tag("native")
                     Text("cua-driver").tag("cua-driver")
                 }
 
                 HStack {
-                    Text("Poll Interval")
+                    Text(lang.text(zh: "轮询间隔", en: "Poll Interval"))
                     Slider(value: $draftApproverConfig.interval, in: 1.0...15.0, step: 0.5)
+                        .tint(palette.blue)
                     Text(String(format: "%.1fs", draftApproverConfig.interval))
                         .monospacedDigit()
                         .frame(width: 42, alignment: .trailing)
                 }
 
-                Toggle("Prefer Persistent Allow (Always / Conversation)", isOn: $draftApproverConfig.preferPersistentAllow)
-                Toggle("Approve All Confirmation Buttons (Multilingual)", isOn: $draftApproverConfig.approveAllButtons)
-                Toggle("Skip Clarification / Question Cards", isOn: $draftApproverConfig.skipQuestions)
-                Toggle("Restore Original Sidebar Tab After Background Click", isOn: $draftApproverConfig.restoreTab)
-                Toggle("Require Local-Machine Context Binding", isOn: $draftApproverConfig.requireLocalContext)
-                Toggle("Allow Cards Inside Delete-Labeled Groups", isOn: $draftApproverConfig.allowDeleteGroup)
+                Toggle(
+                    lang.text(zh: "优先持久允许（始终允许 / 本对话允许）", en: "Prefer Persistent Allow (Always / Conversation)"),
+                    isOn: $draftApproverConfig.preferPersistentAllow
+                )
+                Toggle(
+                    lang.text(zh: "批准所有确认按钮（多语言）", en: "Approve All Confirmation Buttons (Multilingual)"),
+                    isOn: $draftApproverConfig.approveAllButtons
+                )
+                Toggle(
+                    lang.text(zh: "跳过澄清 / 提问卡片", en: "Skip Clarification / Question Cards"),
+                    isOn: $draftApproverConfig.skipQuestions
+                )
+                Toggle(
+                    lang.text(zh: "后台点击后恢复原侧边栏标签页", en: "Restore Original Sidebar Tab After Background Click"),
+                    isOn: $draftApproverConfig.restoreTab
+                )
+                Toggle(
+                    lang.text(zh: "要求绑定本机上下文", en: "Require Local-Machine Context Binding"),
+                    isOn: $draftApproverConfig.requireLocalContext
+                )
+                Toggle(
+                    lang.text(zh: "允许删除类分组中的卡片", en: "Allow Cards Inside Delete-Labeled Groups"),
+                    isOn: $draftApproverConfig.allowDeleteGroup
+                )
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            )
 
             HStack {
                 Spacer()
-                Button("Cancel") { showApproverSheet = false }
+                Button(lang.text(zh: "取消", en: "Cancel")) { showApproverSheet = false }
                     .buttonStyle(.geminiTonal)
                     .keyboardShortcut(.cancelAction)
-                Button("Save & Restart Approver") {
+                Button(lang.text(zh: "保存并重启批准器", en: "Save & Restart Approver")) {
                     let updated = draftApproverConfig
                     showApproverSheet = false
                     Task { await store.saveApproverConfig(updated, restartIfRunning: true) }
@@ -229,44 +283,67 @@ struct ModulesView: View {
             }
         }
         .padding(24)
-        .frame(width: 520, height: 480)
+        .frame(width: 540, height: 500)
+        .background(palette.canvas)
     }
 
     private var mcpSnippetSheet: some View {
         let palette = GeminiPalette(scheme: colorScheme)
         let snippet = store.mcpConfigSnippet()
         return VStack(alignment: .leading, spacing: 14) {
-            Text("MCP Client Configuration")
+            Text(lang.text(zh: "MCP 客户端配置", en: "MCP Client Configuration"))
                 .font(.system(size: 20, weight: .light))
-            Text("Add this block to your MCP client configuration (Claude Code, Claude Desktop, Antigravity, or Cursor):")
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.textPrimary)
+            Text(
+                lang.text(
+                    zh: "将以下片段添加到你的 MCP 客户端配置中（Claude Code、Claude Desktop、Antigravity 或 Cursor）：",
+                    en: "Add this block to your MCP client configuration (Claude Code, Claude Desktop, Antigravity, or Cursor):"
+                )
+            )
+            .font(.system(size: 13))
+            .foregroundStyle(palette.textSecondary)
 
             ScrollView {
                 Text(snippet)
                     .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(palette.textPrimary)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
             }
             .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            )
 
             HStack {
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(snippet, forType: .string)
+                    copiedMCPSnippet = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.5))
+                        copiedMCPSnippet = false
+                    }
                 } label: {
-                    Label("Copy JSON", systemImage: "doc.on.doc")
+                    Label(
+                        copiedMCPSnippet
+                            ? lang.text(zh: "已复制", en: "Copied")
+                            : lang.text(zh: "复制 JSON", en: "Copy JSON"),
+                        systemImage: copiedMCPSnippet ? "checkmark" : "doc.on.doc"
+                    )
                 }
                 .buttonStyle(.geminiPrimary)
                 Spacer()
-                Button("Close") { showMCPSheet = false }
+                Button(lang.text(zh: "关闭", en: "Close")) { showMCPSheet = false }
                     .buttonStyle(.geminiTonal)
                     .keyboardShortcut(.cancelAction)
             }
         }
         .padding(24)
         .frame(width: 520, height: 360)
+        .background(palette.canvas)
     }
 
     private var webTaskApproverCard: some View {
@@ -287,10 +364,10 @@ struct ModulesView: View {
             ?? true
 
         let badgeLabel: String = {
-            if !isOnline { return "Gateway Offline" }
-            if enabled && watcherRunning { return "Watching" }
-            if enabled { return "Enabled (Idle)" }
-            return "Paused"
+            if !isOnline { return lang.text(zh: "网关离线", en: "Gateway Offline") }
+            if enabled && watcherRunning { return lang.text(zh: "监听中", en: "Watching") }
+            if enabled { return lang.text(zh: "已启用（空闲）", en: "Enabled (Idle)") }
+            return lang.text(zh: "已暂停", en: "Paused")
         }()
         let tone: StatusTone = {
             if !isOnline { return .neutral }
@@ -299,28 +376,43 @@ struct ModulesView: View {
         }()
 
         return SectionCard(
-            title: "Web Conversation Auto-Approver",
-            subtitle: "Auto-approves browser/sandbox Task confirmation cards on gemini.google.com while isolating Mac-attached chats.",
+            title: lang.text(zh: "网页对话自动批准器", en: "Web Conversation Auto-Approver"),
+            subtitle: lang.text(
+                zh: "自动批准 gemini.google.com 浏览器/沙箱任务确认卡片，同时隔离绑定到 Mac 的对话。",
+                en: "Auto-approves browser/sandbox Task confirmation cards on gemini.google.com while isolating Mac-attached chats."
+            ),
             trailing: {
                 StatusBadge(text: badgeLabel, tone: tone)
             }
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
-                    infoTile("Hosted In", "API Gateway", palette: palette)
-                    infoTile("Active Web Tasks", snap.map { "\($0.activeTasks)" } ?? "—", palette: palette)
-                    infoTile("Approved (Session)", snap.map { "\($0.approvedTotal)" } ?? "—", palette: palette)
+                    infoTile(
+                        lang.text(zh: "宿主服务", en: "Hosted In"),
+                        lang.text(zh: "API 网关", en: "API Gateway"),
+                        palette: palette
+                    )
+                    infoTile(
+                        lang.text(zh: "活跃网页任务", en: "Active Web Tasks"),
+                        snap.map { "\($0.activeTasks)" } ?? "—",
+                        palette: palette
+                    )
+                    infoTile(
+                        lang.text(zh: "本次会话已批准", en: "Approved (Session)"),
+                        snap.map { "\($0.approvedTotal)" } ?? "—",
+                        palette: palette
+                    )
                     if let lastScan = snap?.lastScanAt {
-                        infoTile("Last Scan", Formatters.clockTime(lastScan), palette: palette)
+                        infoTile(lang.text(zh: "上次扫描", en: "Last Scan"), Formatters.clockTime(lastScan), palette: palette)
                     }
                     if let lastErr = snap?.lastError, !lastErr.isEmpty {
-                        infoTile("Last Error", lastErr, palette: palette)
+                        infoTile(lang.text(zh: "最近错误", en: "Last Error"), lastErr, palette: palette)
                     }
                 }
 
                 if let recent = snap?.recentApprovals, !recent.isEmpty {
                     HStack(spacing: 8) {
-                        Text("Recent:")
+                        Text(lang.text(zh: "最近批准：", en: "Recent:"))
                             .font(.system(size: 12))
                             .foregroundStyle(palette.textTertiary)
                         ForEach(recent.prefix(4)) { item in
@@ -331,7 +423,7 @@ struct ModulesView: View {
 
                 HStack(spacing: 20) {
                     Toggle(
-                        "Enable Web Task Auto-Approval",
+                        lang.text(zh: "启用网页任务自动批准", en: "Enable Web Task Auto-Approval"),
                         isOn: Binding(
                             get: { enabled },
                             set: { newValue in
@@ -346,7 +438,7 @@ struct ModulesView: View {
                     .disabled(!isOnline || store.isSavingConfig)
 
                     Toggle(
-                        "Prefer \"Allow in this conversation\"",
+                        lang.text(zh: "优先选择“在此对话中允许”", en: "Prefer \"Allow in this conversation\""),
                         isOn: Binding(
                             get: { preferConv },
                             set: { newValue in
@@ -382,14 +474,40 @@ struct ModulesView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
         .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+        )
+    }
+
+    private func moduleTitle(_ kind: ModuleKind) -> String {
+        switch kind {
+        case .api: return lang.text(zh: "API 网关", en: "API Gateway")
+        case .mcp: return lang.text(zh: "MCP 服务", en: "MCP Server")
+        case .approve: return lang.text(zh: "Mac 自动批准器", en: "Mac Auto-Approver")
+        }
+    }
+
+    private func moduleSubtitle(_ kind: ModuleKind) -> String {
+        switch kind {
+        case .api:
+            return lang.text(
+                zh: "本地 Anthropic 与 OpenAI 兼容 HTTP API（\(store.gatewayBaseURL)）",
+                en: "Local Anthropic & OpenAI HTTP API (\(store.gatewayBaseURL))"
+            )
+        case .mcp:
+            return lang.text(zh: "Model Context Protocol 服务与 CLI 工具", en: "Model Context Protocol server & CLI tools")
+        case .approve:
+            return lang.text(zh: "后台监听 Gemini.app 任务确认卡片", en: "Background confirmation card watcher for Gemini.app")
+        }
     }
 
     private func badgeText(_ state: ModuleInstallState) -> String {
         switch state {
-        case .running: return "Running"
-        case .stopped: return "Stopped"
-        case .configured: return "Ready (stdio)"
-        case .notInstalled: return "Not Installed"
+        case .running: return lang.text(zh: "运行中", en: "Running")
+        case .stopped: return lang.text(zh: "已停止", en: "Stopped")
+        case .configured: return lang.text(zh: "就绪 (stdio)", en: "Ready (stdio)")
+        case .notInstalled: return lang.text(zh: "未安装", en: "Not Installed")
         }
     }
 

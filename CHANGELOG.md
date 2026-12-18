@@ -5,6 +5,17 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.4] - 2026-12-18
+
+### Added
+
+- **Codex / DSH-Grade Docked Bottom-of-System-Settings Permission Drag Bar (`PermissionGuidePlacement`, `PermissionGuidePanel`)**: Replaced the side-floating wizard with a sleek frosted popover bar (`NSVisualEffectView`, 18pt rounded mask) that tracks `com.apple.systempreferences` via `CGWindowListCopyWindowInfo`, docks directly across the bottom margin of System Settings with a bold blue upward arrow pointing into the target list, exports `Gemini Web Studio.app` via a full-row `NSDraggingSource`, **auto-hides the instant dragging begins (`orderOut`) so it never blocks the drop list**, reappears if cancelled, and auto-switches `com.gemini-auto-approver.watch` to Native Studio Host upon approval.
+- **Complete Bilingual Localization (`AppLanguageMode`, `ResolvedStudioLanguage`)**: Added instant `Auto / 中文 / EN` language switching in the sidebar footer with 100% localized UI across all 5 main views, `MenuBarView`, `PermissionGuidePanel`, and the macOS application menu — zero restart required and zero mixed-language leaks.
+
+### Changed
+
+- **Authentic `/Applications/Gemini.app` Visual Redesign (`DesignSystem`, `ContentView`, all views)**: Reverse-engineered exact GM3v13 Light & Dark color tokens directly from `/Applications/Gemini.app/Contents/Resources/Assets.car` and its live macOS window atmosphere — featuring a deep midnight-indigo radial aurora behind translucent smoky slate-blue glass cards with crisp `0.5pt` luminous rims, matte obsidian `#191A1D` sidebar with full-capsule selection, and top-right floating translucent glass action pills.
+
 ## [0.2.3] - 2026-12-18
 
 ### Added

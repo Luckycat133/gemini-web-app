@@ -6,6 +6,11 @@ import SwiftUI
 @main
 struct GeminiWebStudioApp: App {
     @State private var store = AppStore()
+    @AppStorage("geminiStudioLanguage") private var languageRaw: String = AppLanguageMode.system.rawValue
+
+    private var resolvedLang: ResolvedStudioLanguage {
+        (AppLanguageMode(rawValue: languageRaw) ?? .system).resolved()
+    }
 
     init() {
         // Drop-in headless cookie-refresh compatibility with Gemini Cookie Refresh.app
@@ -32,7 +37,7 @@ struct GeminiWebStudioApp: App {
         .defaultSize(width: 1120, height: 760)
         .commands {
             CommandGroup(after: .appInfo) {
-                Button("Check for Updates…") {
+                Button(resolvedLang.text(zh: "检查更新…", en: "Check for Updates…")) {
                     Task { await store.checkForUpdates(silent: false) }
                 }
                 .keyboardShortcut("u", modifiers: [.command])

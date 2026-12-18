@@ -1,34 +1,479 @@
 import AppKit
+import CoreGraphics
 import GeminiWebCoreKit
 import SwiftUI
 
-struct DraggableAppTile: NSViewRepresentable {
-    let appURL: URL
+/// Codex / DSH-style docked translucent permission drag bar that automatically anchors onto
+/// the bottom margin of macOS System Settings, hides itself the instant dragging begins so it
+/// never obstructs the drop list, and auto-migrates the background approver upon approval.
+@MainActor
+final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
+    static let shared = PermissionGuideWindowController()
 
-    func makeNSView(context: Context) -> DraggableAppNSView {
-        DraggableAppNSView(appURL: appURL)
+    private var panel: DockedGuidePanel?
+    private var timer: Timer?
+    private var kind: PermissionGuideKind = .accessibility
+    private weak var store: AppStore?
+    private var returnApplication: NSRunningApplication?
+    private var instructionLabel: NSTextField?
+    private var failureLabel: NSTextField?
+    private var settingsWindowID: CGWindowID?
+    private var dragging = false
+    private var droppedWaitingGrant = false
+    private var dropStartedAt: Date?
+    private var settingsOpenFailed = false
+    private var activeLang: ResolvedStudioLanguage = AppLanguageMode.system.resolved()
+
+    func present(kind: PermissionGuideKind, store: AppStore) {
+        let langMode = AppLanguageMode(rawValue: UserDefaults.standard.string(forKey: "geminiStudioLanguage") ?? "") ?? .system
+        let lang = langMode.resolved()
+        let previousApp = NSWorkspace.shared.frontmostApplication
+
+        dismiss(activatePrevious: false)
+
+        self.kind = kind
+        self.store = store
+        self.activeLang = lang
+        self.returnApplication = previousApp?.bundleIdentifier == "com.apple.systempreferences" ? nil : previousApp
+        self.settingsWindowID = nil
+        self.dragging = false
+        self.droppedWaitingGrant = false
+        self.dropStartedAt = nil
+        self.settingsOpenFailed = false
+
+        // Open the exact macOS System Settings pane cleanly (no blocking Apple modal alert).
+        store.openPermissionSettings(for: kind)
+
+        let appURL = store.resolvedAppBundleURL()
+        let appName = appURL.lastPathComponent
+
+        let newPanel = DockedGuidePanel(
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 126),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        newPanel.delegate = self
+        newPanel.title = appName
+        newPanel.isReleasedWhenClosed = false
+        newPanel.isOpaque = false
+        newPanel.backgroundColor = .clear
+        newPanel.hasShadow = true
+        newPanel.level = .normal
+        newPanel.isFloatingPanel = false
+        newPanel.hidesOnDeactivate = false
+        newPanel.becomesKeyOnlyIfNeeded = true
+        newPanel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        newPanel.onDismiss = { [weak self] in
+            self?.dismiss(activatePrevious: true)
+        }
+
+        // Frosted popover surface with real rounded shadow mask (matches Codex / DSH)
+        let surface = NSVisualEffectView()
+        surface.material = .popover
+        surface.blendingMode = .behindWindow
+        surface.state = .active
+        surface.wantsLayer = true
+        surface.layer?.cornerRadius = 18
+        surface.layer?.borderWidth = 0.5
+        surface.layer?.borderColor = NSColor.separatorColor.cgColor
+        surface.layer?.masksToBounds = true
+        surface.maskImage = Self.roundedMask(radius: 18)
+        newPanel.contentView = surface
+
+        // Top instruction row with bold upward arrow pointing directly into System Settings above
+        let arrow = NSImageView()
+        arrow.image = NSImage(systemSymbolName: "arrow.up", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 24, weight: .semibold))
+        arrow.contentTintColor = .systemBlue
+        arrow.translatesAutoresizingMaskIntoConstraints = false
+
+        let instruction = NSTextField(wrappingLabelWithString: Self.instructionText(for: kind, appName: appName, lang: lang))
+        instruction.font = .systemFont(ofSize: 13.5, weight: .regular)
+        instruction.textColor = .secondaryLabelColor
+        instruction.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+
+        let headingInset = NSView()
+        headingInset.translatesAutoresizingMaskIntoConstraints = false
+        let heading = NSStackView(views: [headingInset, arrow, instruction])
+        heading.orientation = .horizontal
+        heading.alignment = .centerY
+        heading.spacing = 10
+
+        // Bottom row: Back circular button + full-width draggable App tile
+        let backLabel = lang.text(zh: "返回 Gemini Web Studio", en: "Back to Gemini Web Studio")
+        let backButton = NSButton(
+            image: NSImage(systemSymbolName: "chevron.left", accessibilityDescription: backLabel) ?? NSImage(),
+            target: self,
+            action: #selector(goBack)
+        )
+        backButton.bezelStyle = .circular
+        backButton.toolTip = backLabel
+        backButton.setAccessibilityLabel(backLabel)
+        backButton.translatesAutoresizingMaskIntoConstraints = false
+
+        let finderLabel = lang.text(zh: "在访达中显示", en: "Show in Finder")
+        let dragHint = lang.text(zh: "向上拖入列表", en: "Drag up into list")
+        let appTile = DockedDraggableAppRow(
+            appURL: appURL,
+            finderLabel: finderLabel,
+            dragHint: dragHint,
+            dragBegan: { [weak self, weak newPanel] in
+                guard let self, let newPanel, self.panel === newPanel else { return }
+                self.dragging = true
+                // Immediately hide the guide bar so it never blocks the System Settings drop target
+                newPanel.orderOut(nil)
+            },
+            dragEnded: { [weak self, weak newPanel] operation in
+                guard let self, let newPanel, self.panel === newPanel else { return }
+                self.dragging = false
+                if operation.isEmpty {
+                    // Drag cancelled or missed — bring the bar right back
+                    self.droppedWaitingGrant = false
+                    self.update()
+                } else {
+                    // Dropped cleanly — keep bar hidden while waiting for macOS TCC approval
+                    self.droppedWaitingGrant = true
+                    self.dropStartedAt = Date()
+                }
+            },
+            reportFailure: { [weak self] in
+                guard let self else { return }
+                self.showFailure(
+                    self.activeLang.text(
+                        zh: "找不到 Gemini Web Studio.app，请确认已安装到 ~/Applications。",
+                        en: "Gemini Web Studio.app could not be located. Ensure it is installed in ~/Applications."
+                    )
+                )
+            }
+        )
+        newPanel.initialFirstResponder = appTile
+
+        let row = NSStackView(views: [backButton, appTile])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 12
+
+        let failure = NSTextField(wrappingLabelWithString: "")
+        failure.font = .systemFont(ofSize: 12)
+        failure.textColor = .systemRed
+        failure.isHidden = true
+
+        let content = NSStackView(views: [heading, row, failure])
+        content.orientation = .vertical
+        content.alignment = .leading
+        content.spacing = 10
+        content.translatesAutoresizingMaskIntoConstraints = false
+        surface.addSubview(content)
+
+        NSLayoutConstraint.activate([
+            content.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 16),
+            content.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -16),
+            content.topAnchor.constraint(equalTo: surface.topAnchor, constant: 14),
+            content.bottomAnchor.constraint(lessThanOrEqualTo: surface.bottomAnchor, constant: -14),
+            heading.widthAnchor.constraint(equalTo: content.widthAnchor),
+            row.widthAnchor.constraint(equalTo: content.widthAnchor),
+            failure.widthAnchor.constraint(equalTo: content.widthAnchor),
+            headingInset.widthAnchor.constraint(equalToConstant: 42),
+            arrow.widthAnchor.constraint(equalToConstant: 26),
+            arrow.heightAnchor.constraint(equalToConstant: 28),
+            backButton.widthAnchor.constraint(equalToConstant: 30),
+            backButton.heightAnchor.constraint(equalToConstant: 30),
+            appTile.heightAnchor.constraint(equalToConstant: 44),
+        ])
+
+        self.panel = newPanel
+        self.instructionLabel = instruction
+        self.failureLabel = failure
+
+        update()
+
+        let pollTimer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.update()
+            }
+        }
+        self.timer = pollTimer
+        RunLoop.main.add(pollTimer, forMode: .common)
     }
 
-    func updateNSView(_ nsView: DraggableAppNSView, context: Context) {
-        nsView.appURL = appURL
-        nsView.refreshIcon()
+    func close() {
+        dismiss(activatePrevious: false)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === panel else { return }
+        dismiss(activatePrevious: false)
+    }
+
+    @objc private func goBack() {
+        dismiss(activatePrevious: true)
+    }
+
+    private func dismiss(activatePrevious: Bool) {
+        timer?.invalidate()
+        timer = nil
+        let previous = returnApplication
+        returnApplication = nil
+        let window = panel
+        panel = nil
+        instructionLabel = nil
+        failureLabel = nil
+        settingsWindowID = nil
+        dragging = false
+        droppedWaitingGrant = false
+        dropStartedAt = nil
+        settingsOpenFailed = false
+        window?.close()
+        if activatePrevious, let previous, !previous.isTerminated {
+            _ = previous.activate(options: [])
+        }
+    }
+
+    private func showFailure(_ message: String) {
+        failureLabel?.stringValue = message
+        failureLabel?.isHidden = false
+        updatePosition()
+    }
+
+    private func update() {
+        guard panel != nil, !dragging else { return }
+
+        if let store, store.isPermissionGranted(kind) {
+            let approvedKind = kind
+            let lang = activeLang
+            dismiss(activatePrevious: true)
+            Task { @MainActor in
+                await store.refreshModulesAndPermissions()
+                if approvedKind == .accessibility {
+                    await store.migrateApproverToStudioHost()
+                    store.lastBanner = lang.text(
+                        zh: "辅助功能已批准 — 后台自动批准已自动切换为 Studio 原生托管模式（不再依赖 cua-driver）。",
+                        en: "Accessibility granted — auto-approver switched to Native Studio Host (no cua-driver needed)."
+                    )
+                } else {
+                    store.lastBanner = lang.text(
+                        zh: "完全磁盘访问已批准 — 后台 Chrome Cookie 刷新已就绪。",
+                        en: "Full Disk Access granted — background Chrome cookie refresh is ready."
+                    )
+                }
+            }
+            return
+        }
+
+        // If user dropped the icon and macOS is prompting for Touch ID / password, stay hidden up to 12s
+        // before gently reappearing in case the user cancelled authentication.
+        if droppedWaitingGrant {
+            if let started = dropStartedAt, Date().timeIntervalSince(started) < 12.0 {
+                return
+            }
+            droppedWaitingGrant = false
+        }
+
+        updatePosition()
+    }
+
+    private func updatePosition() {
+        guard let panel, !dragging, let primary = NSScreen.screens.first else { return }
+        let snapshot = Self.settingsWindows(primaryHeight: primary.frame.height)
+        let target = PermissionGuidePlacement.target(in: snapshot.targets, pinned: settingsWindowID)
+        if let target {
+            settingsWindowID = target.id
+        } else if settingsWindowID != nil {
+            // User closed System Settings — dismiss cleanly
+            dismiss(activatePrevious: false)
+            return
+        } else if !settingsOpenFailed {
+            // Wait briefly for System Settings window to appear after NSWorkspace.open
+            return
+        }
+
+        let settings = target?.frame
+        let screen = NSScreen.screens.max { left, right in
+            let ref = settings ?? primary.frame
+            let a = left.frame.intersection(ref)
+            let b = right.frame.intersection(ref)
+            return (a.isNull ? 0 : a.width * a.height) < (b.isNull ? 0 : b.width * b.height)
+        } ?? primary
+
+        let width = min(600, max(360, (settings?.width ?? screen.visibleFrame.width) - 48), screen.visibleFrame.width - 24)
+        instructionLabel?.preferredMaxLayoutWidth = width - 122
+        failureLabel?.preferredMaxLayoutWidth = width - 32
+        let headingHeight = max(32, instructionLabel?.fittingSize.height ?? 32)
+        let failureHeight = failureLabel?.isHidden == false ? 10 + (failureLabel?.fittingSize.height ?? 0) : 0
+        let height = max(124, ceil(headingHeight + 10 + 44 + 28 + failureHeight))
+        let frame = PermissionGuidePlacement.frame(
+            settings: settings,
+            visible: screen.visibleFrame,
+            size: CGSize(width: width, height: height)
+        )
+
+        if panel.frame != frame {
+            panel.setFrame(frame, display: true)
+            panel.invalidateShadow()
+        }
+
+        if let target {
+            if PermissionGuidePlacement.needsOrdering(
+                guide: CGWindowID(panel.windowNumber),
+                above: target.id,
+                frontToBack: snapshot.order
+            ) {
+                panel.order(.above, relativeTo: Int(target.id))
+            }
+        } else if !panel.isVisible {
+            panel.orderFrontRegardless()
+        }
+    }
+
+    private static func instructionText(for kind: PermissionGuideKind, appName: String, lang: ResolvedStudioLanguage) -> String {
+        switch kind {
+        case .accessibility:
+            return lang.text(
+                zh: "将下方的 \(appName) 直接向上拖入系统设置列表（若已有旧项未生效，先点「-」移除再拖入）",
+                en: "Drag \(appName) straight up into the Accessibility list above (if already listed, remove with '-' and re-drop)."
+            )
+        case .fullDiskAccess:
+            return lang.text(
+                zh: "将下方的 \(appName) 直接向上拖入「完全磁盘访问权限」列表，以启用无感 Cookie 刷新",
+                en: "Drag \(appName) straight up into the Full Disk Access list above for seamless cookie refresh."
+            )
+        case .automation:
+            return lang.text(
+                zh: "在上方自动化列表中开启 \(appName) 对 Gemini 的控制权限",
+                en: "Enable \(appName) automation access for Gemini in the list above."
+            )
+        }
+    }
+
+    private static func settingsWindows(primaryHeight: CGFloat) -> (targets: [PermissionGuideWindow], order: [CGWindowID]) {
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first,
+              let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
+            return ([], [])
+        }
+        let order = windows.compactMap { window -> CGWindowID? in
+            guard (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 else { return nil }
+            return (window[kCGWindowNumber as String] as? NSNumber)?.uint32Value
+        }
+        let targets = windows.compactMap { window -> PermissionGuideWindow? in
+            guard (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier,
+                  (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
+                  let id = window[kCGWindowNumber as String] as? NSNumber,
+                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+                  rect.width > 200,
+                  rect.height > 200 else {
+                return nil
+            }
+            return PermissionGuideWindow(
+                id: id.uint32Value,
+                frame: CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
+            )
+        }
+        return (targets, order)
+    }
+
+    private static func roundedMask(radius: CGFloat) -> NSImage {
+        let size = NSSize(width: radius * 2 + 1, height: radius * 2 + 1)
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor.black.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
     }
 }
 
-final class DraggableAppNSView: NSView, NSDraggingSource {
-    var appURL: URL
-    private let imageView = NSImageView()
-    private var mouseDownEvent: NSEvent?
+@MainActor
+private final class DockedGuidePanel: NSPanel {
+    var onDismiss: (() -> Void)?
+    override var canBecomeKey: Bool { true }
+    override func cancelOperation(_ sender: Any?) { onDismiss?() }
+}
 
-    init(appURL: URL) {
+/// Full-width 44pt native AppKit draggable row exporting `Gemini Web Studio.app` as an `NSURL`.
+@MainActor
+private final class DockedDraggableAppRow: NSView, NSDraggingSource {
+    private let appURL: URL
+    private let dragBegan: () -> Void
+    private let dragEnded: (NSDragOperation) -> Void
+    private let reportFailure: () -> Void
+    private let icon: NSImage
+
+    init(
+        appURL: URL,
+        finderLabel: String,
+        dragHint: String,
+        dragBegan: @escaping () -> Void,
+        dragEnded: @escaping (NSDragOperation) -> Void,
+        reportFailure: @escaping () -> Void
+    ) {
         self.appURL = appURL
-        super.init(frame: NSRect(x: 0, y: 0, width: 80, height: 80))
+        self.dragBegan = dragBegan
+        self.dragEnded = dragEnded
+        self.reportFailure = reportFailure
+        self.icon = NSWorkspace.shared.icon(forFile: appURL.path)
+        super.init(frame: .zero)
+
+        translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
-        imageView.imageScaling = .scaleProportionallyUpOrDown
-        imageView.frame = bounds
-        imageView.autoresizingMask = [.width, .height]
-        addSubview(imageView)
-        refreshIcon()
+        layer?.cornerRadius = 10
+        layer?.borderWidth = 0.5
+
+        let image = NSImageView(image: icon)
+        image.translatesAutoresizingMaskIntoConstraints = false
+
+        let nameLabel = NSTextField(labelWithString: appURL.lastPathComponent)
+        nameLabel.font = .systemFont(ofSize: 14.5, weight: .medium)
+        nameLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        let hintLabel = NSTextField(labelWithString: dragHint)
+        hintLabel.font = .systemFont(ofSize: 12, weight: .regular)
+        hintLabel.textColor = .secondaryLabelColor
+        hintLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        let grip = NSImageView()
+        grip.image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 13, weight: .medium))
+        grip.contentTintColor = .tertiaryLabelColor
+        grip.translatesAutoresizingMaskIntoConstraints = false
+
+        addSubview(image)
+        addSubview(nameLabel)
+        addSubview(hintLabel)
+        addSubview(grip)
+
+        NSLayoutConstraint.activate([
+            image.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            image.centerYAnchor.constraint(equalTo: centerYAnchor),
+            image.widthAnchor.constraint(equalToConstant: 30),
+            image.heightAnchor.constraint(equalToConstant: 30),
+
+            nameLabel.leadingAnchor.constraint(equalTo: image.trailingAnchor, constant: 10),
+            nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+
+            grip.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            grip.centerYAnchor.constraint(equalTo: centerYAnchor),
+
+            hintLabel.trailingAnchor.constraint(equalTo: grip.leadingAnchor, constant: -8),
+            hintLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            nameLabel.trailingAnchor.constraint(lessThanOrEqualTo: hintLabel.leadingAnchor, constant: -10),
+        ])
+
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(appURL.lastPathComponent)
+        setAccessibilityHelp(finderLabel)
+
+        let contextMenu = NSMenu()
+        let revealItem = NSMenuItem(title: finderLabel, action: #selector(showInFinder), keyEquivalent: "")
+        revealItem.target = self
+        contextMenu.addItem(revealItem)
+        self.menu = contextMenu
+
+        updateColors()
     }
 
     @available(*, unavailable)
@@ -36,441 +481,68 @@ final class DraggableAppNSView: NSView, NSDraggingSource {
         fatalError("init(coder:) has not been implemented")
     }
 
-    func refreshIcon() {
-        let icon = NSWorkspace.shared.icon(forFile: appURL.path)
-        icon.size = NSSize(width: 80, height: 80)
-        imageView.image = icon
-    }
+    override var acceptsFirstResponder: Bool { true }
+    override var needsPanelToBecomeKey: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { super.hitTest(point) == nil ? nil : self }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+    override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateColors() }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateColors() }
 
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .openHand)
+    private func updateColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            layer?.borderColor = NSColor.separatorColor.cgColor
+        }
     }
 
     override func mouseDown(with event: NSEvent) {
-        mouseDownEvent = event
+        window?.makeFirstResponder(self)
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard let downEvent = mouseDownEvent else { return }
-        let start = convert(downEvent.locationInWindow, from: nil)
-        let current = convert(event.locationInWindow, from: nil)
-        guard hypot(current.x - start.x, current.y - start.y) >= 3 else { return }
-        mouseDownEvent = nil
+        guard FileManager.default.fileExists(atPath: appURL.path) else {
+            reportFailure()
+            return
+        }
+        let item = NSDraggingItem(pasteboardWriter: appURL as NSURL)
+        let dragIcon = NSWorkspace.shared.icon(forFile: appURL.path)
+        dragIcon.size = NSSize(width: 36, height: 36)
+        item.setDraggingFrame(NSRect(x: 10, y: 4, width: 36, height: 36), contents: dragIcon)
+        beginDraggingSession(with: [item], event: event, source: self)
+    }
 
-        let draggingItem = NSDraggingItem(pasteboardWriter: appURL as NSURL)
-        let icon = NSWorkspace.shared.icon(forFile: appURL.path)
-        icon.size = NSSize(width: 68, height: 68)
-        draggingItem.setDraggingFrame(NSRect(x: 6, y: 6, width: 68, height: 68), contents: icon)
+    override func accessibilityPerformPress() -> Bool {
+        showInFinder()
+        return true
+    }
 
-        beginDraggingSession(with: [draggingItem], event: downEvent, source: self)
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 36 || event.keyCode == 49 {
+            showInFinder()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+
+    func draggingSession(_ session: NSDraggingSession, willBeginAt screenPoint: NSPoint) {
+        dragBegan()
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        dragEnded(operation)
     }
 
     func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        context == .outsideApplication ? [.copy, .link, .generic] : [.copy]
+        .copy
     }
-}
 
-@MainActor
-final class PermissionGuideWindowController {
-    static let shared = PermissionGuideWindowController()
-    private var panel: NSPanel?
+    func ignoreModifierKeys(for session: NSDraggingSession) -> Bool { true }
 
-    func present(kind: PermissionGuideKind, store: AppStore) {
-        let initialStep: PermissionGuideKind = (kind == .fullDiskAccess) ? .fullDiskAccess : .accessibility
-        store.openPermissionSettings(for: initialStep)
-
-        panel?.close()
-
-        let contentView = PermissionGuideContentView(
-            initialStep: initialStep,
-            store: store,
-            onDismiss: { [weak self] in
-                self?.close()
-            }
-        )
-
-        let hosting = NSHostingController(rootView: contentView)
-        let newPanel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
-            styleMask: [.titled, .closable, .fullSizeContentView, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        newPanel.titleVisibility = .hidden
-        newPanel.titlebarAppearsTransparent = true
-        newPanel.isMovableByWindowBackground = true
-        newPanel.level = .floating
-        newPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        newPanel.isReleasedWhenClosed = false
-        newPanel.contentViewController = hosting
-
-        if let screen = NSScreen.main ?? NSScreen.screens.first {
-            let vf = screen.visibleFrame
-            let x = vf.maxX - 520 - 44
-            let y = vf.midY - 280
-            newPanel.setFrameOrigin(NSPoint(x: max(vf.minX + 24, x), y: max(vf.minY + 24, y)))
-        } else {
-            newPanel.center()
+    @objc private func showInFinder() {
+        guard FileManager.default.fileExists(atPath: appURL.path) else {
+            reportFailure()
+            return
         }
-
-        newPanel.orderFrontRegardless()
-        self.panel = newPanel
-    }
-
-    func close() {
-        panel?.close()
-        panel = nil
-    }
-}
-
-private struct PermissionGuideContentView: View {
-    @State var activeStep: PermissionGuideKind
-    @Bindable var store: AppStore
-    let onDismiss: () -> Void
-
-    @State private var accessibilityGranted: Bool = false
-    @State private var fullDiskAccessGranted: Bool = false
-    @State private var migratedHost: Bool = false
-    @State private var arrowOffset: CGFloat = -6
-    @AppStorage("geminiStudioAppearance") private var appearanceRaw: String = GeminiAppearanceMode.system.rawValue
-    @Environment(\.colorScheme) private var systemColorScheme
-
-    init(initialStep: PermissionGuideKind, store: AppStore, onDismiss: @escaping () -> Void) {
-        self._activeStep = State(initialValue: initialStep)
-        self.store = store
-        self.onDismiss = onDismiss
-    }
-
-    private var appearanceMode: GeminiAppearanceMode {
-        GeminiAppearanceMode(rawValue: appearanceRaw) ?? .system
-    }
-
-    private var effectiveScheme: ColorScheme {
-        appearanceMode.preferredColorScheme ?? systemColorScheme
-    }
-
-    private var isCurrentStepGranted: Bool {
-        activeStep == .fullDiskAccess ? fullDiskAccessGranted : accessibilityGranted
-    }
-
-    private var allStepsGranted: Bool {
-        accessibilityGranted && fullDiskAccessGranted
-    }
-
-    var body: some View {
-        let palette = GeminiPalette(scheme: effectiveScheme)
-        let appURL = store.resolvedAppBundleURL()
-
-        ZStack(alignment: .top) {
-            palette.canvas.ignoresSafeArea()
-            GeminiAuroraBackdrop()
-
-            VStack(alignment: .leading, spacing: 14) {
-                headerSection(palette: palette)
-                stepSwitcherPills(palette: palette)
-                draggableStageCard(appURL: appURL, palette: palette)
-                numberedChecklistCard(palette: palette)
-                liveStatusPill(palette: palette)
-                bottomActionBar(palette: palette)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 24)
-            .padding(.bottom, 18)
-        }
-        .frame(width: 520, height: 560)
-        .preferredColorScheme(appearanceMode.preferredColorScheme)
-        .onAppear {
-            arrowOffset = 6
-            accessibilityGranted = store.isPermissionGranted(.accessibility)
-            fullDiskAccessGranted = store.isPermissionGranted(.fullDiskAccess)
-            migratedHost = store.isApproverUsingStudioHost
-        }
-        .task {
-            while !Task.isCancelled {
-                let prevAX = accessibilityGranted
-                let prevFDA = fullDiskAccessGranted
-                let nextAX = store.isPermissionGranted(.accessibility)
-                let nextFDA = store.isPermissionGranted(.fullDiskAccess)
-
-                if nextAX != prevAX || nextFDA != prevFDA {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                        accessibilityGranted = nextAX
-                        fullDiskAccessGranted = nextFDA
-                    }
-                    if !prevAX && nextAX {
-                        await store.migrateApproverToStudioHost()
-                        migratedHost = store.isApproverUsingStudioHost
-                        if !nextFDA {
-                            withAnimation(.easeInOut(duration: 0.25)) {
-                                activeStep = .fullDiskAccess
-                            }
-                            store.openPermissionSettings(for: .fullDiskAccess)
-                        }
-                    }
-                    await store.refreshModulesAndPermissions()
-                }
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-        }
-    }
-
-    private func headerSection(palette: GeminiPalette) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
-                GeminiSparkleView(size: 20)
-                Text("macOS 权限向导")
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(palette.textPrimary)
-                Spacer()
-                if allStepsGranted {
-                    StatusBadge(text: "全部就绪", tone: .positive)
-                }
-            }
-            Text(
-                activeStep == .fullDiskAccess
-                    ? "允许后台直接读取 Chrome Cookie 完成无感登录态刷新"
-                    : "启用后 Studio 原生接管 Gemini.app 自动批准，彻底告别 cua-driver 虚拟鼠标"
-            )
-            .font(.system(size: 12.5))
-            .foregroundStyle(palette.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func stepSwitcherPills(palette: GeminiPalette) -> some View {
-        HStack(spacing: 8) {
-            stepPill(
-                step: .accessibility,
-                title: "1. 辅助功能 (Accessibility)",
-                granted: accessibilityGranted,
-                palette: palette
-            )
-            stepPill(
-                step: .fullDiskAccess,
-                title: "2. 完全磁盘访问 (Full Disk Access)",
-                granted: fullDiskAccessGranted,
-                palette: palette
-            )
-        }
-    }
-
-    private func stepPill(
-        step: PermissionGuideKind,
-        title: String,
-        granted: Bool,
-        palette: GeminiPalette
-    ) -> some View {
-        let isSelected = activeStep == step
-        return Button {
-            activeStep = step
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: granted ? "checkmark.circle.fill" : (isSelected ? "record.circle" : "circle"))
-                    .foregroundStyle(granted ? palette.positive : (isSelected ? palette.blue : palette.textTertiary))
-                Text(title)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(palette.textPrimary)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? palette.surfaceElevated : palette.surface.opacity(0.7))
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func draggableStageCard(appURL: URL, palette: GeminiPalette) -> some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 14) {
-                VStack(spacing: 6) {
-                    ZStack(alignment: .topTrailing) {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(
-                                style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])
-                            )
-                            .foregroundStyle(isCurrentStepGranted ? palette.positive : palette.blue)
-                            .frame(width: 96, height: 96)
-                            .background(
-                                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                                    .fill(palette.surfaceElevated)
-                            )
-
-                        DraggableAppTile(appURL: appURL)
-                            .frame(width: 80, height: 80)
-
-                        Image(systemName: "line.3.horizontal")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(palette.textTertiary)
-                            .padding(6)
-                    }
-
-                    Text("按住拖动此图标")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(palette.onPrimary)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 3)
-                        .background(isCurrentStepGranted ? palette.positive : palette.primaryFill, in: Capsule())
-                }
-
-                VStack(spacing: 4) {
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(isCurrentStepGranted ? palette.positive : palette.blue)
-                        .offset(x: arrowOffset)
-                        .animation(
-                            .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
-                            value: arrowOffset
-                        )
-                    Text("拖入右侧列表")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(palette.textTertiary)
-                }
-                .frame(width: 78)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 6) {
-                        Image(systemName: "lock.shield.fill")
-                            .font(.system(size: 12))
-                            .foregroundStyle(palette.blue)
-                        Text(activeStep == .fullDiskAccess ? "完全磁盘访问" : "辅助功能")
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(palette.textPrimary)
-                    }
-
-                    HStack(spacing: 8) {
-                        GeminiSparkleView(size: 16)
-                        Text("Gemini Web Studio")
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(palette.textPrimary)
-                            .lineLimit(1)
-                        Spacer(minLength: 4)
-                        Image(systemName: isCurrentStepGranted ? "checkmark.circle.fill" : "circle.dotted")
-                            .foregroundStyle(isCurrentStepGranted ? palette.positive : palette.textTertiary)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-
-                    HStack(spacing: 10) {
-                        Text("+")
-                            .font(.system(size: 13, weight: .bold))
-                        Text("−")
-                            .font(.system(size: 13, weight: .bold))
-                        Spacer()
-                        Text("松手即添加")
-                            .font(.system(size: 10))
-                    }
-                    .foregroundStyle(palette.textTertiary)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity)
-                .background(palette.surfaceChip.opacity(0.65), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity)
-        .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(palette.surface)
-                .shadow(color: palette.cardShadowColor, radius: 12, x: 0, y: 4)
-        )
-    }
-
-    private func numberedChecklistCard(palette: GeminiPalette) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            checklistRow(num: "1", text: "点击下方「打开系统设置」直接跳到对应隐私列表", palette: palette)
-            checklistRow(
-                num: "2",
-                text: "按住上方 App 图标拖入系统设置列表（如列表里已有 Gemini Web Studio 但未生效，先选中点左下角「-」删除后再重新拖入）",
-                palette: palette
-            )
-            checklistRow(num: "3", text: "完成 Touch ID / 密码验证后，此处 0.5 秒自动变绿（辅助功能生效后自动切换原生托管模式）", palette: palette)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(palette.surface)
-        )
-    }
-
-    private func checklistRow(num: String, text: String, palette: GeminiPalette) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Text(num)
-                .font(.system(size: 11.5, weight: .bold))
-                .foregroundStyle(palette.onPrimary)
-                .frame(width: 20, height: 20)
-                .background(palette.blue, in: Circle())
-            Text(text)
-                .font(.system(size: 12))
-                .foregroundStyle(palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func liveStatusPill(palette: GeminiPalette) -> some View {
-        let title: String
-        let detail: String
-        let tone: StatusTone
-
-        if allStepsGranted {
-            title = "全部权限已就绪 — 原生模式已永久固定"
-            detail = migratedHost || store.isApproverUsingStudioHost
-                ? "辅助功能与完全磁盘访问均已生效，后台 Approver 已切换为原生托管模式（无需 cua-driver）。"
-                : "辅助功能与完全磁盘访问均已生效。"
-            tone = .positive
-        } else if isCurrentStepGranted {
-            title = activeStep == .accessibility
-                ? "辅助功能已生效 — 已自动切换原生托管模式"
-                : "完全磁盘访问已生效"
-            detail = activeStep == .accessibility
-                ? "后台 Approver 正在接管原生自动批准；可继续切换到步骤 2 完成完全磁盘访问。"
-                : "Chrome Cookie 无感刷新已就绪。"
-            tone = .positive
-        } else {
-            title = "等待系统设置批准（每 0.5s 自动检测）…"
-            detail = "当前检查：\(activeStep == .fullDiskAccess ? "完全磁盘访问" : "辅助功能") · 如已开启仍未变绿，可先移除旧条目再拖入。"
-            tone = .accent
-        }
-
-        return GeminiStatusRow(title: title, detail: detail, tone: tone)
-    }
-
-    private func bottomActionBar(palette: GeminiPalette) -> some View {
-        HStack(spacing: 10) {
-            if !isCurrentStepGranted {
-                Button {
-                    store.openPermissionSettings(for: activeStep)
-                } label: {
-                    Label("打开系统设置", systemImage: "gearshape")
-                }
-                .buttonStyle(.geminiPrimaryCompact)
-            } else {
-                Button {
-                    store.openPermissionSettings(for: activeStep)
-                } label: {
-                    Label("打开系统设置", systemImage: "gearshape")
-                }
-                .buttonStyle(.geminiTonalCompact)
-            }
-
-            Button {
-                store.revealAppInFinder()
-            } label: {
-                Label("在 Finder 显示", systemImage: "folder")
-            }
-            .buttonStyle(.geminiGhost)
-
-            Spacer()
-
-            Button("完成 / 关闭") {
-                onDismiss()
-            }
-            .buttonStyle(allStepsGranted ? .geminiPrimary : .geminiTonal)
-        }
+        NSWorkspace.shared.activateFileViewerSelecting([appURL])
     }
 }
