@@ -38,6 +38,8 @@ public final class AppStore {
     public var gatewayLogs: [ParsedLogEntry] = []
     public var approverLogs: [ParsedLogEntry] = []
     public var isRefreshingCookies: Bool = false
+    public var isTestingGateway: Bool = false
+    public var launchAtLoginEnabled: Bool = false
     public var mutatingModules: Set<ModuleKind> = []
     public var isSavingConfig: Bool = false
     public var updateStatus: AppUpdateStatus?
@@ -53,6 +55,7 @@ public final class AppStore {
     private let approverStore: ApproverConfigStore
     private let cookieService: CookieRefreshService
     private let permissionsService: PermissionsService
+    private let launchAtLoginService: any LaunchAtLoginControlling
     private let logTailer: LogTailer
     private let updateService: UpdateService
     private let urlSession: URLSession
@@ -93,6 +96,7 @@ public final class AppStore {
         approverStore: ApproverConfigStore = ApproverConfigStore(),
         cookieService: CookieRefreshService = CookieRefreshService(),
         permissionsService: PermissionsService = PermissionsService(),
+        launchAtLoginService: any LaunchAtLoginControlling = LaunchAtLoginService(),
         logTailer: LogTailer = LogTailer(),
         updateService: UpdateService = UpdateService(),
         urlSession: URLSession = .shared,
@@ -110,10 +114,12 @@ public final class AppStore {
         self.approverStore = approverStore
         self.cookieService = cookieService
         self.permissionsService = permissionsService
+        self.launchAtLoginService = launchAtLoginService
         self.logTailer = logTailer
         self.updateService = updateService
         self.urlSession = urlSession
         self.approverConfig = approverStore.load()
+        self.launchAtLoginEnabled = launchAtLoginService.isEnabled()
     }
 
     private func makeClient() -> GatewayClient? {
@@ -513,6 +519,66 @@ public final class AppStore {
 
     public func revealAppInFinder() {
         permissionsService.revealAppInFinder()
+    }
+
+    public func refreshLaunchAtLoginState() {
+        launchAtLoginEnabled = launchAtLoginService.isEnabled()
+    }
+
+    public func setLaunchAtLogin(_ enabled: Bool, isChinese: Bool = false) {
+        do {
+            try launchAtLoginService.setEnabled(enabled)
+            launchAtLoginEnabled = launchAtLoginService.isEnabled()
+            if enabled {
+                lastBanner = isChinese
+                    ? "已启用开机自动启动（登录时将在菜单栏就绪）。"
+                    : "Launch at Login enabled (Studio will start in the menu bar after reboot)."
+            } else {
+                lastBanner = isChinese
+                    ? "已关闭开机自动启动。"
+                    : "Launch at Login disabled."
+            }
+            lastError = nil
+            lastErrorWasTelemetry = false
+        } catch {
+            launchAtLoginEnabled = launchAtLoginService.isEnabled()
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+        }
+    }
+
+    public func testGatewayConnection(isChinese: Bool = false) async {
+        guard !isTestingGateway else { return }
+        let gen = connectionGeneration
+        guard let client = makeClient() else {
+            lastError = isChinese
+                ? "网关地址无效（必须以 http:// 或 https:// 开头）：\(gatewayBaseURL)"
+                : "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
+            lastErrorWasTelemetry = false
+            return
+        }
+        isTestingGateway = true
+        defer { isTestingGateway = false }
+        let startedAt = ContinuousClock.now
+        do {
+            let h = try await client.fetchHealth()
+            let models = try await client.fetchModels()
+            guard gen == connectionGeneration else { return }
+            let elapsed = startedAt.duration(to: .now)
+            let ms = max(1, Int(elapsed.components.seconds * 1000 + elapsed.components.attoseconds / 1_000_000_000_000_000))
+            health = h
+            isGatewayOnline = true
+            lastUpdatedAt = Date()
+            lastBanner = isChinese
+                ? "网关连通正常 · \(ms)ms · \(models.count) 个模型就绪 (v\(h.version))"
+                : "Gateway OK · \(ms)ms · \(models.count) models ready (v\(h.version))"
+            lastError = nil
+            lastErrorWasTelemetry = false
+        } catch {
+            guard gen == connectionGeneration else { return }
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+        }
     }
 
     public func revealLogFile(_ source: LogSource) {

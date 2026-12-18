@@ -34,6 +34,7 @@ struct PermissionsView: View {
         .onAppear {
             draftBaseURL = store.gatewayBaseURL
             draftAPIKey = store.apiKey
+            store.refreshLaunchAtLoginState()
         }
     }
 
@@ -300,10 +301,16 @@ struct PermissionsView: View {
                     tone: (perms?.chromeCookiesReadable ?? false) ? .positive : .neutral
                 )
                 if let receipt = perms?.lastCookieRefresh {
+                    let modeVal = receipt.mode ?? "once"
+                    let verifiedVal = (receipt.verified ?? false)
+                        ? lang.text(zh: "是", en: "true")
+                        : lang.text(zh: "否", en: "false")
                     GeminiStatusRow(
                         title: lang.text(zh: "最近一次刷新回执", en: "Last Refresh Receipt"),
-                        detail: "\(receipt.checkedAt ?? lang.text(zh: "未知", en: "unknown")) · mode=\(receipt.mode ?? "once") · verified=\(receipt.verified ?? false)"
-                            + (receipt.error.map { " · \($0)" } ?? ""),
+                        detail: lang.text(
+                            zh: "\(receipt.checkedAt ?? "未知") · 模式 \(modeVal) · 已校验 \(verifiedVal)",
+                            en: "\(receipt.checkedAt ?? "unknown") · mode=\(modeVal) · verified=\(verifiedVal)"
+                        ) + (receipt.error.map { " · \($0)" } ?? ""),
                         tone: receipt.ok ? .positive : .warning
                     )
                 }
@@ -326,6 +333,7 @@ struct PermissionsView: View {
     }
 
     private var macOSPermissionsOverviewCard: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
         let perms = store.permissions
         let signingOK = store.updateStatus?.signing.isStableSigned == true
         let axOK = perms?.accessibilityTrusted ?? store.isPermissionGranted(.accessibility)
@@ -424,6 +432,35 @@ struct PermissionsView: View {
                         ),
                     tone: usingStudioHost ? .positive : .neutral
                 )
+                Divider()
+                    .padding(.vertical, 2)
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(lang.text(zh: "开机自动启动 Studio", en: "Launch Studio at Login"))
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                        Text(
+                            lang.text(
+                                zh: "重启后自动在菜单栏就绪，保持本地网关与模块监控在线。",
+                                en: "Keeps Studio ready in the menu bar after reboot for gateway and module monitoring."
+                            )
+                        )
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.textSecondary)
+                    }
+                    Spacer()
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { store.launchAtLoginEnabled },
+                            set: { newValue in
+                                store.setLaunchAtLogin(newValue, isChinese: lang.isChinese)
+                            }
+                        )
+                    )
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                }
             }
         }
     }

@@ -21,6 +21,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
     private var dragging = false
     private var droppedWaitingGrant = false
     private var dropStartedAt: Date?
+    private var presentedAt: Date?
     private var settingsOpenFailed = false
     private var activeLang: ResolvedStudioLanguage = AppLanguageMode.system.resolved()
 
@@ -39,6 +40,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         self.dragging = false
         self.droppedWaitingGrant = false
         self.dropStartedAt = nil
+        self.presentedAt = Date()
         self.settingsOpenFailed = false
 
         // Open the exact macOS System Settings pane cleanly (no blocking Apple modal alert).
@@ -223,6 +225,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         dragging = false
         droppedWaitingGrant = false
         dropStartedAt = nil
+        presentedAt = nil
         settingsOpenFailed = false
         window?.close()
         if activatePrevious, let previous, !previous.isTerminated {
@@ -284,8 +287,11 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
             dismiss(activatePrevious: false)
             return
         } else if !settingsOpenFailed {
-            // Wait briefly for System Settings window to appear after NSWorkspace.open
-            return
+            // Wait up to 2.5s for System Settings window to appear; if it opened on another Space
+            // or slowly, fall back to showing centered at bottom of the active screen while continuing to track.
+            if let presentedAt, Date().timeIntervalSince(presentedAt) < 2.5 {
+                return
+            }
         }
 
         let settings = target?.frame

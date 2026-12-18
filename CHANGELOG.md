@@ -5,6 +5,18 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.5] - 2026-12-19
+
+### Added
+
+- **Launch at Login (`LaunchAtLoginService`, `PermissionsView`)**: Native macOS `SMAppService.mainApp` toggle (`开机自动启动 Studio` / `Launch Studio at Login`) with safe non-`.app` bundle guards.
+- **Live Gateway Self-Test (`GatewayClient.fetchModels`, `AppStore.testGatewayConnection`, `OverviewView`)**: Added a 1-click **Test Gateway / 测试连通性** pill button in the Overview hero bar that pings `/health` + `/v1/models`, guards against mid-flight `connectionGeneration` changes, and reports live RTT latency and ready model count.
+- **README Visual Showcase**: Added live macOS Retina screenshots and direct GitHub Releases installation instructions to `README.md`.
+
+### Fixed
+
+- **Overview Visual & i18n Polish (`OverviewView`, `PermissionsView`)**: Prevented Chinese Sticky Cache KPI subtitle truncation, localized quota bucket headers (`5 小时窗口` / `每周额度` / `AI 积分`), localized cookie refresh receipt labels, and added a `2.5s` grace fallback to `PermissionGuidePanel` when System Settings opens slowly or on another Space.
+
 ## [0.2.4] - 2026-12-18
 
 ### Added

@@ -33,8 +33,21 @@ public final class GatewayClient: Sendable {
         self.session = session
     }
 
+    public struct ModelsResponse: Decodable, Sendable {
+        public let data: [ModelEntry]
+
+        public struct ModelEntry: Decodable, Sendable {
+            public let id: String
+        }
+    }
+
     public func fetchHealth() async throws -> GatewayHealth {
         try await requestJSON(path: "/health", method: "GET")
+    }
+
+    public func fetchModels() async throws -> [String] {
+        let response: ModelsResponse = try await requestJSON(path: "/v1/models", method: "GET")
+        return response.data.map(\.id)
     }
 
     public func fetchQueue() async throws -> GatewayQueueSnapshot {

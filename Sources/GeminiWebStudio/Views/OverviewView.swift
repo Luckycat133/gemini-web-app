@@ -232,8 +232,8 @@ struct OverviewView: View {
         let stickyProgress = store.stats?.totals.stickyHitRate
         let stickySub = store.stats.map {
             lang.text(
-                zh: "\($0.sticky.sessions) 会话 · 命中 \($0.sticky.hits) / 未中 \($0.sticky.misses)",
-                en: "\($0.sticky.sessions) sessions · \($0.sticky.hits)h / \($0.sticky.misses)m"
+                zh: "命中 \($0.sticky.hits) · 未命中 \($0.sticky.misses)",
+                en: "\($0.sticky.hits) hits · \($0.sticky.misses) misses"
             )
         } ?? lang.text(zh: "暂无统计数据", en: "No stats yet")
 
@@ -357,7 +357,7 @@ struct OverviewView: View {
             ForEach(buckets.prefix(4)) { bucket in
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(spacing: 6) {
-                        Text(bucket.label)
+                        Text(Self.localizedBucketLabel(bucket.label, isChinese: lang.isChinese))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(1)
@@ -533,6 +533,20 @@ struct OverviewView: View {
         case "carbon", "argon": return palette.positive
         default: return palette.blue
         }
+    }
+
+    static func localizedBucketLabel(_ raw: String, isChinese: Bool) -> String {
+        let lower = raw.lowercased()
+        if lower == "5h window" || lower.contains("5h") {
+            return isChinese ? "5 小时窗口" : "5h Window"
+        }
+        if lower == "weekly" || lower.contains("week") {
+            return isChinese ? "每周额度" : "Weekly"
+        }
+        if lower == "ai credits" || lower.contains("credit") {
+            return isChinese ? "AI 积分" : "AI Credits"
+        }
+        return raw
     }
 
     private func degradedHealthSubtitle(_ health: GatewayHealth) -> String {
