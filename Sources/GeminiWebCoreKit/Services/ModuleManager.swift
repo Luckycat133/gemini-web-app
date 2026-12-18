@@ -69,6 +69,11 @@ public struct ModuleManager: Sendable {
                 let proc = Process()
                 proc.executableURL = URL(fileURLWithPath: executable)
                 proc.arguments = arguments
+                var env = ProcessInfo.processInfo.environment
+                let home = NSHomeDirectory()
+                let basePath = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+                env["PATH"] = "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:\(basePath)"
+                proc.environment = env
                 proc.standardInput = FileHandle.nullDevice
                 let outPipe = Pipe()
                 let errPipe = Pipe()
@@ -684,6 +689,45 @@ public struct ModuleManager: Sendable {
         guard out.exitCode == 0 else { return nil }
         let text = out.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text.components(separatedBy: .whitespaces).last
+    }
+
+    public static func cliPackageSpec(for kind: ModuleKind) -> String {
+        switch kind {
+        case .api: return "git+https://github.com/Luckycat133/gemini-web-gateway.git"
+        case .mcp: return "git+https://github.com/Luckycat133/gemini-web-mcp.git"
+        case .approve: return "git+https://github.com/Luckycat133/gemini-auto-approver.git"
+        }
+    }
+
+    public func resolveUVExecutable() -> String? {
+        let fm = FileManager.default
+        let candidates = [
+            binDirectory.appendingPathComponent("uv").path,
+            homeDirectory.appendingPathComponent(".cargo/bin/uv").path,
+            "/opt/homebrew/bin/uv",
+            "/usr/local/bin/uv",
+        ]
+        return candidates.first { fm.isExecutableFile(atPath: $0) }
+    }
+
+    /// Install or upgrade the underlying Python CLI tool into ~/.local/bin via `uv tool install`.
+    public func installOrUpgradeCLI(kind: ModuleKind) async throws -> String {
+        guard let uvPath = resolveUVExecutable() else {
+            throw ModuleManagerError.commandFailed(
+                "uv not found in ~/.local/bin or /opt/homebrew/bin. Install uv first: curl -LsSf https://astral.sh/uv/install.sh | sh"
+            )
+        }
+        let spec = Self.cliPackageSpec(for: kind)
+        let args = ["tool", "install", "--upgrade", "--force", spec]
+        let out = await Self.runProcess(executable: uvPath, arguments: args, timeoutSeconds: 180)
+        if out.exitCode != 0 {
+            let detail = out.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fallback = out.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw ModuleManagerError.commandFailed(
+                "Failed to install \(kind.displayName) CLI: \(detail.isEmpty ? fallback : detail)"
+            )
+        }
+        return "Installed/upgraded \(kind.displayName) CLI into ~/.local/bin."
     }
 
     public static func parseLaunchctlPrint(_ output: String) -> (running: Bool, pid: Int?) {

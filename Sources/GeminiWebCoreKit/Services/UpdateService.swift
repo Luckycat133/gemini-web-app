@@ -142,6 +142,7 @@ public struct ProcessResult: Sendable, Equatable {
 public final class UpdateService: @unchecked Sendable {
     public typealias CommandRunner = @Sendable (String, [String], String?, TimeInterval) async -> ProcessResult
     public typealias DataFetcher = @Sendable (URL, TimeInterval) async throws -> (Data, Int)
+    public typealias ProgressHandler = @Sendable (String, Double?) -> Void
 
     public static let githubRepoSlug = "Luckycat133/gemini-web-app"
     public static let expectedBundleID = "com.gemini-web-mcp.studio"
@@ -168,8 +169,12 @@ public final class UpdateService: @unchecked Sendable {
 
     public static func defaultFetcher(url: URL, timeout: TimeInterval) async throws -> (Data, Int) {
         var req = URLRequest(url: url, timeoutInterval: timeout)
-        req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        req.setValue("GeminiWebStudio/0.2.0", forHTTPHeaderField: "User-Agent")
+        if url.host == "api.github.com" {
+            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        } else {
+            req.setValue("*/*", forHTTPHeaderField: "Accept")
+        }
+        req.setValue("GeminiWebStudio/0.2.1", forHTTPHeaderField: "User-Agent")
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         return (data, code)
@@ -623,8 +628,13 @@ public final class UpdateService: @unchecked Sendable {
 
     // MARK: - Hot Update (Binary Release .zip first, Source Build fallback)
 
-    public func applyUpdate(preferReleaseBinary: Bool = true, cachedStatus: AppUpdateStatus? = nil) async -> UpdateApplyResult {
+    public func applyUpdate(
+        preferReleaseBinary: Bool = true,
+        cachedStatus: AppUpdateStatus? = nil,
+        onProgress: ProgressHandler? = nil
+    ) async -> UpdateApplyResult {
         if preferReleaseBinary {
+            onProgress?("Checking latest GitHub Release…", 0.08)
             let status: AppUpdateStatus
             if let cachedStatus, cachedStatus.releaseAssetURL != nil {
                 status = cachedStatus
@@ -636,10 +646,12 @@ public final class UpdateService: @unchecked Sendable {
                     assetURL: assetURL,
                     assetName: status.releaseAssetName ?? "GeminiWebStudio.zip",
                     checksumURL: status.releaseChecksumURL.flatMap(URL.init(string:)),
-                    versionLabel: status.latestTag ?? status.latestVersion ?? "latest"
+                    versionLabel: status.latestTag ?? status.latestVersion ?? "latest",
+                    onProgress: onProgress
                 )
             }
         }
+        onProgress?("Rebuilding from source…", 0.25)
         return await rebuildFromSource()
     }
 
@@ -647,7 +659,9 @@ public final class UpdateService: @unchecked Sendable {
         assetURL: URL,
         assetName: String,
         checksumURL: URL?,
-        versionLabel: String
+        versionLabel: String,
+        installDestinationOverride: String? = nil,
+        onProgress: ProgressHandler? = nil
     ) async -> UpdateApplyResult {
         let fm = FileManager.default
         let tmpRoot = fm.temporaryDirectory.appendingPathComponent("gemini-studio-hotupdate-\(UUID().uuidString)")
@@ -655,12 +669,14 @@ public final class UpdateService: @unchecked Sendable {
 
         do {
             try fm.createDirectory(at: tmpRoot, withIntermediateDirectories: true)
+            onProgress?("Downloading \(assetName)…", 0.20)
             let (zipData, code) = try await fetcher(assetURL, 120)
             guard (200..<300).contains(code), !zipData.isEmpty else {
                 return UpdateApplyResult(ok: false, message: "Download failed for \(assetName) (HTTP \(code)).")
             }
 
             if let checksumURL {
+                onProgress?("Verifying SHA-256 digest…", 0.48)
                 let (sumData, sumCode) = try await fetcher(checksumURL, 20)
                 if (200..<300).contains(sumCode),
                    let sumText = String(data: sumData, encoding: .utf8),
@@ -675,6 +691,7 @@ public final class UpdateService: @unchecked Sendable {
                 }
             }
 
+            onProgress?("Extracting Gemini Web Studio.app…", 0.65)
             let zipPath = tmpRoot.appendingPathComponent(assetName)
             try zipData.write(to: zipPath, options: .atomic)
 
@@ -701,7 +718,9 @@ public final class UpdateService: @unchecked Sendable {
             _ = await runner("/usr/bin/xattr", ["-dr", "com.apple.quarantine", extractedApp.path], nil, 15)
 
             // Re-sign with local persistent certificate if present so macOS TCC permissions survive binary hot-updates!
+            onProgress?("Checking persistent signing certificate…", 0.80)
             if let localIdentity = await detectPreferredLocalSigningIdentity() {
+                onProgress?("Re-signing with \(localIdentity)…", 0.85)
                 let signRes = await runner(
                     "/usr/bin/codesign",
                     ["--force", "--options", "runtime", "--timestamp=none", "--sign", localIdentity, extractedApp.path],
@@ -713,7 +732,8 @@ public final class UpdateService: @unchecked Sendable {
                 }
             }
 
-            let destPath = resolvedInstallDestination()
+            onProgress?("Installing \(versionLabel)…", 0.94)
+            let destPath = installDestinationOverride ?? resolvedInstallDestination()
             let destDir = (destPath as NSString).deletingLastPathComponent
             try fm.createDirectory(atPath: destDir, withIntermediateDirectories: true)
             let stagingPath = (destDir as NSString).appendingPathComponent(".Gemini Web Studio.staging.app")
@@ -726,6 +746,7 @@ public final class UpdateService: @unchecked Sendable {
 
             try? fm.removeItem(atPath: destPath)
             try fm.moveItem(atPath: stagingPath, toPath: destPath)
+            onProgress?("Updated to \(versionLabel) — relaunching…", 1.0)
 
             return UpdateApplyResult(
                 ok: true,

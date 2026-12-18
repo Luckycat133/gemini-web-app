@@ -18,13 +18,22 @@ struct GeminiWebStudioApp: App {
     var body: some Scene {
         Window("Gemini Web Studio", id: "dashboard") {
             ContentView(store: store)
-                .frame(minWidth: 920, minHeight: 620)
+                .frame(minWidth: 940, minHeight: 640)
                 .task {
                     store.startPolling()
                 }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1120, height: 760)
+        .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") {
+                    Task { await store.checkForUpdates(silent: false) }
+                }
+                .keyboardShortcut("u", modifiers: [.command])
+                .disabled(store.isCheckingUpdates || store.isUpdatingApp)
+            }
+        }
 
         MenuBarExtra {
             MenuBarView(store: store)

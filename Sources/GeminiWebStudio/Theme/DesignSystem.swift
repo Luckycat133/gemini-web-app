@@ -335,6 +335,8 @@ struct StatusBadge: View {
             Text(text)
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(tone == .neutral ? palette.textSecondary : accent)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 5)

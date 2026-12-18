@@ -179,9 +179,10 @@ struct QueueSchedulerView: View {
                             StatusBadge(text: cfg.temporaryChat ? "Temp Chat ON" : "Temp Chat OFF", tone: cfg.temporaryChat ? .positive : .neutral)
                             StatusBadge(text: formatTTL(cfg.promptCacheTTLSeconds), tone: .accent)
                             StatusBadge(
-                                text: cfg.processSessionModels.isEmpty ? "PS None" : "PS \(cfg.processSessionModels.joined(separator: "/"))",
+                                text: cfg.processSessionModels.isEmpty ? "PS None" : "PS \(cfg.processSessionModels.count) models",
                                 tone: .neutral
                             )
+                            .help(cfg.processSessionModels.joined(separator: ", "))
                         }
                     }
                 }

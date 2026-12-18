@@ -5,6 +5,19 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-18
+
+### Added
+
+- **One-Click CLI Install & Upgrade (`ModuleManager`, `ModulesView`, `MenuBarView`)**: Install or upgrade `gemini-web-gateway`, `gemini-web-mcp`, and `gemini-auto-approver` directly inside Studio via `uv tool install --upgrade` (works out of the box on fresh Macs).
+- **Live Hot-Update Progress & Native App Menu (`UpdateService`, `AppStore`, `GeminiWebStudioApp`, `PermissionsView`)**: Added real-time stage progress bars (`Downloading… → Verifying SHA-256… → Extracting… → Re-signing… → Installing…`), `⌘U` `Check for Updates…` in the macOS application menu, `MenuBarView` theme sync + update banner, and 1-click **Copy Signing Setup Command** / **Run Setup in Terminal** actions.
+- **Multi-Bucket Quota Strip & Expandable Request Details (`OverviewView`, `LogsView`)**: Added multi-window quota strip (`5h Window` + `Weekly` + `AI Credits`), replaced native dropdown pickers inside the floating Logs search bar with borderless Gemini `Menu` pills, and added Pause/Resume live tail, search clear, and click-to-expand Request Detail inspection with 1-click copy.
+
+### Fixed
+
+- **GitHub Releases Asset Headers & Actions Runner (`UpdateService`, `.github/workflows/release.yml`)**: Scoped `Accept: application/vnd.github+json` strictly to `api.github.com` (using `*/*` for binary `.zip` downloads) and upgraded the release workflow runner to `macos-15`.
+- **Visual Polish Across All 5 Views**: Fixed `Account Quota` card subtitle truncation, single-line badge wrapping in `Scheduler` and `Logs`, and duplicate chevron indicators on menu pills.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

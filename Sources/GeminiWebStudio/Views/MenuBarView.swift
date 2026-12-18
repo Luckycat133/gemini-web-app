@@ -4,22 +4,30 @@ import SwiftUI
 
 struct MenuBarView: View {
     @Bindable var store: AppStore
+    @AppStorage("geminiStudioAppearance") private var appearanceRaw: String = GeminiAppearanceMode.system.rawValue
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorScheme) private var systemColorScheme
+
+    private var appearanceMode: GeminiAppearanceMode {
+        GeminiAppearanceMode(rawValue: appearanceRaw) ?? .system
+    }
+
+    private var effectiveScheme: ColorScheme {
+        appearanceMode.preferredColorScheme ?? systemColorScheme
+    }
 
     var body: some View {
-        let palette = GeminiPalette(scheme: colorScheme)
+        let palette = GeminiPalette(scheme: effectiveScheme)
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 GeminiSparkleView(size: 20)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Gemini Studio")
-                        .font(.system(size: 14, weight: .semibold, design: .rounded))
+                        .font(.system(size: 14.5, weight: .medium))
                         .foregroundStyle(palette.textPrimary)
                     Text(store.gatewayBaseURL)
-                        .font(.caption2)
+                        .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(palette.textSecondary)
-                        .monospaced()
                 }
                 Spacer()
                 let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
@@ -27,6 +35,27 @@ struct MenuBarView: View {
                     text: !store.isGatewayOnline ? "Offline" : (isDegraded ? "Degraded" : "Online"),
                     tone: !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
                 )
+            }
+
+            if let upd = store.updateStatus, upd.updateAvailable {
+                Button {
+                    openWindow(id: "dashboard")
+                    NSApp.activate(ignoringOtherApps: true)
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.down.circle.fill")
+                        Text(upd.latestTag.map { "Update \($0) Available" } ?? "Update Available")
+                            .font(.system(size: 12.5, weight: .medium))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10.5, weight: .medium))
+                    }
+                    .foregroundStyle(palette.onPrimary)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(palette.primaryFill, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
 
             HStack(spacing: 10) {
@@ -59,7 +88,7 @@ struct MenuBarView: View {
                                 .foregroundStyle(palette.textSecondary)
                                 .frame(width: 18)
                             Text(mod.kind.displayName)
-                                .font(.callout)
+                                .font(.system(size: 13))
                                 .foregroundStyle(palette.textPrimary)
                             Spacer()
                             if store.mutatingModules.contains(mod.kind) {
@@ -75,9 +104,10 @@ struct MenuBarView: View {
                                 }
                                 .buttonStyle(.geminiPrimaryCompact)
                             } else {
-                                Text("Not installed")
-                                    .font(.caption2)
-                                    .foregroundStyle(palette.textTertiary)
+                                Button("Install") {
+                                    Task { await store.installModuleCLI(mod.kind) }
+                                }
+                                .buttonStyle(.geminiTonalCompact)
                             }
                         }
                     }
@@ -114,35 +144,46 @@ struct MenuBarView: View {
             HStack {
                 TimelineView(.periodic(from: .now, by: 5)) { context in
                     Text("Synced \(Formatters.relativeTime(store.lastUpdatedAt, relativeTo: context.date))")
-                        .font(.caption2)
+                        .font(.system(size: 11))
                         .foregroundStyle(palette.textTertiary)
                 }
                 Spacer()
+                Button("Check Updates") {
+                    Task { await store.checkForUpdates(silent: false) }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(palette.blue)
+                .disabled(store.isCheckingUpdates)
+
+                Text("·")
+                    .font(.system(size: 11))
+                    .foregroundStyle(palette.textTertiary)
+
                 Button("Quit") {
                     NSApp.terminate(nil)
                 }
                 .buttonStyle(.plain)
-                .font(.caption)
+                .font(.system(size: 11.5))
                 .foregroundStyle(palette.textSecondary)
             }
         }
         .padding(16)
-        .frame(width: 320)
+        .frame(width: 328)
         .background(palette.canvas)
-        .task {
-            store.startPolling()
-        }
+        .preferredColorScheme(appearanceMode.preferredColorScheme)
     }
 
     private func miniStat(label: String, value: String, palette: GeminiPalette) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.caption2)
-                .foregroundStyle(palette.textSecondary)
+                .font(.system(size: 10.5))
+                .foregroundStyle(palette.textTertiary)
             Text(value)
-                .font(.callout.weight(.semibold))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(palette.textPrimary)
                 .monospacedDigit()
+                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

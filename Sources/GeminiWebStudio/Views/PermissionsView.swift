@@ -6,6 +6,7 @@ struct PermissionsView: View {
     @Bindable var store: AppStore
     @State private var draftBaseURL: String = ""
     @State private var draftAPIKey: String = ""
+    @State private var copiedSigningCmd: Bool = false
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -116,6 +117,37 @@ struct PermissionsView: View {
                         .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
 
+                if store.isUpdatingApp, let stage = store.updateStageText {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(stage)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(palette.textPrimary)
+                            Spacer()
+                            if let prog = store.updateProgress {
+                                Text("\(Int(prog * 100))%")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.blue)
+                            }
+                        }
+                        GeometryReader { geo in
+                            let fraction = max(0.05, min(1.0, store.updateProgress ?? 0.2))
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(palette.surfaceChip)
+                                Capsule()
+                                    .fill(palette.blue)
+                                    .frame(width: geo.size.width * fraction)
+                                    .animation(.spring(response: 0.3, dampingFraction: 0.85), value: fraction)
+                            }
+                        }
+                        .frame(height: 6)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                }
+
                 GeminiStatusRow(
                     title: (signing?.isStableSigned == true)
                         ? "Persistent Code Signing Active"
@@ -125,6 +157,32 @@ struct PermissionsView: View {
                         : "Run ./scripts/setup_local_signing_cert.sh once in gemini-web-app. Every future hot update will auto-detect that certificate so macOS never re-prompts for permissions.",
                     tone: (signing?.isStableSigned == true) ? .positive : .neutral
                 )
+
+                if signing?.isStableSigned != true {
+                    let repoPath = upd?.repoPath ?? "~/Documents/DevProjects/gemini-web-app"
+                    let setupCmd = "cd \"\(repoPath)\" && ./scripts/setup_local_signing_cert.sh && ./scripts/bundle_app.sh --install"
+                    HStack(spacing: 10) {
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(setupCmd, forType: .string)
+                            copiedSigningCmd = true
+                            Task {
+                                try? await Task.sleep(for: .seconds(1.8))
+                                copiedSigningCmd = false
+                            }
+                        } label: {
+                            Label(copiedSigningCmd ? "Copied Command" : "Copy Signing Setup Command", systemImage: copiedSigningCmd ? "checkmark" : "doc.on.doc")
+                        }
+                        .buttonStyle(.geminiTonalCompact)
+
+                        Button {
+                            openTerminalWithCommand(setupCmd)
+                        } label: {
+                            Label("Run Setup in Terminal", systemImage: "terminal")
+                        }
+                        .buttonStyle(.geminiGhost)
+                    }
+                }
 
                 if let pageStr = upd?.releasePageURL, let pageURL = URL(string: pageStr) {
                     HStack(spacing: 10) {
@@ -273,5 +331,19 @@ struct PermissionsView: View {
                 }
             }
         }
+    }
+
+    private func openTerminalWithCommand(_ command: String) {
+        let escaped = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+        let script = """
+        tell application "Terminal"
+            activate
+            do script "\(escaped)"
+        end tell
+        """
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        proc.arguments = ["-e", script]
+        try? proc.run()
     }
 }

@@ -93,15 +93,33 @@ struct ModulesView: View {
                         Text("Applying action…")
                             .font(.system(size: 12.5))
                             .foregroundStyle(palette.textSecondary)
+                    } else if !mod.binaryInstalled {
+                        Button {
+                            Task { await store.installModuleCLI(mod.kind) }
+                        } label: {
+                            Label("Install \(mod.kind.displayName) CLI", systemImage: "arrow.down.circle")
+                        }
+                        .buttonStyle(.geminiPrimary)
+
+                        if mod.kind == .mcp {
+                            Button("View JSON Snippet") {
+                                showMCPSheet = true
+                            }
+                            .buttonStyle(.geminiGhost)
+                        }
                     } else if mod.kind == .mcp {
                         Button("Register in Clients") {
                             Task { await store.performModuleAction(.mcp, action: .install) }
                         }
                         .buttonStyle(.geminiPrimary)
-                        .disabled(!mod.binaryInstalled)
 
                         Button("Unregister") {
                             Task { await store.performModuleAction(.mcp, action: .uninstall) }
+                        }
+                        .buttonStyle(.geminiTonal)
+
+                        Button("Upgrade CLI") {
+                            Task { await store.installModuleCLI(.mcp) }
                         }
                         .buttonStyle(.geminiTonal)
 
@@ -115,7 +133,6 @@ struct ModulesView: View {
                                 Task { await store.performModuleAction(mod.kind, action: .install) }
                             }
                             .buttonStyle(.geminiPrimary)
-                            .disabled(!mod.binaryInstalled)
                         } else {
                             if mod.state == .running {
                                 Button("Restart") {
@@ -132,7 +149,6 @@ struct ModulesView: View {
                                     Task { await store.performModuleAction(mod.kind, action: .start) }
                                 }
                                 .buttonStyle(.geminiPrimary)
-                                .disabled(!mod.binaryInstalled)
                             }
 
                             Button("Uninstall", role: .destructive) {
@@ -142,6 +158,11 @@ struct ModulesView: View {
                         }
 
                         Spacer()
+
+                        Button("Upgrade CLI") {
+                            Task { await store.installModuleCLI(mod.kind) }
+                        }
+                        .buttonStyle(.geminiTonal)
 
                         if mod.kind == .api {
                             Button("Scheduler Settings") {

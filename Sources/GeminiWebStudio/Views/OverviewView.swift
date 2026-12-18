@@ -15,6 +15,10 @@ struct OverviewView: View {
                 heroSection(palette: palette)
                 kpiGrid
 
+                if let buckets = store.quota?.buckets, buckets.count > 1 {
+                    quotaBucketsStrip(buckets: buckets, palette: palette)
+                }
+
                 if let health = store.health, health.isDegraded {
                     let reasons = health.degradedReasons ?? []
                     SectionCard(
@@ -168,15 +172,17 @@ struct OverviewView: View {
                 return err
             }
             var parts: [String] = []
-            if let tier = store.quota?.tier, !tier.isEmpty { parts.append(tier.uppercased()) }
             if let pct = primaryBucket?.usagePercentage {
                 parts.append(String(format: "%.0f%% used", pct))
             }
-            if !primaryIsAICredits, let aiCredits = store.quota?.aiCreditsRemaining {
-                parts.append("AI \(Formatters.tokens(aiCredits))")
-            }
             if let reset = primaryBucket?.resetAt, !reset.isEmpty {
                 parts.append("Reset \(Formatters.shortReset(reset))")
+            }
+            if parts.isEmpty, let tier = store.quota?.tier, !tier.isEmpty {
+                parts.append(tier.uppercased())
+            }
+            if parts.isEmpty, !primaryIsAICredits, let aiCredits = store.quota?.aiCreditsRemaining {
+                parts.append("AI \(Formatters.tokens(aiCredits))")
             }
             return parts.isEmpty ? (store.quota?.error ?? "Quota summary") : parts.joined(separator: " · ")
         }()
@@ -224,6 +230,55 @@ struct OverviewView: View {
                 tone: (store.quota?.ok ?? false) ? .positive : .warning,
                 progress: quotaProgress
             )
+        }
+    }
+
+    private func quotaBucketsStrip(buckets: [QuotaBucket], palette: GeminiPalette) -> some View {
+        HStack(spacing: 12) {
+            ForEach(buckets.prefix(4)) { bucket in
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Text(bucket.label)
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                        Spacer()
+                        if let pct = bucket.usagePercentage {
+                            Text(String(format: "%.0f%%", pct))
+                                .font(.system(size: 11.5, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(pct > 85 ? palette.warning : palette.textTertiary)
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        if let rem = bucket.remaining, let lim = bucket.limit {
+                            Text("\(Formatters.tokens(rem)) / \(Formatters.tokens(lim))")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.textPrimary)
+                        } else if let rem = bucket.remaining {
+                            Text("\(Formatters.tokens(rem)) credits")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.textPrimary)
+                        }
+                        Spacer()
+                        if let reset = bucket.resetAt, !reset.isEmpty {
+                            Text(Formatters.shortReset(reset))
+                                .font(.system(size: 11))
+                                .foregroundStyle(palette.textTertiary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(palette.surface)
+                        .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 2)
+                )
+            }
         }
     }
 

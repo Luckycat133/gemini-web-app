@@ -201,4 +201,33 @@ final class UpdateServiceTests: XCTestCase {
         XCTAssertFalse(res.shouldRelaunch)
         XCTAssertTrue(res.message.contains("uncommitted"))
     }
+
+    func testInstallReleaseBinaryRejectsSHA256Mismatch() async throws {
+        let fakeZip = Data("not-a-real-zip".utf8)
+        let badSums = Data("0000000000000000000000000000000000000000000000000000000000000000  GeminiWebStudio-v0.2.0-macos-arm64.zip\n".utf8)
+        let service = UpdateService(
+            appBundlePath: "/tmp/Gemini Web Studio.app",
+            fetcher: { url, _ in
+                if url.lastPathComponent.contains("SHA256") {
+                    return (badSums, 200)
+                }
+                return (fakeZip, 200)
+            }
+        )
+
+        let res = await service.installReleaseBinary(
+            assetURL: URL(string: "https://example.com/GeminiWebStudio-v0.2.0-macos-arm64.zip")!,
+            assetName: "GeminiWebStudio-v0.2.0-macos-arm64.zip",
+            checksumURL: URL(string: "https://example.com/SHA256SUMS.txt")!,
+            versionLabel: "v0.2.0"
+        )
+        XCTAssertFalse(res.ok)
+        XCTAssertTrue(res.message.contains("SHA-256"))
+    }
+
+    func testCLIInstallSpecsMapAllModules() {
+        XCTAssertTrue(ModuleManager.cliPackageSpec(for: .api).contains("gemini-web-gateway"))
+        XCTAssertTrue(ModuleManager.cliPackageSpec(for: .mcp).contains("gemini-web-mcp"))
+        XCTAssertTrue(ModuleManager.cliPackageSpec(for: .approve).contains("gemini-auto-approver"))
+    }
 }

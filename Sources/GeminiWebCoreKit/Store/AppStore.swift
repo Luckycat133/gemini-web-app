@@ -42,6 +42,8 @@ public final class AppStore {
     public var updateStatus: AppUpdateStatus?
     public var isCheckingUpdates: Bool = false
     public var isUpdatingApp: Bool = false
+    public var updateStageText: String?
+    public var updateProgress: Double?
     public var lastError: String?
     public var lastBanner: String?
     public var lastUpdatedAt: Date?
@@ -507,11 +509,41 @@ public final class AppStore {
         }
     }
 
+    public func installModuleCLI(_ kind: ModuleKind) async {
+        guard !mutatingModules.contains(kind) else { return }
+        mutatingModules.insert(kind)
+        defer { mutatingModules.remove(kind) }
+        do {
+            let msg = try await moduleManager.installOrUpgradeCLI(kind: kind)
+            lastBanner = msg
+            lastError = nil
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+        }
+        await refreshModulesAndPermissions()
+    }
+
     public func installUpdateAndRelaunch(preferReleaseBinary: Bool = true) async -> Bool {
         guard !isUpdatingApp else { return false }
         isUpdatingApp = true
-        defer { isUpdatingApp = false }
-        let result = await updateService.applyUpdate(preferReleaseBinary: preferReleaseBinary, cachedStatus: updateStatus)
+        updateStageText = "Preparing update…"
+        updateProgress = 0.05
+        defer {
+            isUpdatingApp = false
+            updateStageText = nil
+            updateProgress = nil
+        }
+        let result = await updateService.applyUpdate(
+            preferReleaseBinary: preferReleaseBinary,
+            cachedStatus: updateStatus,
+            onProgress: { [weak self] stage, fraction in
+                Task { @MainActor [weak self] in
+                    self?.updateStageText = stage
+                    self?.updateProgress = fraction
+                }
+            }
+        )
         if result.ok {
             lastBanner = result.message
             lastError = nil
