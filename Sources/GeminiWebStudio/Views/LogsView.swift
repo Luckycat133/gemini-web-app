@@ -90,7 +90,7 @@ struct RequestsView: View {
                         label: modelFilter == "all" ? lang.text(zh: "全部模型", en: "All Models") : modelFilter,
                         palette: palette
                     ) {
-                        ForEach(["all", "auto", "hydrogen", "neon", "carbon", "argon"], id: \.self) { m in
+                        ForEach(["all", "auto", "helium", "neon", "carbon", "argon"], id: \.self) { m in
                             Button(m == "all" ? lang.text(zh: "全部模型", en: "All Models") : m) { modelFilter = m }
                         }
                     }
@@ -159,7 +159,9 @@ struct RequestsView: View {
         let filtered = sourceRows.filter { row in
             if modelFilter != "all" {
                 let rowModel = row.model.lowercased()
-                if rowModel != modelFilter && !rowModel.hasSuffix("-\(modelFilter)") {
+                let matchesCanonical = rowModel == modelFilter || rowModel.hasSuffix("-\(modelFilter)")
+                let matchesLegacyHydrogen = modelFilter == "helium" && (rowModel == "hydrogen" || rowModel.hasSuffix("-hydrogen"))
+                if !matchesCanonical && !matchesLegacyHydrogen {
                     return false
                 }
             }

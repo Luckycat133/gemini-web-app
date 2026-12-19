@@ -5,6 +5,15 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2026-12-19
+
+### Changed
+- **Gemini 4 Helium Adaptation (`OverviewView`, `LogsView`, `QueueSchedulerView`, tests, `bundle_app.sh`)**:
+  - Updated `modelColor` to match both `"helium"` and legacy `"hydrogen"` to `palette.blue`.
+  - Updated the `RequestsView` (`LogsView`) model filter dropdown from `hydrogen` to `helium` while keeping backward-compatible matching for older `"hydrogen"` telemetry records.
+  - Updated `QueueSchedulerView` concurrency helper copy (`helium & auto share open slots` / `helium 与 auto 共享开放槽位`).
+  - Updated `Round1PolishTests` and `GatewayClientTests` fixtures to `gemini-4-helium` / `helium`, and bumped `scripts/bundle_app.sh` to `0.4.1` (build `6`).
+
 ## [0.4.0] - 2026-12-19
 
 ### Changed

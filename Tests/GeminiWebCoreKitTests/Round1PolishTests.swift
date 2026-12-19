@@ -71,7 +71,7 @@ final class Round1PolishTests: XCTestCase {
             XCTAssertEqual(url.path, "/v1/models")
             let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
             let json = """
-            {"data":[{"id":"gemini-4-neon"},{"id":"gemini-4-hydrogen"}]}
+            {"data":[{"id":"gemini-4-neon"},{"id":"gemini-4-helium"}]}
             """
             return (response, Data(json.utf8))
         }
@@ -79,7 +79,7 @@ final class Round1PolishTests: XCTestCase {
 
         let client = GatewayClient(baseURL: URL(string: "http://127.0.0.1:18090")!, session: session)
         let models = try await client.fetchModels()
-        XCTAssertEqual(models, ["gemini-4-neon", "gemini-4-hydrogen"])
+        XCTAssertEqual(models, ["gemini-4-neon", "gemini-4-helium"])
     }
 
     @MainActor
@@ -99,7 +99,7 @@ final class Round1PolishTests: XCTestCase {
                   "client_initialized":true,"auth_status":"ready",
                   "web_task_approvals_enabled":true,"task_approval_watcher_running":true,"task_prefer_conversation_allow":true,
                   "mac_app_approvals_enabled":false,"chat_only":true,"automatic_transport_fallback":false,"temporary_chat":true,
-                  "process_session_models":["auto","carbon","hydrogen","neon"],"process_session_max_prompt_bytes":700000,"process_session_cooldowns":{},
+                  "process_session_models":["auto","carbon","helium","neon"],"process_session_max_prompt_bytes":700000,"process_session_cooldowns":{},
                   "auth_required":false,"prompt_cache_ttl_seconds":3600,"sticky_sessions":1,"sticky_chats":1,"sticky_hits":0,"sticky_misses":1,
                   "concurrency":{"max":6,"active":0,"queued":0,"rejected":0}
                 }
@@ -107,7 +107,7 @@ final class Round1PolishTests: XCTestCase {
                 return (response, Data(json.utf8))
             case "/v1/models":
                 let json = """
-                {"data":[{"id":"gemini-4-neon"},{"id":"gemini-4-hydrogen"},{"id":"gemini-4-carbon"},{"id":"gemini-4-argon"}]}
+                {"data":[{"id":"gemini-4-neon"},{"id":"gemini-4-helium"},{"id":"gemini-4-carbon"},{"id":"gemini-4-argon"}]}
                 """
                 return (response, Data(json.utf8))
             default:

@@ -358,7 +358,7 @@ final class GatewayClientTests: XCTestCase {
           "chat_only": true,
           "automatic_transport_fallback": false,
           "temporary_chat": true,
-          "process_session_models": ["carbon", "hydrogen", "neon"],
+          "process_session_models": ["carbon", "helium", "neon"],
           "process_session_max_prompt_bytes": 700000,
           "process_session_cooldowns": {},
           "auth_required": false,

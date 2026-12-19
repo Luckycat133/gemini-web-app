@@ -502,7 +502,7 @@ struct OverviewView: View {
         else if key.hasPrefix("gemini-") { key = String(key.dropFirst("gemini-".count)) }
         switch key {
         case "auto": return palette.warning
-        case "hydrogen": return palette.blue
+        case "helium", "hydrogen": return palette.blue
         case "neon": return palette.purple
         case "carbon", "argon": return palette.positive
         default: return palette.blue

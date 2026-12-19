@@ -125,8 +125,8 @@ struct QueueSchedulerView: View {
                     }
                     Text(
                         lang.text(
-                            zh: "hydrogen 与 auto 共享开放槽位；neon（默认 3）与 carbon（默认 2）运行在独立的按模型并发通道中。",
-                            en: "hydrogen & auto share open slots while neon (default 3) and carbon (default 2) run in dedicated per-model lanes."
+                            zh: "helium 与 auto 共享开放槽位；neon（默认 3）与 carbon（默认 2）运行在独立的按模型并发通道中。",
+                            en: "helium & auto share open slots while neon (default 3) and carbon (default 2) run in dedicated per-model lanes."
                         )
                     )
                     .font(.system(size: 12))
