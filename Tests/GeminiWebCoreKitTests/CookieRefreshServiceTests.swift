@@ -89,7 +89,24 @@ final class CookieRefreshServiceTests: XCTestCase {
         XCTAssertFalse(redacted.ok)
         XCTAssertTrue(redacted.error?.contains("redacted") == true)
 
-        for token in ["__Secure-3PSID=abc", "Set-Cookie: foo=bar", "SAPISID=xyz", "SNlM0e=tok"] {
+        for token in [
+            "__Secure-3PSID=abc",
+            "Set-Cookie: foo=bar",
+            "SAPISID=xyz",
+            "SNlM0e=tok",
+            "cookie=session_val",
+            "authorization Bearer tok_123",
+            "x-goog-api-key: AIzaSecretKey",
+            "%5F%5FSecure-1PSID%3Dsecret_encoded",
+            "__Secure-1PSIDTS=ts_val",
+            "__Secure-1PSIDCC=cc_val",
+            "SID=s_val",
+            "HSID=h_val",
+            "SSID=ss_val",
+            "APISID=a_val",
+            String(repeating: "a", count: 210) + " __Secure-1PSID=late_secret",
+            "token_blob=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+        ] {
             let s = """
             #!/bin/sh
             echo 'failed: \(token)' >&2

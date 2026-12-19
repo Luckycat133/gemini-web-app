@@ -384,25 +384,54 @@ public struct CookieRefreshService: Sendable {
         return (cachePath, errorMessage)
     }
 
+    private static func decodePercentEncodedIfNeeded(_ raw: String) -> String {
+        guard raw.contains("%") else { return raw }
+        let normalized = raw.replacingOccurrences(of: "+", with: " ")
+        return normalized.removingPercentEncoding ?? raw
+    }
+
     private static func sanitizeErrorSnippet(_ raw: String) -> String {
         let singleLine = raw
             .replacingOccurrences(of: "\r", with: " ")
             .replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let lower = singleLine.lowercased()
-        let sensitiveTokens = [
+        let decodedSingleLine = Self.decodePercentEncodedIfNeeded(singleLine)
+        let candidates = [singleLine.lowercased(), decodedSingleLine.lowercased()]
+
+        let sensitiveSubstrings = [
             "__secure-1psid",
+            "__secure-1psidts",
+            "__secure-1psidcc",
             "__secure-3psid",
+            "cookie=",
             "cookie:",
-            "set-cookie:",
+            "set-cookie",
+            "authorization",
+            "bearer",
+            "x-goog-api-key",
             "sapisid",
             "snlm0e",
-            "authorization:",
-            "bearer ",
+            "sid=",
+            "hsid=",
+            "ssid=",
+            "apisid=",
         ]
-        if sensitiveTokens.contains(where: { lower.contains($0) }) {
+        if candidates.contains(where: { text in sensitiveSubstrings.contains(where: { text.contains($0) }) }) {
             return "Cookie refresh CLI failed (output redacted for privacy)"
         }
+
+        let rawAssignmentPatterns = [
+            #"(?i)\b[a-z0-9_.-]{2,}\s*=\s*[A-Za-z0-9_\-./+=%]{24,}"#, // raw long cookie/token assignment
+        ]
+        for candidate in candidates {
+            for pattern in rawAssignmentPatterns {
+                if let regex = try? NSRegularExpression(pattern: pattern),
+                   regex.firstMatch(in: candidate, range: NSRange(candidate.startIndex..., in: candidate)) != nil {
+                    return "Cookie refresh CLI failed (output redacted for privacy)"
+                }
+            }
+        }
+
         return String(singleLine.prefix(200))
     }
 

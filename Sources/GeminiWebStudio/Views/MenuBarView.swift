@@ -7,6 +7,7 @@ struct MenuBarView: View {
     @AppStorage("geminiStudioAppearance") private var appearanceRaw: String = GeminiAppearanceMode.system.rawValue
     @AppStorage("geminiStudioLanguage") private var languageRaw: String = AppLanguageMode.system.rawValue
     @State private var copiedEndpoint: Bool = false
+    @State private var copyResetTask: Task<Void, Never>? = nil
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var systemColorScheme
 
@@ -73,6 +74,10 @@ struct MenuBarView: View {
             .padding(16)
         }
         .frame(width: 344)
+        .onDisappear {
+            copyResetTask?.cancel()
+            copyResetTask = nil
+        }
         .environment(\.colorScheme, effectiveScheme)
         .preferredColorScheme(appearanceMode.preferredColorScheme)
         .environment(\.studioLang, lang)
@@ -360,8 +365,10 @@ struct MenuBarView: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(store.gatewayBaseURL, forType: .string)
                 copiedEndpoint = true
-                Task {
+                copyResetTask?.cancel()
+                copyResetTask = Task {
                     try? await Task.sleep(for: .seconds(1.5))
+                    guard !Task.isCancelled else { return }
                     copiedEndpoint = false
                 }
             } label: {
