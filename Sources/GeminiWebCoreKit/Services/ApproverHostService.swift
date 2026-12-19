@@ -26,6 +26,9 @@ public enum ApproverHostService {
         return nil
     }
 
+    public static let knownSubcommands: Set<String> = ["watch", "once", "doctor"]
+    private static let topLevelFlags: Set<String> = ["--help", "-h", "--version"]
+
     public static func parseArguments(
         _ arguments: [String],
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -56,6 +59,47 @@ public enum ApproverHostService {
         return (configPath, extraArgs)
     }
 
+    /// Builds forwarded `gemini-auto-approve` CLI arguments from `GeminiWebStudio --run-approver ...`.
+    /// Supports `watch` (default), `once`, `doctor`, and top-level `--help`/`--version` cleanly.
+    public static func buildForwardedArguments(
+        _ arguments: [String],
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> [String] {
+        let defaultConfig = defaultConfigURL(homeDirectory: homeDirectory).path
+        guard let flagIndex = arguments.firstIndex(of: "--run-approver") else {
+            return ["watch", "--config", defaultConfig]
+        }
+
+        let rawArgs = Array(arguments[(flagIndex + 1)...])
+        if let first = rawArgs.first, topLevelFlags.contains(first) {
+            return rawArgs
+        }
+
+        let subcommand: String
+        let remaining: [String]
+        if let first = rawArgs.first, knownSubcommands.contains(first) {
+            subcommand = first
+            remaining = Array(rawArgs.dropFirst())
+        } else {
+            subcommand = "watch"
+            remaining = rawArgs
+        }
+
+        let hasExplicitConfig = remaining.contains {
+            $0 == "--config" || $0.hasPrefix("--config=") || $0 == "--no-config"
+        }
+
+        var forwarded = [subcommand]
+        if !hasExplicitConfig {
+            if subcommand == "watch" || fileExists(defaultConfig) {
+                forwarded += ["--config", defaultConfig]
+            }
+        }
+        forwarded += remaining
+        return forwarded
+    }
+
     public static func runApproverHostSync(
         arguments: [String] = CommandLine.arguments,
         homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
@@ -65,10 +109,9 @@ public enum ApproverHostService {
             return 127
         }
 
-        let parsed = parseArguments(arguments, homeDirectory: homeDirectory)
         let proc = Process()
         proc.executableURL = binaryURL
-        proc.arguments = ["watch", "--config", parsed.configPath] + parsed.extraArgs
+        proc.arguments = buildForwardedArguments(arguments, homeDirectory: homeDirectory)
 
         var env = ProcessInfo.processInfo.environment
         let pathEnv = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"

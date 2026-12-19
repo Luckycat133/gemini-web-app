@@ -406,8 +406,28 @@ public struct CookieRefreshService: Sendable {
         return String(singleLine.prefix(200))
     }
 
+    public static func formatHeadlessLogLine(for status: CookieRefreshStatus) -> String {
+        let ts = status.checkedAt ?? ISO8601DateFormatter().string(from: Date())
+        let mode = status.mode ?? "once"
+        let verified = status.verified ?? false
+        let pid = status.pid ?? Int(ProcessInfo.processInfo.processIdentifier)
+        var line = "[\(ts)] cookie-refresh mode=\(mode) ok=\(status.ok) verified=\(verified) pid=\(pid)"
+        if let err = status.error, !err.isEmpty {
+            line += " error=\(sanitizeErrorSnippet(err))"
+        }
+        return line
+    }
+
     public static func runOnceHeadlessSync() -> Int32 {
         let status = CookieRefreshService().runOnceSync(mode: "once")
+        let line = formatHeadlessLogLine(for: status) + "\n"
+        if status.ok {
+            fputs(line, stdout)
+            fflush(stdout)
+        } else {
+            fputs(line, stderr)
+            fflush(stderr)
+        }
         return status.ok ? 0 : 1
     }
 

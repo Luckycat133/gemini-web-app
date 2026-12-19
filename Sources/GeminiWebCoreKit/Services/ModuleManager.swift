@@ -256,6 +256,51 @@ public struct ModuleManager: Sendable {
         }
     }
 
+    public static let cookieRefreshLabel = "com.gemini-web-mcp.cookie-refresh"
+
+    public func cookieRefreshPlistURL() -> URL {
+        launchAgentsDirectory.appendingPathComponent("\(Self.cookieRefreshLabel).plist")
+    }
+
+    public func cookieRefreshLogURL() -> URL {
+        homeDirectory.appendingPathComponent(".local/state/crouter/logs/gemini-cookie-refresh.log")
+    }
+
+    /// Writes the on-demand `--once` cookie-refresh LaunchAgent plist with log output routed to
+    /// `~/.local/state/crouter/logs/gemini-cookie-refresh.log` instead of `/dev/null`.
+    public func writeCookieRefreshLaunchAgentPlist(to url: URL? = nil) throws {
+        let targetURL = url ?? cookieRefreshPlistURL()
+        guard let studioExec = studioExecutableURL else {
+            throw ModuleManagerError.commandFailed("Gemini Web Studio executable not found for cookie-refresh LaunchAgent.")
+        }
+        try FileManager.default.createDirectory(
+            at: targetURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        let logURL = cookieRefreshLogURL()
+        try FileManager.default.createDirectory(
+            at: logURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        let pathEnv = "\(binDirectory.path):/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        let dict: [String: Any] = [
+            "Label": Self.cookieRefreshLabel,
+            "ProgramArguments": [studioExec.path, "--once"],
+            "EnvironmentVariables": [
+                "HOME": homeDirectory.path,
+                "PATH": pathEnv,
+            ],
+            "LimitLoadToSessionType": "Aqua",
+            "ProcessType": "Background",
+            "RunAtLoad": false,
+            "KeepAlive": false,
+            "StandardOutPath": logURL.path,
+            "StandardErrorPath": logURL.path,
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
+        try data.write(to: targetURL, options: [.atomic])
+    }
+
     public func plistURL(for kind: ModuleKind) -> URL? {
         guard let label = kind.launchAgentLabel else { return nil }
         return launchAgentsDirectory.appendingPathComponent("\(label).plist")
