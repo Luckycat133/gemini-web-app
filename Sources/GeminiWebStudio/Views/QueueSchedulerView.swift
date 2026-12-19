@@ -98,83 +98,73 @@ struct QueueSchedulerView: View {
                 }
             }
         ) {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .top, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(lang.text(zh: "最大并发数", en: "Max Concurrency"))
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                        Spacer()
+                        Text("\(draftMaxConcurrency)")
+                            .font(.system(size: 18, weight: .light))
+                            .monospacedDigit()
+                            .foregroundStyle(palette.textPrimary)
+                    }
+                    HStack(spacing: 12) {
+                        Slider(
+                            value: Binding(
+                                get: { Double(draftMaxConcurrency) },
+                                set: { draftMaxConcurrency = Int($0.rounded()) }
+                            ),
+                            in: 1...16,
+                            step: 1
+                        )
+                        .tint(palette.blue)
+                        Stepper("", value: $draftMaxConcurrency, in: 1...16)
+                            .labelsHidden()
+                    }
+                    Text(
+                        lang.text(
+                            zh: "hydrogen 与 auto 共享开放槽位；neon（默认 3）与 carbon（默认 2）运行在独立的按模型并发通道中。",
+                            en: "hydrogen & auto share open slots while neon (default 3) and carbon (default 2) run in dedicated per-model lanes."
+                        )
+                    )
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.textTertiary)
+                }
+                .padding(.vertical, 12)
+
+                Divider().overlay(palette.dividerSubtle)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle(lang.text(zh: "无界 FIFO 队列", en: "Unbounded FIFO Queue"), isOn: $draftUnboundedQueue)
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
+                    if !draftUnboundedQueue {
                         HStack {
-                            Text(lang.text(zh: "最大并发数", en: "Max Concurrency"))
-                                .font(.system(size: 13.5, weight: .medium))
-                                .foregroundStyle(palette.textPrimary)
+                            Text(lang.text(zh: "最大队列长度", en: "Max Queue Size"))
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(palette.textSecondary)
                             Spacer()
-                            Text("\(draftMaxConcurrency)")
-                                .font(.system(size: 18, weight: .light))
+                            Stepper("\(draftMaxQueue)", value: $draftMaxQueue, in: 0...1000, step: 5)
                                 .monospacedDigit()
-                                .foregroundStyle(palette.textPrimary)
                         }
-                        HStack {
-                            Slider(
-                                value: Binding(
-                                    get: { Double(draftMaxConcurrency) },
-                                    set: { draftMaxConcurrency = Int($0.rounded()) }
-                                ),
-                                in: 1...16,
-                                step: 1
-                            )
-                            .tint(palette.blue)
-                            Stepper("", value: $draftMaxConcurrency, in: 1...16)
-                                .labelsHidden()
-                        }
+                    } else {
                         Text(
                             lang.text(
-                                zh: "hydrogen 与 auto 共享开放槽位；neon（默认 3）与 carbon（默认 2）运行在独立的按模型并发通道中。",
-                                en: "hydrogen & auto share open slots while neon (default 3) and carbon (default 2) run in dedicated per-model lanes."
+                                zh: "新请求按 FIFO 顺序平滑排队等待，避免出现 429 过载拒绝。",
+                                en: "Incoming requests wait cleanly in FIFO order with zero 429 overload rejections."
                             )
                         )
                         .font(.system(size: 12))
                         .foregroundStyle(palette.textTertiary)
                     }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(palette.glassStroke, lineWidth: 0.5)
-                    )
-
-                    VStack(alignment: .leading, spacing: 10) {
-                        Toggle(lang.text(zh: "无界 FIFO 队列", en: "Unbounded FIFO Queue"), isOn: $draftUnboundedQueue)
-                            .font(.system(size: 13.5, weight: .medium))
-                            .foregroundStyle(palette.textPrimary)
-                        if !draftUnboundedQueue {
-                            HStack {
-                                Text(lang.text(zh: "最大队列长度", en: "Max Queue Size"))
-                                    .font(.system(size: 12.5))
-                                    .foregroundStyle(palette.textSecondary)
-                                Spacer()
-                                Stepper("\(draftMaxQueue)", value: $draftMaxQueue, in: 0...1000, step: 5)
-                                    .monospacedDigit()
-                            }
-                        } else {
-                            Text(
-                                lang.text(
-                                    zh: "新请求按 FIFO 顺序平滑排队等待，避免出现 429 过载拒绝。",
-                                    en: "Incoming requests wait cleanly in FIFO order with zero 429 overload rejections."
-                                )
-                            )
-                            .font(.system(size: 12))
-                            .foregroundStyle(palette.textTertiary)
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .strokeBorder(palette.glassStroke, lineWidth: 0.5)
-                    )
                 }
+                .padding(.vertical, 12)
 
-                HStack(spacing: 14) {
+                Divider().overlay(palette.dividerSubtle)
+
+                HStack(alignment: .center, spacing: 14) {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 10) {
                             Text(lang.text(zh: "排队超时（秒）", en: "Queue Timeout (s)"))
@@ -228,6 +218,7 @@ struct QueueSchedulerView: View {
                         }
                     }
                 }
+                .padding(.top, 12)
             }
         }
     }
@@ -238,7 +229,7 @@ struct QueueSchedulerView: View {
         let queued = store.queue?.queued ?? []
         return SectionCard(
             title: lang.text(zh: "实时请求队列", en: "Live Request Queue"),
-            subtitle: lang.text(zh: "每 2 秒自动刷新", en: "Auto-refreshed every 2 seconds"),
+            subtitle: lang.text(zh: "前台实时刷新 · 后台自动降频", en: "Live in foreground · low-power in background"),
             trailing: {
                 if let conc = store.queue?.concurrency {
                     HStack(spacing: 8) {
@@ -333,13 +324,7 @@ struct QueueSchedulerView: View {
                     .monospacedDigit()
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
-        )
+        .padding(.vertical, 10)
     }
 
     private func formatTTL(_ ttl: Int) -> String {

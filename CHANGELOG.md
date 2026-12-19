@@ -5,6 +5,16 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-19
+
+### Changed
+- **Monochrome Liquid Glass Redesign (aligned with native macOS `Gemini.app`)**: Replaced the cold baby-blue Light Mode sidebar, garish cobalt buttons, and heavy drop-shadow nested boxes with neutral `#F5F5F7` sidebar, neutral `#E5E5EA` active capsule, pure `#FFFFFF` Light canvas (retaining the midnight-indigo radial aurora exclusively in Dark Mode), near-black `#1C1C1E` primary ink pills, compact sidebar footer controls, and tight ~94pt `KPICard` tiles.
+- **Flat Hairline Architecture across all 5 views**: Eliminated nested box-inside-box clutter in `OverviewView`, `QueueSchedulerView`, `ModulesView`, `LogsView`, and `PermissionsView`, replacing micro-boxes with crisp `0.5pt` hairline-separated rows, aligned equal-height scheduler controls, compact inline module metadata, and a slim single-row permission setup strip.
+- **Complete Bilingual Parity**: Localized previously untranslated `launchd` and MCP client registration status strings in `ModulesView` and updated `QueueSchedulerView` refresh subtitle to reflect adaptive foreground/background cadence.
+
+### Fixed
+- **Prevented downgrade prompt on newer local builds (`PermissionsView`)**: Semver comparison (`UpdateService.compareSemver`) now shows a primary hot-update CTA only when `latest > current`, a quiet tonal reinstall when `latest == current`, and a clean `"Up to Date"` / `"已是最新"` badge with no reinstall/downgrade button when running a newer build.
+
 ## [0.2.6] - 2026-12-19
 
 ### Changed

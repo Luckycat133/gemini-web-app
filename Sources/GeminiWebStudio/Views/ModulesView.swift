@@ -59,30 +59,35 @@ struct ModulesView: View {
                 StatusBadge(text: badgeText(mod.state), tone: badgeTone(mod.state))
             }
         ) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) {
-                    infoTile(
-                        lang.text(zh: "可执行文件", en: "Binary"),
-                        mod.binaryPath ?? lang.text(zh: "未在 ~/.local/bin 中找到", en: "Not found in ~/.local/bin"),
-                        palette: palette
-                    )
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 8) {
                     if let version = mod.version, !version.isEmpty {
-                        infoTile(lang.text(zh: "版本", en: "Version"), version, palette: palette)
+                        Text(lang.text(zh: "版本 \(version)", en: "Version \(version)"))
                     }
                     if let pid = mod.pid {
-                        infoTile("PID", "\(pid)", palette: palette)
+                        Text("PID \(String(pid))")
+                            .monospacedDigit()
                     }
                     if let label = mod.kind.launchAgentLabel {
-                        infoTile(
-                            "LaunchAgent",
-                            mod.serviceInstalled ? label : lang.text(zh: "未安装", en: "Not installed"),
-                            palette: palette
+                        Text(
+                            mod.serviceInstalled
+                                ? label
+                                : lang.text(zh: "LaunchAgent 未安装", en: "LaunchAgent not installed")
                         )
                     }
                 }
+                .font(.system(size: 12))
+                .foregroundStyle(palette.textSecondary)
+
+                Text(mod.binaryPath ?? lang.text(zh: "未在 ~/.local/bin 中找到可执行文件", en: "Binary not found in ~/.local/bin"))
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(palette.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
 
                 if let detail = mod.detail, !detail.isEmpty {
-                    Text(detail)
+                    Text(localizeModuleDetail(detail))
                         .font(.system(size: 12.5))
                         .foregroundStyle(palette.textSecondary)
                 }
@@ -102,6 +107,8 @@ struct ModulesView: View {
                         }
                     }
                 }
+
+                Divider().overlay(palette.dividerSubtle)
 
                 HStack(spacing: 10) {
                     if isBusy {
@@ -385,30 +392,27 @@ struct ModulesView: View {
                 StatusBadge(text: badgeLabel, tone: tone)
             }
         ) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) {
-                    infoTile(
-                        lang.text(zh: "宿主服务", en: "Hosted In"),
-                        lang.text(zh: "API 网关", en: "API Gateway"),
-                        palette: palette
-                    )
-                    infoTile(
-                        lang.text(zh: "活跃网页任务", en: "Active Web Tasks"),
-                        snap.map { "\($0.activeTasks)" } ?? "—",
-                        palette: palette
-                    )
-                    infoTile(
-                        lang.text(zh: "本次会话已批准", en: "Approved (Session)"),
-                        snap.map { "\($0.approvedTotal)" } ?? "—",
-                        palette: palette
-                    )
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Text(lang.text(zh: "宿主：API 网关", en: "Host: API Gateway"))
+                    Text("·")
+                    Text(lang.text(zh: "活跃任务 \(snap.map { "\($0.activeTasks)" } ?? "—")", en: "Active \(snap.map { "\($0.activeTasks)" } ?? "—")"))
+                        .monospacedDigit()
+                    Text("·")
+                    Text(lang.text(zh: "本次已批准 \(snap.map { "\($0.approvedTotal)" } ?? "—")", en: "Approved \(snap.map { "\($0.approvedTotal)" } ?? "—")"))
+                        .monospacedDigit()
                     if let lastScan = snap?.lastScanAt {
-                        infoTile(lang.text(zh: "上次扫描", en: "Last Scan"), Formatters.clockTime(lastScan), palette: palette)
+                        Text("·")
+                        Text(lang.text(zh: "上次扫描 \(Formatters.clockTime(lastScan))", en: "Last scan \(Formatters.clockTime(lastScan))"))
                     }
                     if let lastErr = snap?.lastError, !lastErr.isEmpty {
-                        infoTile(lang.text(zh: "最近错误", en: "Last Error"), lastErr, palette: palette)
+                        Text("·")
+                        Text(localizeModuleDetail(lastErr))
+                            .foregroundStyle(palette.warning)
                     }
                 }
+                .font(.system(size: 12))
+                .foregroundStyle(palette.textSecondary)
 
                 if let recent = snap?.recentApprovals, !recent.isEmpty {
                     HStack(spacing: 8) {
@@ -420,6 +424,8 @@ struct ModulesView: View {
                         }
                     }
                 }
+
+                Divider().overlay(palette.dividerSubtle)
 
                 HStack(spacing: 20) {
                     Toggle(
@@ -478,6 +484,22 @@ struct ModulesView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(palette.glassStroke, lineWidth: 0.5)
         )
+    }
+
+    private func localizeModuleDetail(_ detail: String) -> String {
+        guard lang.isChinese else { return detail }
+        if detail == "Managed by launchd (KeepAlive)" {
+            return "由 launchd 托管（KeepAlive 自动保活）"
+        }
+        if let regex = try? NSRegularExpression(pattern: #"^Registered in (\d+) of (\d+) detected MCP client\(s\)$"#),
+           let match = regex.firstMatch(in: detail, range: NSRange(detail.startIndex..., in: detail)),
+           let registeredRange = Range(match.range(at: 1), in: detail),
+           let totalRange = Range(match.range(at: 2), in: detail) {
+            return "已在 \(totalRange.isEmpty ? "0" : String(detail[totalRange])) 个已检测 MCP 客户端中注册 \(String(detail[registeredRange])) 个"
+        }
+        return detail
+            .replacingOccurrences(of: "Managed by launchd (KeepAlive)", with: "由 launchd 托管（KeepAlive 自动保活）")
+            .replacingOccurrences(of: "detected MCP client(s)", with: "个已检测 MCP 客户端")
     }
 
     private func moduleTitle(_ kind: ModuleKind) -> String {

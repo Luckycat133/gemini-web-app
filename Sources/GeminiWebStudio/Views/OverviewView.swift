@@ -12,7 +12,7 @@ struct OverviewView: View {
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 16) {
                 heroSection(palette: palette)
                 kpiGrid
 
@@ -76,18 +76,18 @@ struct OverviewView: View {
             return "Gemini Web Studio"
         }()
 
-        return VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(greetingTitle)
-                    .font(.system(size: 32, weight: .light))
-                    .foregroundStyle(palette.textPrimary)
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(palette.textStrong)
                 Text(
                     lang.text(
                         zh: "本地 Anthropic & OpenAI 兼容网关，支持实时队列调度、模块编排与一键热更新。",
                         en: "Anthropic & OpenAI local gateway with real-time queue control, module orchestration, and one-click hot updates."
                     )
                 )
-                .font(.system(size: 14.5, weight: .regular))
+                .font(.system(size: 13, weight: .regular))
                 .foregroundStyle(palette.textSecondary)
             }
 
@@ -154,81 +154,50 @@ struct OverviewView: View {
         let axOK = store.permissions?.accessibilityTrusted ?? store.isPermissionGranted(.accessibility)
         let fdaOK = store.permissions?.chromeCookiesReadable ?? store.isPermissionGranted(.fullDiskAccess)
         if !axOK || !fdaOK {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .top, spacing: 14) {
-                    Image(systemName: "shield.lefthalf.filled.badge.checkmark")
-                        .font(.system(size: 22))
-                        .foregroundStyle(palette.blue)
-                        .padding(.top, 1)
+            HStack(spacing: 10) {
+                Image(systemName: "shield.lefthalf.filled.badge.checkmark")
+                    .font(.system(size: 15))
+                    .foregroundStyle(palette.textSecondary)
 
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(
-                            lang.text(
-                                zh: "完成 macOS 权限批准，永久固定原生自动批准（无需 cua-driver）",
-                                en: "Complete macOS permission setup for native auto-approval (no cua-driver)"
-                            )
-                        )
-                        .font(.system(size: 13.5, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
+                Text(
+                    lang.text(
+                        zh: "完成 macOS 权限批准以启用原生自动批准",
+                        en: "Approve macOS permissions for native auto-approval"
+                    )
+                )
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(palette.textPrimary)
+                .lineLimit(1)
 
-                        Text(
-                            lang.text(
-                                zh: "点击按钮将打开系统设置并在底部停靠拖拽条，直接向上拖入列表即可。",
-                                en: "Clicking opens System Settings with a docked bottom drag bar — just drag straight up into the list."
-                            )
-                        )
-                        .font(.system(size: 12.5, weight: .regular))
-                        .foregroundStyle(palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 6)
+
+                if !axOK {
+                    Button {
+                        PermissionGuideWindowController.shared.present(kind: .accessibility, store: store)
+                    } label: {
+                        Text(lang.text(zh: "批准辅助功能", en: "Grant Accessibility"))
                     }
-                    Spacer(minLength: 0)
+                    .buttonStyle(.geminiPrimaryCompact)
                 }
 
-                HStack(spacing: 8) {
-                    StatusBadge(
-                        text: axOK
-                            ? lang.text(zh: "辅助功能 ✓", en: "Accessibility ✓")
-                            : lang.text(zh: "辅助功能 待批准", en: "Accessibility Pending"),
-                        tone: axOK ? .positive : .warning
-                    )
-                    StatusBadge(
-                        text: fdaOK
-                            ? lang.text(zh: "完全磁盘访问 ✓", en: "Full Disk Access ✓")
-                            : lang.text(zh: "完全磁盘访问 待批准", en: "Full Disk Access Pending"),
-                        tone: fdaOK ? .positive : .neutral
-                    )
-
-                    Spacer(minLength: 8)
-
-                    if !axOK {
-                        Button {
-                            PermissionGuideWindowController.shared.present(kind: .accessibility, store: store)
-                        } label: {
-                            Label(lang.text(zh: "批准辅助功能", en: "Grant Accessibility"), systemImage: "hand.draw")
-                        }
-                        .buttonStyle(.geminiPrimaryCompact)
+                if !fdaOK {
+                    Button {
+                        PermissionGuideWindowController.shared.present(kind: .fullDiskAccess, store: store)
+                    } label: {
+                        Text(lang.text(zh: "批准完全磁盘访问", en: "Grant Full Disk Access"))
                     }
-
-                    if !fdaOK {
-                        Button {
-                            PermissionGuideWindowController.shared.present(kind: .fullDiskAccess, store: store)
-                        } label: {
-                            Label(lang.text(zh: "批准完全磁盘访问", en: "Grant Full Disk Access"), systemImage: "hand.draw")
-                        }
-                        .buttonStyle(.geminiPrimaryCompact)
-                    }
+                    .buttonStyle(.geminiTonalCompact)
                 }
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            .padding(.horizontal, 14)
+            .frame(height: 48)
             .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(palette.surface)
-                    .shadow(color: palette.cardShadowColor, radius: 12, x: 0, y: 3)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
             )
         }
     }
@@ -332,15 +301,15 @@ struct OverviewView: View {
             return store.health.map { "v\($0.version) · \(uptimeText)" } ?? uptimeText
         }()
 
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 14), count: 4), spacing: 14) {
-            MetricCard(
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
+            KPICard(
                 title: lang.text(zh: "本地网关", en: "Gateway"),
                 value: gatewayValue,
                 subtitle: gatewaySubtitle,
                 symbol: "waveform.path.ecg",
                 tone: gatewayTone
             )
-            MetricCard(
+            KPICard(
                 title: lang.text(zh: "并发与队列", en: "Concurrency"),
                 value: activeStr,
                 subtitle: queueSub,
@@ -348,7 +317,7 @@ struct OverviewView: View {
                 tone: (conc?.queued ?? 0) > 0 ? .accent : .neutral,
                 progress: concProgress
             )
-            MetricCard(
+            KPICard(
                 title: lang.text(zh: "会话粘性缓存", en: "Sticky Cache"),
                 value: stickyRate,
                 subtitle: stickySub,
@@ -356,7 +325,7 @@ struct OverviewView: View {
                 tone: .accent,
                 progress: stickyProgress
             )
-            MetricCard(
+            KPICard(
                 title: lang.text(zh: "账号配额", en: "Account Quota"),
                 value: quotaVal,
                 subtitle: quotaSub,
@@ -368,9 +337,16 @@ struct OverviewView: View {
     }
 
     private func quotaBucketsStrip(buckets: [QuotaBucket], palette: GeminiPalette) -> some View {
-        HStack(spacing: 12) {
-            ForEach(buckets.prefix(4)) { bucket in
-                VStack(alignment: .leading, spacing: 5) {
+        let shown = Array(buckets.prefix(4))
+        return HStack(spacing: 0) {
+            ForEach(Array(shown.enumerated()), id: \.element.id) { idx, bucket in
+                if idx > 0 {
+                    Rectangle()
+                        .fill(palette.dividerSubtle)
+                        .frame(width: 0.5)
+                        .padding(.vertical, 10)
+                }
+                VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(Self.localizedBucketLabel(bucket.label, isChinese: lang.isChinese))
                             .font(.system(size: 11.5, weight: .medium))
@@ -405,19 +381,18 @@ struct OverviewView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.vertical, 11)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .fill(palette.surface)
-                        .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 2)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .strokeBorder(palette.glassStroke, lineWidth: 0.6)
-                )
             }
         }
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(palette.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+        )
     }
 
     private func modelBreakdownCard(palette: GeminiPalette) -> some View {
@@ -441,12 +416,20 @@ struct OverviewView: View {
         ) {
             if let byModel = store.stats?.byModel, !byModel.isEmpty {
                 let maxReqs = max(1, byModel.values.map(\.requestsTotal).max() ?? 1)
-                VStack(spacing: 16) {
-                    ForEach(byModel.sorted(by: { $0.key < $1.key }), id: \.key) { model, counters in
-                        VStack(alignment: .leading, spacing: 8) {
+                let sorted = byModel.sorted(by: { $0.key < $1.key })
+                VStack(spacing: 0) {
+                    ForEach(Array(sorted.enumerated()), id: \.element.key) { idx, entry in
+                        let model = entry.key
+                        let counters = entry.value
+                        if idx > 0 {
+                            Rectangle()
+                                .fill(palette.dividerSubtle)
+                                .frame(height: 0.5)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 10) {
                                 Text(model.lowercased().hasPrefix("gemini-") ? model : "gemini-4-\(model)")
-                                    .font(.system(size: 14, weight: .medium))
+                                    .font(.system(size: 13.5, weight: .medium))
                                     .foregroundStyle(palette.textPrimary)
                                 StatusBadge(
                                     text: lang.text(
@@ -462,7 +445,7 @@ struct OverviewView: View {
                                         en: "avg \(Formatters.duration(ms: counters.avgLatencyMs))"
                                     )
                                 )
-                                .font(.system(size: 12.5))
+                                .font(.system(size: 12))
                                 .monospacedDigit()
                                 .foregroundStyle(palette.textSecondary)
                                 Text(
@@ -471,7 +454,7 @@ struct OverviewView: View {
                                         en: "in \(Formatters.tokens(counters.inputTokensEst)) · out \(Formatters.tokens(counters.outputTokensEst)) · cached \(Formatters.tokens(counters.cachedTokensEst))"
                                     )
                                 )
-                                .font(.system(size: 12))
+                                .font(.system(size: 11.5))
                                 .monospacedDigit()
                                 .foregroundStyle(palette.textTertiary)
                             }
@@ -479,14 +462,15 @@ struct OverviewView: View {
                                 let fraction = CGFloat(counters.requestsTotal) / CGFloat(maxReqs)
                                 ZStack(alignment: .leading) {
                                     Capsule()
-                                        .fill(palette.surfaceChip)
+                                        .fill(palette.dividerSubtle)
                                     Capsule()
                                         .fill(modelColor(model, palette: palette))
                                         .frame(width: max(10, geo.size.width * fraction))
                                 }
                             }
-                            .frame(height: 6)
+                            .frame(height: 3.5)
                         }
+                        .padding(.vertical, 11)
                     }
                 }
             } else {

@@ -2,7 +2,20 @@
 
 **Gemini Web Studio** (`gemini-web-app`) is a native macOS 14+ SwiftUI desktop app and menu bar hub for the Gemini Web ecosystem. It replaces standalone cookie-refresh helpers with a unified control center for installing and configuring modular services (`api` / `mcp` / `approve`), tuning the live gateway queue and scheduler, monitoring usage and high-readability logs, and managing macOS permissions with a System Settings-docked drag bar.
 
-![Gemini Web Studio Dark UI](docs/assets/studio-dark.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
+  <img alt="Gemini Web Studio Light & Dark UI" src="docs/assets/studio-light.png">
+</picture>
+
+<details>
+<summary>View both Light & Dark themes</summary>
+
+| Light Mode (Monochrome Liquid Glass) | Dark Mode (Midnight Obsidian Glass) |
+| :---: | :---: |
+| ![Light Mode](docs/assets/studio-light.png) | ![Dark Mode](docs/assets/studio-dark.png) |
+
+</details>
 
 ## Install Prebuilt macOS App (Recommended)
 

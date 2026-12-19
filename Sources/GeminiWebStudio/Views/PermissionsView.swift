@@ -43,7 +43,13 @@ struct PermissionsView: View {
         let upd = store.updateStatus
         let signing = upd?.signing
         let hasBinaryRelease = upd?.canHotUpdateBinary == true
-        let hasUpdate = upd?.updateAvailable == true
+        let semverComparison: Int? = {
+            guard let current = upd?.currentVersion, let latest = upd?.latestVersion, !latest.isEmpty else { return nil }
+            return UpdateService.compareSemver(latest, current)
+        }()
+        let hasUpdate = upd?.updateAvailable == true || (semverComparison.map { $0 > 0 } ?? false)
+        let isExactSameRelease = !hasUpdate && (semverComparison == 0)
+        let isNewerThanPublishedRelease = !hasUpdate && (semverComparison.map { $0 < 0 } ?? false)
 
         return SectionCard(
             title: lang.text(zh: "软件更新与热更新通道", en: "Software Updates & Hot-Update Channel"),
@@ -70,36 +76,79 @@ struct PermissionsView: View {
                     .buttonStyle(.geminiTonal)
                     .disabled(store.isCheckingUpdates || store.isUpdatingApp)
 
-                    Button {
-                        Task {
-                            let shouldTerminate = await store.installUpdateAndRelaunch(preferReleaseBinary: true)
-                            if shouldTerminate {
-                                NSApp.terminate(nil)
+                    if hasUpdate {
+                        Button {
+                            Task {
+                                let shouldTerminate = await store.installUpdateAndRelaunch(preferReleaseBinary: true)
+                                if shouldTerminate {
+                                    NSApp.terminate(nil)
+                                }
+                            }
+                        } label: {
+                            if store.isUpdatingApp {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Label(
+                                    hasBinaryRelease
+                                        ? lang.text(zh: "热更新 \(upd?.latestTag ?? "")", en: "Hot Update \(upd?.latestTag ?? "")")
+                                        : lang.text(zh: "更新并重启", en: "Update & Relaunch"),
+                                    systemImage: "arrow.down.circle"
+                                )
                             }
                         }
-                    } label: {
-                        if store.isUpdatingApp {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Label(
-                                hasUpdate
-                                    ? (hasBinaryRelease
-                                        ? lang.text(zh: "热更新 \(upd?.latestTag ?? "")", en: "Hot Update \(upd?.latestTag ?? "")")
-                                        : lang.text(zh: "更新并重启", en: "Update & Relaunch"))
-                                    : (hasBinaryRelease
-                                        ? lang.text(zh: "重装 \(upd?.latestTag ?? "发行版")", en: "Reinstall \(upd?.latestTag ?? "Release")")
-                                        : lang.text(zh: "从源码重建", en: "Rebuild from Source")),
-                                systemImage: "arrow.down.circle"
-                            )
+                        .buttonStyle(.geminiPrimary)
+                        .disabled(store.isUpdatingApp)
+                    } else if isExactSameRelease && hasBinaryRelease {
+                        Button {
+                            Task {
+                                let shouldTerminate = await store.installUpdateAndRelaunch(preferReleaseBinary: true)
+                                if shouldTerminate {
+                                    NSApp.terminate(nil)
+                                }
+                            }
+                        } label: {
+                            if store.isUpdatingApp {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Label(
+                                    lang.text(zh: "重新安装", en: "Reinstall"),
+                                    systemImage: "arrow.clockwise"
+                                )
+                            }
                         }
+                        .buttonStyle(.geminiTonal)
+                        .disabled(store.isUpdatingApp)
+                    } else if isNewerThanPublishedRelease {
+                        StatusBadge(
+                            text: lang.text(zh: "已是最新", en: "Up to Date"),
+                            tone: .positive
+                        )
+                    } else if !hasBinaryRelease {
+                        Button {
+                            Task {
+                                let shouldTerminate = await store.installUpdateAndRelaunch(preferReleaseBinary: true)
+                                if shouldTerminate {
+                                    NSApp.terminate(nil)
+                                }
+                            }
+                        } label: {
+                            if store.isUpdatingApp {
+                                ProgressView().controlSize(.small)
+                            } else {
+                                Label(
+                                    lang.text(zh: "从源码重建", en: "Rebuild from Source"),
+                                    systemImage: "arrow.down.circle"
+                                )
+                            }
+                        }
+                        .buttonStyle(.geminiPrimary)
+                        .disabled(store.isUpdatingApp)
                     }
-                    .buttonStyle(.geminiPrimary)
-                    .disabled(store.isUpdatingApp)
                 }
             }
         ) {
-            VStack(alignment: .leading, spacing: 10) {
-                GeminiStatusRow(
+            VStack(alignment: .leading, spacing: 0) {
+                flatStatusRow(
                     title: hasUpdate
                         ? (hasBinaryRelease
                             ? lang.text(zh: "发现新版本 \(upd?.latestTag ?? "")", en: "New Release \(upd?.latestTag ?? "") Available")
@@ -108,7 +157,7 @@ struct PermissionsView: View {
                             + (upd?.currentCommit.map { " (\($0))" } ?? ""),
                     detail: {
                         if let err = upd?.errorMessage { return err }
-                        if let u = upd, u.updateAvailable {
+                        if let u = upd, hasUpdate {
                             var parts: [String] = []
                             if let summary = u.latestSummary, !summary.isEmpty { parts.append(summary) }
                             if let sz = u.releaseAssetSize { parts.append(Formatters.bytes(sz)) }
@@ -119,6 +168,12 @@ struct PermissionsView: View {
                                 ? lang.text(zh: "准备就绪，可立即下载并重启。", en: "Ready to download and relaunch.")
                                 : parts.joined(separator: " · ")
                         }
+                        if isNewerThanPublishedRelease, let tag = upd?.latestTag {
+                            return lang.text(
+                                zh: "当前运行构建高于已发布的 GitHub Releases 版本 \(tag)，无需降级。",
+                                en: "Running build is newer than the latest published GitHub Release \(tag)."
+                            )
+                        }
                         if let tag = upd?.latestTag, hasBinaryRelease {
                             return lang.text(zh: "已是 GitHub Releases 最新版本 \(tag)", en: "Up to date with GitHub Releases \(tag)")
                         }
@@ -127,25 +182,22 @@ struct PermissionsView: View {
                             en: "Up to date · Checked against GitHub Releases & origin/main"
                         )
                     }(),
-                    tone: upd?.errorMessage != nil ? .warning : (hasUpdate ? .accent : .positive)
+                    tone: upd?.errorMessage != nil ? .warning : (hasUpdate ? .accent : .positive),
+                    palette: palette
                 )
 
                 if let notes = upd?.releaseNotes, !notes.isEmpty, hasUpdate {
+                    Divider().overlay(palette.dividerSubtle)
                     Text(notes)
                         .font(.system(size: 12.5))
                         .foregroundStyle(palette.textSecondary)
                         .lineLimit(5)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .strokeBorder(palette.glassStroke.opacity(0.6), lineWidth: 0.5)
-                        )
+                        .padding(.vertical, 10)
                 }
 
                 if store.isUpdatingApp, let stage = store.updateStageText {
+                    Divider().overlay(palette.dividerSubtle)
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(stage)
@@ -171,17 +223,13 @@ struct PermissionsView: View {
                         }
                         .frame(height: 6)
                     }
-                    .padding(.horizontal, 14)
                     .padding(.vertical, 12)
-                    .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(palette.glassStroke.opacity(0.6), lineWidth: 0.5)
-                    )
                 }
 
+                Divider().overlay(palette.dividerSubtle)
+
                 let trustedAuthority = signing?.authority ?? lang.text(zh: "受信任证书", en: "Trusted")
-                GeminiStatusRow(
+                flatStatusRow(
                     title: (signing?.isStableSigned == true)
                         ? lang.text(zh: "持久化代码签名已启用", en: "Persistent Code Signing Active")
                         : lang.text(zh: "临时签名（更新后权限会重置）", en: "Ad-hoc Signed (Permissions Reset on Update)"),
@@ -194,7 +242,8 @@ struct PermissionsView: View {
                             zh: "在 gemini-web-app 中运行一次 ./scripts/setup_local_signing_cert.sh，此后每次热更新都会自动复用该证书，不再反复弹窗授权。",
                             en: "Run ./scripts/setup_local_signing_cert.sh once in gemini-web-app. Every future hot update will auto-detect that certificate so macOS never re-prompts for permissions."
                         ),
-                    tone: (signing?.isStableSigned == true) ? .positive : .neutral
+                    tone: (signing?.isStableSigned == true) ? .positive : .neutral,
+                    palette: palette
                 )
 
                 if signing?.isStableSigned != true {
@@ -226,6 +275,7 @@ struct PermissionsView: View {
                         }
                         .buttonStyle(.geminiGhost)
                     }
+                    .padding(.top, 8)
                 }
 
                 if let pageStr = upd?.releasePageURL, let pageURL = URL(string: pageStr) {
@@ -248,7 +298,7 @@ struct PermissionsView: View {
                             .disabled(store.isUpdatingApp)
                         }
                     }
-                    .padding(.top, 2)
+                    .padding(.top, 10)
                 }
             }
         }
@@ -276,8 +326,9 @@ struct PermissionsView: View {
                 .disabled(store.isRefreshingCookies)
             }
         ) {
-            VStack(alignment: .leading, spacing: 10) {
-                GeminiStatusRow(
+            let palette = GeminiPalette(scheme: colorScheme)
+            VStack(alignment: .leading, spacing: 0) {
+                flatStatusRow(
                     title: lang.text(zh: "已验证 Cookie 缓存", en: "Verified Cookie Cache"),
                     detail: perms?.cookieCacheModifiedAt.map {
                         lang.text(
@@ -285,9 +336,11 @@ struct PermissionsView: View {
                             en: "Updated \(Formatters.relativeTime($0, lang: lang))"
                         )
                     } ?? lang.text(zh: "尚未发现缓存的浏览器会话。", en: "No cached browser session found yet."),
-                    tone: (perms?.cookieCacheFresh ?? false) ? .positive : .warning
+                    tone: (perms?.cookieCacheFresh ?? false) ? .positive : .warning,
+                    palette: palette
                 )
-                GeminiStatusRow(
+                Divider().overlay(palette.dividerSubtle)
+                flatStatusRow(
                     title: lang.text(zh: "Chrome 配置文件访问", en: "Chrome Profile Access"),
                     detail: (perms?.chromeCookiesReadable ?? false)
                         ? lang.text(
@@ -298,20 +351,23 @@ struct PermissionsView: View {
                             zh: "受 macOS 隐私保护限制，批准完全磁盘访问权限后即可无感读取。",
                             en: "Chrome cookies are protected by macOS privacy controls until you approve Full Disk Access."
                         ),
-                    tone: (perms?.chromeCookiesReadable ?? false) ? .positive : .neutral
+                    tone: (perms?.chromeCookiesReadable ?? false) ? .positive : .neutral,
+                    palette: palette
                 )
                 if let receipt = perms?.lastCookieRefresh {
                     let modeVal = receipt.mode ?? "once"
                     let verifiedVal = (receipt.verified ?? false)
                         ? lang.text(zh: "是", en: "true")
                         : lang.text(zh: "否", en: "false")
-                    GeminiStatusRow(
+                    Divider().overlay(palette.dividerSubtle)
+                    flatStatusRow(
                         title: lang.text(zh: "最近一次刷新回执", en: "Last Refresh Receipt"),
                         detail: lang.text(
                             zh: "\(receipt.checkedAt ?? "未知") · 模式 \(modeVal) · 已校验 \(verifiedVal)",
                             en: "\(receipt.checkedAt ?? "unknown") · mode=\(modeVal) · verified=\(verifiedVal)"
                         ) + (receipt.error.map { " · \($0)" } ?? ""),
-                        tone: receipt.ok ? .positive : .warning
+                        tone: receipt.ok ? .positive : .warning,
+                        palette: palette
                     )
                 }
                 HStack(spacing: 10) {
@@ -328,6 +384,7 @@ struct PermissionsView: View {
                     }
                     .buttonStyle(.geminiGhost)
                 }
+                .padding(.top, 10)
             }
         }
     }
@@ -379,8 +436,8 @@ struct PermissionsView: View {
                 }
             }
         ) {
-            VStack(alignment: .leading, spacing: 10) {
-                GeminiStatusRow(
+            VStack(alignment: .leading, spacing: 0) {
+                flatStatusRow(
                     title: lang.text(zh: "1. 持久化代码签名", en: "1. Persistent Signing"),
                     detail: signingOK
                         ? lang.text(
@@ -391,9 +448,11 @@ struct PermissionsView: View {
                             zh: "当前为临时签名 — 重新构建后权限可能重置，建议配置持久化证书。",
                             en: "Ad-hoc signed — permissions may reset on rebuild unless signed with a persistent certificate."
                         ),
-                    tone: signingOK ? .positive : .neutral
+                    tone: signingOK ? .positive : .neutral,
+                    palette: palette
                 )
-                GeminiStatusRow(
+                Divider().overlay(palette.dividerSubtle)
+                flatStatusRow(
                     title: lang.text(zh: "2. 辅助功能", en: "2. Accessibility"),
                     detail: axOK
                         ? lang.text(
@@ -404,9 +463,11 @@ struct PermissionsView: View {
                             zh: "尚未批准 — 点击「批准辅助功能」弹出底部拖拽条，直接向上拖入列表即可。",
                             en: "Not granted yet — click Grant Accessibility to open the docked drag bar and drag straight up."
                         ),
-                    tone: axOK ? .positive : .warning
+                    tone: axOK ? .positive : .warning,
+                    palette: palette
                 )
-                GeminiStatusRow(
+                Divider().overlay(palette.dividerSubtle)
+                flatStatusRow(
                     title: lang.text(zh: "3. 完全磁盘访问", en: "3. Full Disk Access"),
                     detail: fdaOK
                         ? lang.text(
@@ -417,9 +478,11 @@ struct PermissionsView: View {
                             zh: "尚未批准 — 点击「批准完全磁盘访问」弹出底部拖拽条，启用无感 Cookie 刷新。",
                             en: "Not granted yet — click Grant Full Disk Access to open the docked drag bar for seamless cookie refresh."
                         ),
-                    tone: fdaOK ? .positive : .neutral
+                    tone: fdaOK ? .positive : .neutral,
+                    palette: palette
                 )
-                GeminiStatusRow(
+                Divider().overlay(palette.dividerSubtle)
+                flatStatusRow(
                     title: lang.text(zh: "4. 自动批准托管模式", en: "4. Approver Host Mode"),
                     detail: usingStudioHost
                         ? lang.text(
@@ -430,10 +493,10 @@ struct PermissionsView: View {
                             zh: "外部 CLI / cua-driver 回退模式 — 批准辅助功能后即可切换为原生托管。",
                             en: "External CLI / cua-driver fallback — switch to Native Studio Host after granting Accessibility."
                         ),
-                    tone: usingStudioHost ? .positive : .neutral
+                    tone: usingStudioHost ? .positive : .neutral,
+                    palette: palette
                 )
-                Divider()
-                    .padding(.vertical, 2)
+                Divider().overlay(palette.dividerSubtle)
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(lang.text(zh: "开机自动启动 Studio", en: "Launch Studio at Login"))
@@ -461,6 +524,7 @@ struct PermissionsView: View {
                     .toggleStyle(.switch)
                     .labelsHidden()
                 }
+                .padding(.vertical, 10)
             }
         }
     }
@@ -493,8 +557,9 @@ struct PermissionsView: View {
                 }
             }
         ) {
-            VStack(alignment: .leading, spacing: 10) {
-                GeminiStatusRow(
+            let palette = GeminiPalette(scheme: colorScheme)
+            VStack(alignment: .leading, spacing: 0) {
+                flatStatusRow(
                     title: lang.text(zh: "Studio 应用辅助功能", en: "Studio App Accessibility"),
                     detail: isTrusted
                         ? lang.text(
@@ -510,14 +575,17 @@ struct PermissionsView: View {
                                 zh: "此应用包尚未获批。建议先运行一次 setup_local_signing_cert.sh，确保更新后权限持久保留。",
                                 en: "Not granted yet for this app bundle. Sign once with setup_local_signing_cert.sh so grants persist across updates."
                             )),
-                    tone: isTrusted ? .positive : .neutral
+                    tone: isTrusted ? .positive : .neutral,
+                    palette: palette
                 )
-                GeminiStatusRow(
+                Divider().overlay(palette.dividerSubtle)
+                flatStatusRow(
                     title: lang.text(zh: "Gemini.app 进程状态", en: "Gemini.app Process"),
                     detail: (perms?.geminiAppRunning ?? false)
                         ? lang.text(zh: "com.google.GeminiMacOS 正在此 Mac 上运行。", en: "com.google.GeminiMacOS is active on this Mac.")
                         : lang.text(zh: "使用原生 Mac 确认扫描时请启动 Gemini.app。", en: "Launch Gemini.app when using native Mac confirmation scanning."),
-                    tone: (perms?.geminiAppRunning ?? false) ? .positive : .neutral
+                    tone: (perms?.geminiAppRunning ?? false) ? .positive : .neutral,
+                    palette: palette
                 )
             }
         }
@@ -576,6 +644,38 @@ struct PermissionsView: View {
                 }
             }
         }
+    }
+
+    private func flatStatusRow(
+        title: String,
+        detail: String,
+        tone: StatusTone,
+        palette: GeminiPalette
+    ) -> some View {
+        let (symbol, color): (String, Color) = switch tone {
+        case .positive: ("checkmark.circle.fill", palette.positive)
+        case .warning: ("exclamationmark.circle.fill", palette.warning)
+        case .negative: ("xmark.circle.fill", palette.negative)
+        case .accent: ("arrow.up.circle.fill", palette.blue)
+        case .neutral: ("circle.dashed", palette.textTertiary)
+        }
+        return HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 14))
+                .foregroundStyle(color)
+                .padding(.top, 1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
+                Text(detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 10)
     }
 
     private func openTerminalWithCommand(_ command: String) {

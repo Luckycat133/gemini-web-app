@@ -62,8 +62,13 @@ struct ContentView: View {
         HStack(spacing: 0) {
             if sidebarVisible {
                 sidebarView(palette: palette, lang: lang)
-                    .frame(width: 234)
+                    .frame(width: 220)
                     .background(palette.sidebar)
+                    .overlay(alignment: .trailing) {
+                        Rectangle()
+                            .fill(palette.dividerSubtle)
+                            .frame(width: 0.5)
+                    }
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
 
@@ -227,34 +232,39 @@ struct ContentView: View {
                 .padding(.bottom, 10)
             }
 
-            // Compact Language + Appearance switchers
-            VStack(spacing: 6) {
-                HStack(spacing: 2) {
+            // Single sleek footer row: language menu + appearance icon switcher
+            HStack(spacing: 6) {
+                Menu {
                     ForEach(AppLanguageMode.allCases) { mode in
-                        let active = languageMode == mode
                         Button {
                             withAnimation(.spring(response: 0.25, dampingFraction: 0.86)) {
                                 languageRaw = mode.rawValue
                             }
                         } label: {
-                            HStack(spacing: 3) {
-                                if mode == .system {
-                                    Image(systemName: "globe")
-                                        .font(.system(size: 10.5))
-                                }
+                            if languageMode == mode {
+                                Label(mode.shortLabel(in: lang), systemImage: "checkmark")
+                            } else {
                                 Text(mode.shortLabel(in: lang))
-                                    .font(.system(size: 11, weight: active ? .medium : .regular))
                             }
-                            .foregroundStyle(active ? palette.textStrong : palette.textSecondary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 25)
-                            .background(active ? palette.pillActive : Color.clear, in: Capsule())
                         }
-                        .buttonStyle(.plain)
                     }
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "globe")
+                            .font(.system(size: 10.5))
+                        Text(languageMode.shortLabel(in: lang))
+                            .font(.system(size: 11, weight: .medium))
+                    }
+                    .foregroundStyle(palette.textSecondary)
+                    .padding(.horizontal, 8)
+                    .frame(height: 26)
+                    .background(palette.surfaceChip, in: Capsule())
+                    .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.5))
                 }
-                .padding(2.5)
-                .background(palette.surfaceChip, in: Capsule())
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+
+                Spacer(minLength: 0)
 
                 HStack(spacing: 2) {
                     ForEach(GeminiAppearanceMode.allCases) { mode in
@@ -264,81 +274,67 @@ struct ContentView: View {
                                 appearanceRaw = mode.rawValue
                             }
                         } label: {
-                            HStack(spacing: 3.5) {
-                                Image(systemName: mode.symbol)
-                                    .font(.system(size: 10.5, weight: active ? .medium : .regular))
-                                Text(mode.label(in: lang))
-                                    .font(.system(size: 11, weight: active ? .medium : .regular))
-                            }
-                            .foregroundStyle(active ? palette.textStrong : palette.textSecondary)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 25)
-                            .background(active ? palette.pillActive : Color.clear, in: Capsule())
+                            Image(systemName: mode.symbol)
+                                .font(.system(size: 11, weight: active ? .medium : .regular))
+                                .foregroundStyle(active ? palette.textStrong : palette.textTertiary)
+                                .frame(width: 26, height: 22)
+                                .background(active ? palette.pillActive : Color.clear, in: Capsule())
                         }
                         .buttonStyle(.plain)
+                        .help(mode.label(in: lang))
                     }
                 }
-                .padding(2.5)
+                .padding(2)
                 .background(palette.surfaceChip, in: Capsule())
+                .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.5))
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 14)
+            .padding(.bottom, 10)
 
             // Gemini.app-style bottom account / gateway footer
             let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
             let dotColor: Color = !store.isGatewayOnline ? palette.negative : (isDegraded ? palette.warning : palette.positive)
             let tierText = store.quota?.tier?.uppercased()
 
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 10) {
-                    ZStack {
-                        Circle()
-                            .fill(palette.surfaceChip)
-                            .frame(width: 32, height: 32)
-                        GeminiSparkleView(size: 15)
-                        Circle()
-                            .fill(dotColor)
-                            .frame(width: 8, height: 8)
-                            .overlay(Circle().stroke(palette.sidebar, lineWidth: 1.5))
-                            .offset(x: 11, y: 11)
-                    }
-
-                    VStack(alignment: .leading, spacing: 1.5) {
-                        Text(
-                            !store.isGatewayOnline
-                                ? lang.text(zh: "网关离线", en: "Gateway Offline")
-                                : (isDegraded ? lang.text(zh: "网关降级", en: "Gateway Degraded") : lang.text(zh: "网关在线", en: "Gateway Online"))
-                        )
-                        .font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
-                        .lineLimit(1)
-
-                        HStack(spacing: 5) {
-                            if let v = store.health?.version {
-                                Text("v\(v)")
-                            }
-                            if let tier = tierText, !tier.isEmpty {
-                                Text("·")
-                                Text(tier)
-                                    .foregroundStyle(palette.blue)
-                            }
-                        }
-                        .font(.system(size: 11, weight: .regular))
-                        .foregroundStyle(palette.textSecondary)
-                    }
-                    Spacer()
+            HStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .fill(palette.surfaceChip)
+                        .frame(width: 26, height: 26)
+                    GeminiSparkleView(size: 13)
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: 6.5, height: 6.5)
+                        .overlay(Circle().stroke(palette.sidebar, lineWidth: 1.5))
+                        .offset(x: 9, y: 9)
                 }
 
-                TimelineView(.periodic(from: .now, by: 5)) { context in
-                    let rel = Formatters.relativeTime(store.lastUpdatedAt, relativeTo: context.date, lang: lang)
-                    Text(lang.text(zh: "已同步 · \(rel)", en: "Synced · \(rel)"))
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(palette.textTertiary)
-                        .padding(.leading, 42)
+                Text(
+                    !store.isGatewayOnline
+                        ? lang.text(zh: "网关离线", en: "Offline")
+                        : (isDegraded ? lang.text(zh: "网关降级", en: "Degraded") : lang.text(zh: "网关在线", en: "Online"))
+                )
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.textPrimary)
+                .lineLimit(1)
+
+                Spacer(minLength: 0)
+
+                HStack(spacing: 4) {
+                    if let v = store.health?.version {
+                        Text("v\(v)")
+                    }
+                    if let tier = tierText, !tier.isEmpty {
+                        Text("·")
+                        Text(tier)
+                    }
                 }
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(palette.textTertiary)
+                .lineLimit(1)
             }
             .padding(.horizontal, 14)
-            .padding(.bottom, 16)
+            .padding(.bottom, 14)
         }
     }
 
@@ -360,22 +356,19 @@ struct ContentView: View {
 
             Spacer()
 
-            // Native Gemini.app-style floating glass top-right control cluster
-            HStack(spacing: 6) {
+            // Top-right floating Liquid Glass circular icon cluster + restrained status pill
+            HStack(spacing: 8) {
                 Button {
                     Task { await store.refreshCookiesNow() }
                 } label: {
                     if store.isRefreshingCookies {
                         ProgressView().controlSize(.small)
-                            .frame(width: 28, height: 28)
+                            .frame(width: 34, height: 34)
                     } else {
                         Image(systemName: "key.radiowaves.forward")
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
-                            .frame(width: 28, height: 28)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GeminiIconCircleButtonStyle())
                 .disabled(store.isRefreshingCookies)
                 .help(lang.text(zh: "刷新浏览器 Cookie", en: "Refresh Browser Cookies"))
 
@@ -383,24 +376,17 @@ struct ContentView: View {
                     Task { await store.refreshAll() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
-                        .frame(width: 28, height: 28)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GeminiIconCircleButtonStyle())
                 .help(lang.text(zh: "立即刷新状态", en: "Refresh Now"))
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(palette.surfaceChip, in: Capsule())
-            .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.5))
 
-            StatusBadge(
-                text: !store.isGatewayOnline
-                    ? lang.text(zh: "离线", en: "Offline")
-                    : (isDegraded ? lang.text(zh: "需关注", en: "Degraded") : lang.text(zh: "已连接", en: "Connected")),
-                tone: !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
-            )
+                StatusBadge(
+                    text: !store.isGatewayOnline
+                        ? lang.text(zh: "离线", en: "Offline")
+                        : (isDegraded ? lang.text(zh: "需关注", en: "Degraded") : lang.text(zh: "已连接", en: "Connected")),
+                    tone: !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
+                )
+            }
         }
         .padding(.horizontal, 28)
         .padding(.top, 14)

@@ -260,8 +260,11 @@ struct LogsView: View {
                 )
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(filtered) { req in
+                    LazyVStack(spacing: 0) {
+                        ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, req in
+                            if idx > 0 {
+                                Divider().overlay(palette.dividerSubtle)
+                            }
                             let isExpanded = expandedRequestID == req.id
                             let inTokens = Formatters.tokens(req.inputTokensEst)
                             let outTokens = Formatters.tokens(req.outputTokensEst)
@@ -369,25 +372,14 @@ struct LogsView: View {
                                         }
                                         .buttonStyle(.geminiTonalCompact)
                                     }
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
-                                    .background(palette.surfaceHero.opacity(0.65), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                            .strokeBorder(palette.glassStroke, lineWidth: 0.5)
-                                    )
+                                    .padding(.top, 4)
                                 }
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 11)
-                            .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
-                            )
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 12)
                         }
                     }
-                    .padding(16)
+                    .padding(.vertical, 8)
                 }
             }
         }
@@ -431,8 +423,12 @@ struct LogsView: View {
                 )
             } else {
                 ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(filtered.reversed()) { entry in
+                    LazyVStack(spacing: 0) {
+                        let reversed = Array(filtered.reversed())
+                        ForEach(Array(reversed.enumerated()), id: \.element.id) { idx, entry in
+                            if idx > 0 {
+                                Divider().overlay(palette.dividerSubtle)
+                            }
                             HStack(alignment: .top, spacing: 10) {
                                 if let ts = entry.timestamp {
                                     Text(ts)
@@ -452,16 +448,11 @@ struct LogsView: View {
                                 }
                                 Spacer(minLength: 0)
                             }
-                            .padding(.horizontal, 14)
+                            .padding(.horizontal, 18)
                             .padding(.vertical, 10)
-                            .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
-                            )
                         }
                     }
-                    .padding(16)
+                    .padding(.vertical, 8)
                 }
             }
         }
