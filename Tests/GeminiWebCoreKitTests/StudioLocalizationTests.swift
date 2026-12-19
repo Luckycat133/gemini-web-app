@@ -94,6 +94,25 @@ struct StudioLocalizationTests {
     }
 
     @Test
+    func perLanguageTablesStayAlignedAcrossExactKeysAndPatternRegexes() {
+        let referenceKeys = Set(StudioLocalizationCatalog.zhHantExact.keys)
+        let regexes = StudioLocalizationCatalog.patternRegexes
+        #expect(Set(regexes).count == regexes.count, "Duplicate pattern regexes")
+
+        for lang in [ResolvedStudioLanguage.zhHant, .ja, .ko, .es] {
+            let exact = StudioLocalizationCatalog.exactTable(for: lang) ?? [:]
+            let patterns = StudioLocalizationCatalog.patternTable(for: lang) ?? [:]
+            #expect(Set(exact.keys) == referenceKeys, "\(lang.rawValue) exact keys drifted")
+            #expect(Set(patterns.keys) == Set(regexes), "\(lang.rawValue) pattern keys drifted")
+            #expect(!exact.values.contains { $0.trimmingCharacters(in: .whitespaces).isEmpty })
+            #expect(!patterns.values.contains { $0.trimmingCharacters(in: .whitespaces).isEmpty })
+        }
+        #expect(StudioLocalizationCatalog.exactTranslations.count == referenceKeys.count)
+        #expect(StudioLocalizationCatalog.exactTable(for: .en) == nil)
+        #expect(StudioLocalizationCatalog.exactTable(for: .zhHans) == nil)
+    }
+
+    @Test
     func interpolatedRuntimeStringsTranslateCleanlyAcrossAllSixLanguages() {
         let samples: [(zh: String, en: String, preservedTokens: [String])] = [
             ("更新至 v0.4.4", "Update v0.4.4", ["v0.4.4"]),

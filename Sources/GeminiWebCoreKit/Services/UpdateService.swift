@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 public struct CodeSigningStatus: Sendable, Equatable {
@@ -287,123 +286,23 @@ public final class UpdateService: @unchecked Sendable {
     // MARK: - Pure Parsers (Unit-Tested)
 
     public static func compareSemver(_ lhs: String, _ rhs: String) -> Int {
-        func parts(_ raw: String) -> [Int] {
-            var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if s.hasPrefix("v") || s.hasPrefix("V") {
-                s.removeFirst()
-            }
-            if let dash = s.firstIndex(of: "-") {
-                s = String(s[..<dash])
-            }
-            return s.split(separator: ".").map { Int($0) ?? 0 }
-        }
-        let a = parts(lhs)
-        let b = parts(rhs)
-        let n = max(a.count, b.count)
-        for i in 0..<n {
-            let av = i < a.count ? a[i] : 0
-            let bv = i < b.count ? b[i] : 0
-            if av != bv {
-                return av < bv ? -1 : 1
-            }
-        }
-        return 0
+        UpdatePackageVerifier.compareSemver(lhs, rhs)
     }
 
     public static func parseGitHubReleaseJSON(_ data: Data) -> ParsedGitHubRelease? {
-        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tag = obj["tag_name"] as? String, !tag.isEmpty else {
-            return nil
-        }
-        let version = (tag.hasPrefix("v") || tag.hasPrefix("V")) ? String(tag.dropFirst()) : tag
-        let title = (obj["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let notes = (obj["body"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let htmlURL = obj["html_url"] as? String
-        let assets = (obj["assets"] as? [[String: Any]]) ?? []
-
-        var zipName: String?
-        var zipURL: String?
-        var zipSize: Int64?
-        var checksumURL: String?
-
-        // Prefer arm64/universal zip matching macOS Apple Silicon, else any .zip asset.
-        let zipAssets = assets.filter {
-            let name = ($0["name"] as? String ?? "").lowercased()
-            return name.hasSuffix(".zip")
-        }
-        let preferredZip = zipAssets.first(where: {
-            let n = ($0["name"] as? String ?? "").lowercased()
-            return n.contains("universal") || n.contains("arm64") || n.contains("macos")
-        }) ?? zipAssets.first
-
-        if let preferredZip {
-            zipName = preferredZip["name"] as? String
-            zipURL = preferredZip["browser_download_url"] as? String
-            if let sz = preferredZip["size"] as? NSNumber {
-                zipSize = sz.int64Value
-            }
-        }
-        if let shaAsset = assets.first(where: {
-            let n = ($0["name"] as? String ?? "").lowercased()
-            return n.contains("sha256") || n.hasSuffix(".sha256")
-        }) {
-            checksumURL = shaAsset["browser_download_url"] as? String
-        }
-
-        return ParsedGitHubRelease(
-            tagName: tag,
-            version: version,
-            title: (title?.isEmpty == false ? title! : tag),
-            notes: notes,
-            htmlURL: htmlURL,
-            zipAssetName: zipName,
-            zipAssetURL: zipURL,
-            zipAssetSize: zipSize,
-            checksumURL: checksumURL
-        )
+        UpdatePackageVerifier.parseGitHubReleaseJSON(data)
     }
 
     public static func parseSHA256Sums(_ text: String, filename: String) -> String? {
-        for rawLine in text.split(whereSeparator: \.isNewline) {
-            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.isEmpty { continue }
-            let parts = line.split(maxSplits: 1, omittingEmptySubsequences: true, whereSeparator: { $0 == " " || $0 == "\t" })
-            guard parts.count == 2 else { continue }
-            let digest = String(parts[0]).lowercased()
-            var name = String(parts[1]).trimmingCharacters(in: .whitespaces)
-            if name.hasPrefix("*") { name.removeFirst() }
-            if name == filename || (name as NSString).lastPathComponent == filename {
-                if digest.count == 64 {
-                    return digest
-                }
-            }
-        }
-        return nil
+        UpdatePackageVerifier.parseSHA256Sums(text, filename: filename)
     }
 
     public static func sha256Hex(of data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        UpdatePackageVerifier.sha256Hex(of: data)
     }
 
     public static func parseCodeSigning(dvOutput: String, drOutput: String) -> CodeSigningStatus {
-        let lines = dvOutput.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-        let authorities = lines.compactMap { line -> String? in
-            guard line.hasPrefix("Authority=") else { return nil }
-            return String(line.dropFirst("Authority=".count))
-        }
-        let isAdhoc = lines.contains { $0 == "Signature=adhoc" } || authorities.isEmpty
-        let drLine = drOutput
-            .split(whereSeparator: \.isNewline)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { $0.contains("designated =>") }
-        let usesCDHashOnly = (drLine?.contains("cdhash") ?? false) && !(drLine?.contains("certificate") ?? false)
-        let stable = !isAdhoc && !usesCDHashOnly
-        let authorityLabel = authorities.first ?? (isAdhoc ? "Ad-hoc (resets TCC permissions on rebuild)" : "Unsigned")
-        return CodeSigningStatus(
-            isStableSigned: stable,
-            authority: authorityLabel,
-            designatedRequirement: drLine
-        )
+        UpdatePackageVerifier.parseCodeSigning(dvOutput: dvOutput, drOutput: drOutput)
     }
 
     // MARK: - Paths & Signing Detection
@@ -705,16 +604,12 @@ public final class UpdateService: @unchecked Sendable {
                 return UpdateApplyResult(ok: false, message: "Unzip failed: \(unzip.stderr)")
             }
 
-            guard let extractedApp = findAppBundle(in: extractDir) else {
+            guard let extractedApp = UpdatePackageVerifier.findAppBundle(in: extractDir) else {
                 return UpdateApplyResult(ok: false, message: "Downloaded archive did not contain Gemini Web Studio.app.")
             }
 
             // Validate bundle identifier before replacing installed app
-            let plistURL = extractedApp.appendingPathComponent("Contents/Info.plist")
-            guard let plistData = try? Data(contentsOf: plistURL),
-                  let plist = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any],
-                  let bid = plist["CFBundleIdentifier"] as? String,
-                  bid == Self.expectedBundleID else {
+            guard UpdatePackageVerifier.verifyBundleIdentifier(at: extractedApp, expectedBundleID: Self.expectedBundleID) else {
                 return UpdateApplyResult(ok: false, message: "Bundle identifier mismatch in downloaded update.")
             }
 
