@@ -134,6 +134,24 @@ struct SettingsView: View {
         }
     }
 
+    private var isDraftBaseURLValid: Bool {
+        AppStore.isValidGatewayURL(draftBaseURL)
+    }
+
+    private var hasUnsavedConnectionChanges: Bool {
+        draftBaseURL.trimmingCharacters(in: .whitespacesAndNewlines) != store.gatewayBaseURL
+            || draftAPIKey.trimmingCharacters(in: .whitespacesAndNewlines) != store.apiKey
+    }
+
+    private var currentStudioVersionFallback: String {
+        if Bundle.main.bundleIdentifier == UpdateService.expectedBundleID,
+           let bundleVer = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+           !bundleVer.isEmpty {
+            return bundleVer
+        }
+        return "0.4.2"
+    }
+
     private var connectionCard: some View {
         let palette = GeminiPalette(scheme: colorScheme)
         return SectionCard(
@@ -177,8 +195,22 @@ struct SettingsView: View {
                     .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.6))
                 }
                 HStack(spacing: 10) {
+                    if !isDraftBaseURLValid {
+                        Text(
+                            lang.text(
+                                zh: "地址必须以 http:// 或 https:// 开头并包含有效主机名",
+                                en: "URL must start with http:// or https:// and include a valid host"
+                            )
+                        )
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(palette.warning)
+                    }
                     Spacer()
                     Button {
+                        if hasUnsavedConnectionChanges && isDraftBaseURLValid {
+                            store.gatewayBaseURL = draftBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+                            store.apiKey = draftAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                        }
                         Task { await store.testGatewayConnection(isChinese: lang.isChinese) }
                     } label: {
                         if store.isTestingGateway {
@@ -191,7 +223,7 @@ struct SettingsView: View {
                         }
                     }
                     .buttonStyle(.geminiTonal)
-                    .disabled(store.isTestingGateway)
+                    .disabled(store.isTestingGateway || !isDraftBaseURLValid)
 
                     Button(lang.text(zh: "保存并应用", en: "Save & Apply")) {
                         store.gatewayBaseURL = draftBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -199,6 +231,7 @@ struct SettingsView: View {
                         Task { await store.refreshAll() }
                     }
                     .buttonStyle(.geminiPrimary)
+                    .disabled(!isDraftBaseURLValid)
                 }
             }
         }
@@ -300,7 +333,10 @@ struct SettingsView: View {
                         ? (hasBinaryRelease
                             ? lang.text(zh: "发现新版本 \(upd?.latestTag ?? "")", en: "New Release \(upd?.latestTag ?? "") Available")
                             : lang.text(zh: "发现新更新（落后 \(upd?.commitsBehind ?? 0) 个提交）", en: "Update Available (\(upd?.commitsBehind ?? 0) new commits)"))
-                        : lang.text(zh: "当前版本 \(upd?.currentVersion ?? "0.4.0")", en: "Version \(upd?.currentVersion ?? "0.4.0")")
+                        : lang.text(
+                            zh: "当前版本 \(upd?.currentVersion ?? currentStudioVersionFallback)",
+                            en: "Version \(upd?.currentVersion ?? currentStudioVersionFallback)"
+                        )
                             + (upd?.currentCommit.map { " (\($0))" } ?? ""),
                     detail: {
                         if let err = upd?.errorMessage { return err }

@@ -48,20 +48,20 @@ curl -s http://127.0.0.1:18090/health | jq .
 {
   "status": "ok",
   "service": "gemini-web-gateway",
-  "version": "0.1.9",
+  "version": "0.1.25",
   "client_initialized": true,
-  "auth_status": "ok",
+  "auth_status": "ready",
   "auth_reason": null,
   "web_task_approvals_enabled": true,
   "task_approval_watcher_running": true,
   "task_prefer_conversation_allow": true,
-  "mac_app_approver_version": "0.3.0",
+  "mac_app_approver_version": "0.1.9",
   "mac_app_approvals_enabled": true,
-  "mac_app_ax_backend": "swift",
+  "mac_app_ax_backend": "native",
   "chat_only": false,
   "automatic_transport_fallback": true,
   "temporary_chat": false,
-  "process_session_models": ["gemini-3-pro", "gemini-3-flash"],
+  "process_session_models": ["auto", "carbon", "helium", "neon"],
   "process_session_max_prompt_bytes": 65536,
   "process_session_cooldowns": {},
   "auth_required": false,
@@ -131,16 +131,28 @@ curl -s http://127.0.0.1:18090/v1/models \
   "object": "list",
   "data": [
     {
-      "id": "gemini-3-pro",
+      "id": "gemini-4-auto",
       "object": "model",
       "created": 1735689600,
-      "owned_by": "google"
+      "owned_by": "gemini-web-mcp"
     },
     {
-      "id": "gemini-3-flash",
+      "id": "gemini-4-helium",
       "object": "model",
       "created": 1735689600,
-      "owned_by": "google"
+      "owned_by": "gemini-web-mcp"
+    },
+    {
+      "id": "gemini-4-neon",
+      "object": "model",
+      "created": 1735689600,
+      "owned_by": "gemini-web-mcp"
+    },
+    {
+      "id": "gemini-4-carbon",
+      "object": "model",
+      "created": 1735689600,
+      "owned_by": "gemini-web-mcp"
     }
   ]
 }
@@ -218,7 +230,7 @@ curl -s http://127.0.0.1:18090/v1/gateway/queue \
     {
       "id": "req_01JXYZ...",
       "endpoint": "/v1/chat/completions",
-      "model": "gemini-3-pro",
+      "model": "gemini-4-helium",
       "thinking_level": "high",
       "state": "running",
       "enqueued_at": 1797379200.12,
@@ -231,7 +243,7 @@ curl -s http://127.0.0.1:18090/v1/gateway/queue \
     {
       "id": "req_01JXZ0...",
       "endpoint": "/v1/responses",
-      "model": "gemini-3-flash",
+      "model": "gemini-4-neon",
       "thinking_level": "none",
       "state": "queued",
       "enqueued_at": 1797379202.10,
@@ -281,7 +293,7 @@ curl -s http://127.0.0.1:18090/v1/gateway/config \
   "queue_timeout_seconds": 120.0,
   "temporary_chat": false,
   "prompt_cache_ttl_seconds": 900,
-  "process_session_models": ["gemini-3-pro", "gemini-3-flash"],
+  "process_session_models": ["auto", "carbon", "helium", "neon"],
   "process_session_max_prompt_bytes": 65536,
   "chat_only": false,
   "web_task_approvals_enabled": true,
@@ -356,7 +368,7 @@ curl -s http://127.0.0.1:18090/v1/gateway/stats \
 {
   "started_at": 1797375600.0,
   "uptime_seconds": 3600,
-  "version": "0.1.9",
+  "version": "0.1.25",
   "totals": {
     "requests_total": 42,
     "requests_ok": 40,
@@ -371,7 +383,7 @@ curl -s http://127.0.0.1:18090/v1/gateway/stats \
     "avg_latency_ms": 4652
   },
   "by_model": {
-    "gemini-3-pro": {
+    "gemini-4-helium": {
       "requests_total": 30,
       "requests_ok": 29,
       "requests_failed": 1,
@@ -412,13 +424,13 @@ Returns recent completed/failed request telemetry records from the in-memory rin
 - **Auth:** Required when `GEMINI_GATEWAY_API_KEY` is set.
 - **Query Parameters:**
   - `limit` (`integer`, optional): Maximum number of records to return (most recent first).
-  - `model` (`string`, optional): Filter by exact model ID (e.g., `gemini-3-pro`).
+  - `model` (`string`, optional): Filter by exact model ID (e.g., `gemini-4-helium`; legacy `hydrogen` aliases map to `helium`).
   - `status` (`string`, optional): Filter by status (e.g., `ok`, `error`).
 
 **Example Request:**
 
 ```bash
-curl -s "http://127.0.0.1:18090/v1/gateway/requests?limit=20&model=gemini-3-pro&status=ok" \
+curl -s "http://127.0.0.1:18090/v1/gateway/requests?limit=20&model=gemini-4-helium&status=ok" \
   -H "Authorization: Bearer $GEMINI_GATEWAY_API_KEY" | jq .
 ```
 
@@ -432,7 +444,7 @@ curl -s "http://127.0.0.1:18090/v1/gateway/requests?limit=20&model=gemini-3-pro&
       "id": "req_01JXYA...",
       "timestamp": 1797379180.44,
       "endpoint": "/v1/chat/completions",
-      "model": "gemini-3-pro",
+      "model": "gemini-4-helium",
       "thinking_level": "high",
       "transport": "process_session",
       "temporary": false,

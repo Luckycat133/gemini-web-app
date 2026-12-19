@@ -101,6 +101,14 @@ struct ContentView: View {
                             tone: .warning,
                             message: err,
                             palette: palette,
+                            actionTitle: (store.lastErrorRequiresSettings && selection != .settings)
+                                ? lang.text(zh: "前往设置", en: "Open Settings")
+                                : nil,
+                            action: {
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                    selection = .settings
+                                }
+                            },
                             dismiss: { store.clearError() }
                         )
                     }
@@ -409,6 +417,8 @@ struct ContentView: View {
         tone: StatusTone,
         message: String,
         palette: GeminiPalette,
+        actionTitle: String? = nil,
+        action: (() -> Void)? = nil,
         dismiss: @escaping () -> Void
     ) -> some View {
         let accent = tone.color(in: palette)
@@ -421,6 +431,10 @@ struct ContentView: View {
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(2)
             Spacer()
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.geminiTonalCompact)
+            }
             Button(action: dismiss) {
                 Image(systemName: "xmark")
                     .font(.system(size: 11, weight: .medium))
@@ -450,7 +464,11 @@ struct ContentView: View {
         case .queue:
             QueueSchedulerView(store: store)
         case .requests:
-            RequestsView(store: store)
+            RequestsView(store: store, openServiceLogs: {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    selection = .logs
+                }
+            })
         case .modules:
             ModulesView(store: store, openScheduler: {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {

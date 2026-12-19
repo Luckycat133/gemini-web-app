@@ -5,6 +5,28 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.2] - 2026-12-19
+
+### Added
+- **Bilingual Documentation (`README.zh-CN.md`, `README.md`, `docs/CONTROL_PLANE_SPEC.md`)**: Added full Simplified Chinese `README.zh-CN.md` with EN/ZH switcher, synced `README.md` to `v0.4.2` + Gemini 4 (`Auto`, `Helium` / `氦`, `Neon`, `Carbon`), and updated Control Plane API examples to `gemini-4-*` models.
+- **Error & Refusal Observability (`LogsView`, `LogTailer`, `OverviewView`, `ContentView`)**:
+  - Added 1-click error-count filter pill, `errorCode` + `cachedTokensEst` detail fields, error metadata in Copy, and direct **Service Logs** jump on failed rows in `RequestsView`.
+  - Added 1-click warn/error count filter pill and 1-click raw-line Copy action on warning/error rows in `ServiceLogsView`, plus `LogTailer` `.warning` classification for `tool_amnesia` / `tool-amnesia`, `canned_refusal` / `Retrying refusal`, and approver `tree_truncated`.
+  - Added slim 48pt inline recovery banners on `OverviewView` when the gateway is offline (1-click **Start Gateway** / **View Logs**) or when session auth expires (1-click **Refresh Cookies** / **Auth & Access**), plus EN/ZH localization for degraded health reasons.
+  - Added 1-click **Open Settings** recovery CTA inside `ContentView` error toasts when HTTP 401 or invalid gateway URL occurs.
+
+### Changed
+- **Live 4-Model Filter & Bilingual Polish (`LogsView`, `AppStore`, `ModulesView`, `SettingsView`, `UpdateService`)**:
+  - Cleaned `RequestsView` model dropdown to the 4 live models (`auto`, `helium`, `neon`, `carbon`) while retaining backward-compatible legacy `hydrogen` matching under `helium`.
+  - Localized remaining English-only `AppStore` banners/errors and `ModulesView` `ModuleManager` detail strings across EN/ZH.
+  - Added inline `draftBaseURL` validation in `SettingsView` and synced valid unsaved connection edits before **Test Gateway**.
+  - Updated `UpdateService` User-Agent and fallback versions (`SettingsView`, `UpdateService`, `scripts/bundle_app.sh`) to `0.4.2` (build `7`).
+
+### Fixed
+- **Menu Bar Semver Drift & Stale 401 Navigation Hint (`MenuBarView`, `AppStore`)**:
+  - Aligned `MenuBarView` update banner to `hasEffectiveUpdate` (matching `ContentView` and `SettingsView`) so local builds newer than the latest release never prompt to downgrade.
+  - Fixed HTTP 401 guidance in `AppStore` to point to **Settings & Updates** (`设置与更新`) instead of the legacy `Permissions & Auth` destination.
+
 ## [0.4.1] - 2026-12-19
 
 ### Changed

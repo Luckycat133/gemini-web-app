@@ -190,5 +190,23 @@ final class LogTailerTests: XCTestCase {
         XCTAssertEqual(refusal.level, .warning)
         XCTAssertEqual(refusal.category, "canned_refusal")
         XCTAssertEqual(refusal.timestamp, "06:11:00")
+
+        let toolAmnesia = tailer.parse(
+            line: "[2026-12-19 13:02:11] Retrying tool-amnesia refusal model=helium attempt=1/2",
+            index: 2,
+            source: .gateway
+        )
+        XCTAssertEqual(toolAmnesia.level, .warning)
+        XCTAssertEqual(toolAmnesia.category, "tool_amnesia")
+        XCTAssertEqual(toolAmnesia.timestamp, "13:02:11")
+
+        let truncated = tailer.parse(
+            line: "[2026-12-19 12:41:02] Skipping scan reason=tree_truncated",
+            index: 3,
+            source: .approver
+        )
+        XCTAssertEqual(truncated.level, .warning)
+        XCTAssertEqual(truncated.category, "approver")
+        XCTAssertEqual(truncated.timestamp, "12:41:02")
     }
 }

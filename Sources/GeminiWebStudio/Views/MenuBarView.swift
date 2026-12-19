@@ -45,7 +45,7 @@ struct MenuBarView: View {
                 )
             }
 
-            if let upd = store.updateStatus, upd.updateAvailable {
+            if let upd = store.updateStatus, upd.hasEffectiveUpdate {
                 Button {
                     openWindow(id: "dashboard")
                     NSApp.activate(ignoringOtherApps: true)

@@ -421,9 +421,11 @@ final class AppStoreTests: XCTestCase {
             userDefaults: defaults
         )
 
-        // First poll establishes HTTP 401 banner
+        // First poll establishes HTTP 401 banner pointing to Settings & Updates
         await store.refreshFastTelemetry()
         XCTAssertTrue(store.lastError?.contains("401") == true)
+        XCTAssertTrue(store.lastErrorRequiresSettings)
+        XCTAssertFalse(store.lastError?.contains("Permissions & Auth") == true)
 
         // Second poll: pause after /health succeeds; 401 error must NOT have been cleared mid-poll
         AuthState.shared.pauseQueueOnce = true
@@ -435,11 +437,13 @@ final class AppStoreTests: XCTestCase {
         AuthState.shared.releaseQueue.signal()
         await secondPoll.value
         XCTAssertTrue(store.lastError?.contains("401") == true)
+        XCTAssertTrue(store.lastErrorRequiresSettings)
 
         // Once auth succeeds, telemetry error clears
         AuthState.shared.return401 = false
         await store.refreshFastTelemetry()
         XCTAssertNil(store.lastError)
+        XCTAssertFalse(store.lastErrorRequiresSettings)
     }
 
     @MainActor
@@ -587,5 +591,28 @@ final class AppStoreTests: XCTestCase {
         XCTAssertTrue(store.isViewingLogs)
         store.setViewingLogs(false)
         XCTAssertFalse(store.isViewingLogs)
+    }
+
+    @MainActor
+    func testInvalidGatewayURLErrorLocalizesAndFlagsSettingsRecovery() async {
+        let cfgURL = tempDir.appendingPathComponent("approver.json")
+        defaults.set(AppLanguageMode.zhHans.rawValue, forKey: "geminiStudioLanguage")
+        let store = AppStore(
+            approverStore: ApproverConfigStore(configURL: cfgURL),
+            userDefaults: defaults
+        )
+        store.gatewayBaseURL = "not-a-valid-url"
+        await store.refreshFastTelemetry()
+        XCTAssertTrue(store.lastErrorRequiresSettings)
+        XCTAssertTrue(store.lastError?.contains("网关地址无效") == true)
+
+        store.clearError()
+        XCTAssertNil(store.lastError)
+        XCTAssertFalse(store.lastErrorRequiresSettings)
+
+        defaults.set(AppLanguageMode.en.rawValue, forKey: "geminiStudioLanguage")
+        await store.refreshHealthOnly()
+        XCTAssertTrue(store.lastErrorRequiresSettings)
+        XCTAssertTrue(store.lastError?.contains("Invalid gateway URL") == true)
     }
 }

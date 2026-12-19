@@ -491,6 +491,19 @@ struct ModulesView: View {
         if detail == "Managed by launchd (KeepAlive)" {
             return "由 launchd 托管（KeepAlive 自动保活）"
         }
+        if detail == "LaunchAgent installed but currently stopped" {
+            return "LaunchAgent 已安装，当前已停止"
+        }
+        if detail == "Binary ready — click Install Service to enable background LaunchAgent" {
+            return "可执行文件已就绪 — 点击「安装服务」启用后台 LaunchAgent"
+        }
+        if detail == "Install gemini-web-mcp CLI into ~/.local/bin first" {
+            return "请先将 gemini-web-mcp CLI 安装到 ~/.local/bin"
+        }
+        if detail.hasPrefix("CLI binary not found at ") {
+            let path = String(detail.dropFirst("CLI binary not found at ".count))
+            return "未在 \(path) 找到 CLI 可执行文件"
+        }
         if let regex = try? NSRegularExpression(pattern: #"^Registered in (\d+) of (\d+) detected MCP client\(s\)$"#),
            let match = regex.firstMatch(in: detail, range: NSRange(detail.startIndex..., in: detail)),
            let registeredRange = Range(match.range(at: 1), in: detail),

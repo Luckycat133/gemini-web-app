@@ -88,13 +88,16 @@ public struct LogTailer: Sendable {
         if body.contains("[APPROVED]") {
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .success, category: "approver", message: body, rawLine: line)
         }
-        if body.contains("[UNVERIFIED]") {
+        if body.contains("[UNVERIFIED]") || body.contains("tree_truncated") {
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "approver", message: body, rawLine: line)
         }
         if body.contains("gateway_request_error") {
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .error, category: "gateway", message: body, rawLine: line)
         }
-        if body.contains("Retrying canned refusal") {
+        if body.contains("tool_amnesia") || body.contains("tool-amnesia") {
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "tool_amnesia", message: body, rawLine: line)
+        }
+        if body.contains("Retrying canned refusal") || body.contains("canned_refusal") || body.contains("Retrying refusal") {
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "canned_refusal", message: body, rawLine: line)
         }
         if body.contains("Chat retries exhausted") || body.contains("[FAILED]") || body.contains("ERROR") || body.contains("failed:") || body.contains("失败") {

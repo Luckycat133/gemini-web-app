@@ -36,7 +36,7 @@ struct OverviewView: View {
                         } else {
                             HStack(spacing: 8) {
                                 ForEach(reasons, id: \.self) { reason in
-                                    StatusBadge(text: reason, tone: .warning)
+                                    StatusBadge(text: Self.localizedDegradedReason(reason, isChinese: lang.isChinese), tone: .warning)
                                 }
                             }
                         }
@@ -144,7 +144,120 @@ struct OverviewView: View {
                 }
             }
 
+            gatewayAttentionBanner(palette: palette)
             permissionSetupBanner(palette: palette)
+        }
+    }
+
+    @ViewBuilder
+    private func gatewayAttentionBanner(palette: GeminiPalette) -> some View {
+        let apiMod = store.modules.first(where: { $0.kind == .api })
+        let apiBusy = store.mutatingModules.contains(.api)
+        if !store.isGatewayOnline {
+            HStack(spacing: 10) {
+                Image(systemName: "bolt.slash.circle.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(palette.warning)
+
+                Text(
+                    lang.text(
+                        zh: "本地网关当前未运行或无法连接，可一键启动服务或查看运行日志排查。",
+                        en: "Local gateway is offline or unreachable — start the service or inspect Service Logs."
+                    )
+                )
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(palette.textPrimary)
+                .lineLimit(1)
+
+                Spacer(minLength: 6)
+
+                if apiMod?.binaryInstalled == true {
+                    Button {
+                        Task { await store.performModuleAction(.api, action: .start) }
+                    } label: {
+                        if apiBusy {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Text(lang.text(zh: "启动网关", en: "Start Gateway"))
+                        }
+                    }
+                    .buttonStyle(.geminiPrimaryCompact)
+                    .disabled(apiBusy)
+                } else {
+                    Button {
+                        navigateTo(.modules)
+                    } label: {
+                        Text(lang.text(zh: "前往服务模块", en: "Open Modules"))
+                    }
+                    .buttonStyle(.geminiPrimaryCompact)
+                }
+
+                Button {
+                    navigateTo(.logs)
+                } label: {
+                    Text(lang.text(zh: "查看日志", en: "View Logs"))
+                }
+                .buttonStyle(.geminiTonalCompact)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(palette.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            )
+        } else if let health = store.health,
+                  !["ok", "ready"].contains(health.authStatus.lowercased()) {
+            let reasonSuffix = health.authReason.map { $0.isEmpty ? "" : " · \($0)" } ?? ""
+            HStack(spacing: 10) {
+                Image(systemName: "key.slash.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(palette.warning)
+
+                Text(
+                    lang.text(
+                        zh: "网关会话凭据异常（\(health.authStatus)\(reasonSuffix)），请刷新浏览器 Cookie。",
+                        en: "Gateway session auth needs attention (\(health.authStatus)\(reasonSuffix)) — refresh browser cookies."
+                    )
+                )
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(palette.textPrimary)
+                .lineLimit(1)
+
+                Spacer(minLength: 6)
+
+                Button {
+                    Task { await store.refreshCookiesNow() }
+                } label: {
+                    if store.isRefreshingCookies {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Text(lang.text(zh: "刷新 Cookie", en: "Refresh Cookies"))
+                    }
+                }
+                .buttonStyle(.geminiPrimaryCompact)
+                .disabled(store.isRefreshingCookies)
+
+                Button {
+                    navigateTo(.access)
+                } label: {
+                    Text(lang.text(zh: "授权与凭据", en: "Auth & Access"))
+                }
+                .buttonStyle(.geminiTonalCompact)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(palette.surface)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            )
         }
     }
 
@@ -305,7 +418,7 @@ struct OverviewView: View {
         let gatewayTone: StatusTone = !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
         let gatewaySubtitle: String = {
             if isDegraded, let reasons = store.health?.degradedReasons, !reasons.isEmpty {
-                return reasons.joined(separator: " · ")
+                return reasons.map { Self.localizedDegradedReason($0, isChinese: lang.isChinese) }.joined(separator: " · ")
             }
             return store.health.map { "v\($0.version) · \(uptimeText)" } ?? uptimeText
         }()
@@ -506,6 +619,23 @@ struct OverviewView: View {
         case "neon": return palette.purple
         case "carbon", "argon": return palette.positive
         default: return palette.blue
+        }
+    }
+
+    static func localizedDegradedReason(_ raw: String, isChinese: Bool) -> String {
+        switch raw.lowercased() {
+        case "auth_expired", "cookie_expired", "auth_invalid":
+            return isChinese ? "会话 Cookie 已失效" : "Session Auth Expired"
+        case "auth_missing", "cookie_missing":
+            return isChinese ? "缺少会话凭据" : "Missing Session Auth"
+        case "client_uninitialized":
+            return isChinese ? "上游客户端未初始化" : "Client Uninitialized"
+        case "stalled_request", "request_stalled":
+            return isChinese ? "存在长耗时卡顿请求" : "Stalled Request Detected"
+        case "queue_backlog", "high_queue_wait":
+            return isChinese ? "请求排队等待过长" : "Queue Wait Backlog"
+        default:
+            return raw
         }
     }
 

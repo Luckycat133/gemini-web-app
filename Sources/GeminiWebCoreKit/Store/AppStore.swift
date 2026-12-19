@@ -50,6 +50,7 @@ public final class AppStore {
     public var updateStageText: String?
     public var updateProgress: Double?
     public var lastError: String?
+    public private(set) var lastErrorRequiresSettings: Bool = false
     public var lastBanner: String?
     public var lastUpdatedAt: Date?
 
@@ -74,6 +75,13 @@ public final class AppStore {
     private var connectionGeneration: UInt64 = 0
     private var approverConfigVersion: UInt64 = 0
     private var lastErrorWasTelemetry: Bool = false
+
+    private func currentLanguage() -> ResolvedStudioLanguage {
+        let raw = userDefaults.string(forKey: "geminiStudioLanguage")
+            ?? UserDefaults.standard.string(forKey: "geminiStudioLanguage")
+            ?? ""
+        return (AppLanguageMode(rawValue: raw) ?? .system).resolved()
+    }
 
     public nonisolated static func validatedGatewayURL(_ raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -195,9 +203,14 @@ public final class AppStore {
     public func refreshHealthOnly() async {
         let gen = connectionGeneration
         guard let client = makeClient() else {
+            let lang = currentLanguage()
             clearTelemetryState()
-            lastError = "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
+            lastError = lang.text(
+                zh: "网关地址无效（必须以 http:// 或 https:// 开头）：\(gatewayBaseURL)",
+                en: "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
+            )
             lastErrorWasTelemetry = true
+            lastErrorRequiresSettings = true
             return
         }
         do {
@@ -261,9 +274,14 @@ public final class AppStore {
     private func performFastTelemetryOnce() async {
         let gen = connectionGeneration
         guard let client = makeClient() else {
+            let lang = currentLanguage()
             clearTelemetryState()
-            lastError = "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
+            lastError = lang.text(
+                zh: "网关地址无效（必须以 http:// 或 https:// 开头）：\(gatewayBaseURL)",
+                en: "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
+            )
             lastErrorWasTelemetry = true
+            lastErrorRequiresSettings = true
             return
         }
         do {
@@ -313,11 +331,17 @@ public final class AppStore {
         }
 
         if authFailed {
-            lastError = "Gateway requires GEMINI_GATEWAY_API_KEY (HTTP 401). Set API Key in Permissions & Auth."
+            let lang = currentLanguage()
+            lastError = lang.text(
+                zh: "网关需要 GEMINI_GATEWAY_API_KEY（HTTP 401）。请在「设置与更新」中配置 API 密钥。",
+                en: "Gateway requires GEMINI_GATEWAY_API_KEY (HTTP 401). Set API Key in Settings & Updates."
+            )
             lastErrorWasTelemetry = true
+            lastErrorRequiresSettings = true
         } else if lastErrorWasTelemetry {
             lastError = nil
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         }
         lastUpdatedAt = Date()
     }
@@ -333,6 +357,7 @@ public final class AppStore {
         if lastErrorWasTelemetry {
             lastError = nil
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         }
     }
 
@@ -443,18 +468,30 @@ public final class AppStore {
             let updated = try await client.patchConfig(patch)
             guard gen == connectionGeneration else { return }
             runtimeConfig = updated
+            let lang = currentLanguage()
             if patch.webTaskApprovalsEnabled != nil || patch.taskPreferConversationAllow != nil {
-                lastBanner = "Updated Web Task Auto-Approval (enabled=\(updated.webTaskApprovalsEnabled ? "on" : "off"), prefer_conversation_allow=\((updated.taskPreferConversationAllow ?? true) ? "on" : "off"))."
+                let enabledStr = updated.webTaskApprovalsEnabled ? lang.text(zh: "已开", en: "on") : lang.text(zh: "已关", en: "off")
+                let prefStr = (updated.taskPreferConversationAllow ?? true) ? lang.text(zh: "已开", en: "on") : lang.text(zh: "已关", en: "off")
+                lastBanner = lang.text(
+                    zh: "已更新网页任务自动批准（启用=\(enabledStr)，优先对话允许=\(prefStr)）。",
+                    en: "Updated Web Task Auto-Approval (enabled=\(enabledStr), prefer_conversation_allow=\(prefStr))."
+                )
             } else {
-                lastBanner = "Updated gateway scheduler (concurrency=\(updated.maxConcurrency), max_queue=\(updated.maxQueue.map(String.init) ?? "unbounded"))."
+                let queueCap = updated.maxQueue.map(String.init) ?? lang.text(zh: "无上限", en: "unbounded")
+                lastBanner = lang.text(
+                    zh: "已更新网关调度策略（最大并发=\(updated.maxConcurrency)，队列上限=\(queueCap)）。",
+                    en: "Updated gateway scheduler (concurrency=\(updated.maxConcurrency), max_queue=\(queueCap))."
+                )
             }
             lastError = nil
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
             await refreshFastTelemetry()
         } catch {
             guard gen == connectionGeneration else { return }
             lastError = error.localizedDescription
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = Self.isUnauthorized(error)
         }
     }
 
@@ -467,6 +504,7 @@ public final class AppStore {
             lastBanner = msg
             lastError = nil
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
             await refreshModulesAndPermissions()
             if kind == .api || kind == .approve {
                 try? await Task.sleep(for: .milliseconds(800))
@@ -475,6 +513,7 @@ public final class AppStore {
         } catch {
             lastError = error.localizedDescription
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         }
     }
 
@@ -497,13 +536,19 @@ public final class AppStore {
                 _ = try await moduleManager.perform(.approve, action: .restart)
             }
             isApproverUsingStudioHost = moduleManager.isApproverUsingStudioHost()
-            lastBanner = "Auto-Approver switched to native Studio host mode (backend=native, no cua-driver required)."
+            let lang = currentLanguage()
+            lastBanner = lang.text(
+                zh: "自动批准器已切换至 Studio 原生托管模式（backend=native，无需 cua-driver）。",
+                en: "Auto-Approver switched to native Studio host mode (backend=native, no cua-driver required)."
+            )
             lastError = nil
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
             await refreshModulesAndPermissions()
         } catch {
             lastError = error.localizedDescription
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         }
     }
 
@@ -515,19 +560,28 @@ public final class AppStore {
             try approverStore.save(config)
             approverConfigVersion &+= 1
             approverConfig = config
+            let lang = currentLanguage()
             if restartIfRunning,
                modules.first(where: { $0.kind == .approve })?.state == .running {
                 _ = try await moduleManager.perform(.approve, action: .restart)
-                lastBanner = "Saved Auto-Approver config and restarted service."
+                lastBanner = lang.text(
+                    zh: "已保存自动批准器配置并重启服务。",
+                    en: "Saved Auto-Approver config and restarted service."
+                )
             } else {
-                lastBanner = "Saved Auto-Approver config."
+                lastBanner = lang.text(
+                    zh: "已保存自动批准器配置。",
+                    en: "Saved Auto-Approver config."
+                )
             }
             lastError = nil
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
             await refreshModulesAndPermissions()
         } catch {
             lastError = error.localizedDescription
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         }
     }
 
@@ -536,15 +590,19 @@ public final class AppStore {
         isRefreshingCookies = true
         defer { isRefreshingCookies = false }
         let status = await cookieService.runOnce(mode: "interactive")
+        let lang = currentLanguage()
         if status.ok {
             lastBanner = (status.verified == true)
-                ? "Browser cookies refreshed and verified."
-                : "Browser cookies refreshed (cache freshness could not be verified)."
+                ? lang.text(zh: "浏览器 Cookie 已刷新并校验通过。", en: "Browser cookies refreshed and verified.")
+                : lang.text(zh: "浏览器 Cookie 已刷新（未能校验缓存更新时间戳）。", en: "Browser cookies refreshed (cache freshness could not be verified).")
             lastError = nil
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         } else {
-            lastError = "Cookie refresh failed: \(status.error ?? "unknown error")"
+            let reason = status.error ?? lang.text(zh: "未知错误", en: "unknown error")
+            lastError = lang.text(zh: "Cookie 刷新失败：\(reason)", en: "Cookie refresh failed: \(reason)")
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         }
         await refreshModulesAndPermissions()
         await refreshFastTelemetry()
@@ -594,10 +652,12 @@ public final class AppStore {
             }
             lastError = nil
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         } catch {
             launchAtLoginEnabled = launchAtLoginService.isEnabled()
             lastError = error.localizedDescription
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         }
     }
 
@@ -609,6 +669,7 @@ public final class AppStore {
                 ? "网关地址无效（必须以 http:// 或 https:// 开头）：\(gatewayBaseURL)"
                 : "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = true
             return
         }
         isTestingGateway = true
@@ -628,10 +689,12 @@ public final class AppStore {
                 : "Gateway OK · \(ms)ms · \(models.count) models ready (v\(h.version))"
             lastError = nil
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         } catch {
             guard gen == connectionGeneration else { return }
             lastError = error.localizedDescription
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = Self.isUnauthorized(error)
         }
     }
 
@@ -650,6 +713,7 @@ public final class AppStore {
     public func clearError() {
         lastError = nil
         lastErrorWasTelemetry = false
+        lastErrorRequiresSettings = false
     }
 
     public func checkForUpdates(silent: Bool = false) async {
@@ -659,10 +723,11 @@ public final class AppStore {
         let status = await updateService.checkForUpdates()
         updateStatus = status
         if !silent {
-            let lang = (AppLanguageMode(rawValue: UserDefaults.standard.string(forKey: "geminiStudioLanguage") ?? "") ?? .system).resolved()
+            let lang = currentLanguage()
             if let err = status.errorMessage {
                 lastError = lang.text(zh: "检查更新失败：\(err)", en: "Update check: \(err)")
                 lastErrorWasTelemetry = false
+                lastErrorRequiresSettings = false
             } else if status.updateAvailable {
                 if let tag = status.latestTag, status.canHotUpdateBinary {
                     lastBanner = lang.text(
@@ -676,6 +741,7 @@ public final class AppStore {
                     )
                 }
                 lastError = nil
+                lastErrorRequiresSettings = false
             } else {
                 let currentVer = "v\(status.currentVersion)"
                 lastBanner = lang.text(
@@ -683,6 +749,7 @@ public final class AppStore {
                     en: "Gemini Web Studio is up to date (\(currentVer))."
                 )
                 lastError = nil
+                lastErrorRequiresSettings = false
             }
         }
     }
@@ -695,9 +762,11 @@ public final class AppStore {
             let msg = try await moduleManager.installOrUpgradeCLI(kind: kind)
             lastBanner = msg
             lastError = nil
+            lastErrorRequiresSettings = false
         } catch {
             lastError = error.localizedDescription
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         }
         await refreshModulesAndPermissions()
     }
@@ -705,7 +774,7 @@ public final class AppStore {
     public func installUpdateAndRelaunch(preferReleaseBinary: Bool = true) async -> Bool {
         guard !isUpdatingApp else { return false }
         isUpdatingApp = true
-        updateStageText = "Preparing update…"
+        updateStageText = currentLanguage().text(zh: "正在准备更新…", en: "Preparing update…")
         updateProgress = 0.05
         defer {
             isUpdatingApp = false
@@ -725,6 +794,7 @@ public final class AppStore {
         if result.ok {
             lastBanner = result.message
             lastError = nil
+            lastErrorRequiresSettings = false
             if result.shouldRelaunch {
                 UpdateService.scheduleRelaunchAndTerminate(appPath: updateService.resolvedInstallDestination())
                 return true
@@ -732,6 +802,7 @@ public final class AppStore {
         } else {
             lastError = result.message
             lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
         }
         return false
     }

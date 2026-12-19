@@ -7,6 +7,7 @@ typealias LogsView = RequestsView
 
 struct RequestsView: View {
     @Bindable var store: AppStore
+    var openServiceLogs: (() -> Void)? = nil
     @State private var searchText: String = ""
     @State private var modelFilter: String = "all"
     @State private var statusFilter: String = "all"
@@ -27,27 +28,48 @@ struct RequestsView: View {
                     en: "Real-time gateway request telemetry and latency details (metadata only, zero prompt or cookie content)."
                 ),
                 trailing: {
-                    Button {
-                        if isPaused {
-                            isPaused = false
-                        } else {
-                            frozenRequests = store.recentRequests
-                            isPaused = true
+                    let sourceRows = isPaused ? frozenRequests : store.recentRequests
+                    let errorCount = sourceRows.filter { $0.status.lowercased() != "ok" }.count
+                    HStack(spacing: 8) {
+                        if errorCount > 0 {
+                            Button {
+                                statusFilter = (statusFilter == "error") ? "all" : "error"
+                            } label: {
+                                Label(
+                                    lang.text(zh: "\(errorCount) 条错误", en: "\(errorCount) errors"),
+                                    systemImage: "exclamationmark.triangle.fill"
+                                )
+                            }
+                            .buttonStyle(statusFilter == "error" ? .geminiPrimaryCompact : .geminiTonalCompact)
+                            .help(
+                                statusFilter == "error"
+                                    ? lang.text(zh: "显示全部状态请求", en: "Show all request statuses")
+                                    : lang.text(zh: "仅筛选失败或拒绝的请求", en: "Filter to failed or refused requests")
+                            )
                         }
-                    } label: {
-                        Label(
+
+                        Button {
+                            if isPaused {
+                                isPaused = false
+                            } else {
+                                frozenRequests = store.recentRequests
+                                isPaused = true
+                            }
+                        } label: {
+                            Label(
+                                isPaused
+                                    ? lang.text(zh: "恢复实时", en: "Resume Live")
+                                    : lang.text(zh: "暂停", en: "Pause"),
+                                systemImage: isPaused ? "play.fill" : "pause.fill"
+                            )
+                        }
+                        .buttonStyle(isPaused ? .geminiPrimaryCompact : .geminiTonalCompact)
+                        .help(
                             isPaused
-                                ? lang.text(zh: "恢复实时", en: "Resume Live")
-                                : lang.text(zh: "暂停", en: "Pause"),
-                            systemImage: isPaused ? "play.fill" : "pause.fill"
+                                ? lang.text(zh: "恢复实时请求流更新", en: "Resume live request tail")
+                                : lang.text(zh: "暂停实时更新以便检视当前条目", en: "Pause live updates to inspect entries")
                         )
                     }
-                    .buttonStyle(isPaused ? .geminiPrimaryCompact : .geminiTonalCompact)
-                    .help(
-                        isPaused
-                            ? lang.text(zh: "恢复实时请求流更新", en: "Resume live request tail")
-                            : lang.text(zh: "暂停实时更新以便检视当前条目", en: "Pause live updates to inspect entries")
-                    )
                 }
             )
             .padding(.horizontal, 28)
@@ -90,7 +112,7 @@ struct RequestsView: View {
                         label: modelFilter == "all" ? lang.text(zh: "全部模型", en: "All Models") : modelFilter,
                         palette: palette
                     ) {
-                        ForEach(["all", "auto", "helium", "neon", "carbon", "argon"], id: \.self) { m in
+                        ForEach(["all", "auto", "helium", "neon", "carbon"], id: \.self) { m in
                             Button(m == "all" ? lang.text(zh: "全部模型", en: "All Models") : m) { modelFilter = m }
                         }
                     }
@@ -165,8 +187,10 @@ struct RequestsView: View {
                     return false
                 }
             }
-            if statusFilter != "all" && row.status.lowercased() != statusFilter {
-                return false
+            if statusFilter != "all" {
+                let isOK = row.status.lowercased() == "ok"
+                if statusFilter == "ok" && !isOK { return false }
+                if statusFilter == "error" && isOK { return false }
             }
             if !searchText.isEmpty {
                 let q = searchText.lowercased()
@@ -274,17 +298,50 @@ struct RequestsView: View {
                                         detailField(
                                             lang.text(zh: "Token 用量", en: "Tokens"),
                                             lang.text(
-                                                zh: "输入 \(req.inputTokensEst) / 输出 \(req.outputTokensEst)",
+                                                zh: "输入 \(req.inputTokensEst) / 输出 \(req.outputTokensEst)"
+                                                    + (req.cachedTokensEst > 0 ? " / 缓存 \(req.cachedTokensEst)" : ""),
                                                 en: "in \(req.inputTokensEst) / out \(req.outputTokensEst)"
+                                                    + (req.cachedTokensEst > 0 ? " / cached \(req.cachedTokensEst)" : "")
                                             ),
                                             palette: palette
                                         )
-                                        if let errType = req.errorType {
+                                        if let errCode = req.errorCode, !errCode.isEmpty {
+                                            detailField(lang.text(zh: "错误码", en: "Code"), errCode, palette: palette)
+                                        }
+                                        if let errType = req.errorType, !errType.isEmpty {
                                             detailField(lang.text(zh: "错误类型", en: "Error"), errType, palette: palette)
                                         }
                                         Spacer()
+                                        if req.status.lowercased() != "ok", let openServiceLogs {
+                                            Button {
+                                                openServiceLogs()
+                                            } label: {
+                                                Label(
+                                                    lang.text(zh: "查看日志", en: "Service Logs"),
+                                                    systemImage: "terminal"
+                                                )
+                                            }
+                                            .buttonStyle(.geminiTonalCompact)
+                                        }
                                         Button {
-                                            let summary = "\(Formatters.clockTime(req.timestamp)) [\(req.status)] \(req.model) \(req.endpoint) id=\(req.id) transport=\(req.transport) elapsed=\(req.elapsedMs)ms wait=\(req.waitMs)ms sticky=\(req.stickyHit)"
+                                            var parts = [
+                                                Formatters.clockTime(req.timestamp),
+                                                "[\(req.status)]",
+                                                req.model,
+                                                req.endpoint,
+                                                "id=\(req.id)",
+                                                "transport=\(req.transport)",
+                                                "elapsed=\(req.elapsedMs)ms",
+                                                "wait=\(req.waitMs)ms",
+                                                "sticky=\(req.stickyHit)",
+                                            ]
+                                            if let errCode = req.errorCode, !errCode.isEmpty {
+                                                parts.append("error_code=\(errCode)")
+                                            }
+                                            if let errType = req.errorType, !errType.isEmpty {
+                                                parts.append("error_type=\(errType)")
+                                            }
+                                            let summary = parts.joined(separator: " ")
                                             NSPasteboard.general.clearContents()
                                             NSPasteboard.general.setString(summary, forType: .string)
                                             copiedRequestID = req.id
@@ -292,7 +349,8 @@ struct RequestsView: View {
                                                 try? await Task.sleep(for: .seconds(1.5))
                                                 if copiedRequestID == req.id { copiedRequestID = nil }
                                             }
-                                        } label: {                                            Label(
+                                        } label: {
+                                            Label(
                                                 copiedRequestID == req.id
                                                     ? lang.text(zh: "已复制", en: "Copied")
                                                     : lang.text(zh: "复制", en: "Copy"),
@@ -364,6 +422,7 @@ struct ServiceLogsView: View {
     @State private var isPaused: Bool = false
     @State private var frozenGatewayLogs: [ParsedLogEntry] = []
     @State private var frozenApproverLogs: [ParsedLogEntry] = []
+    @State private var copiedLogID: Int?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) private var lang
 
@@ -377,7 +436,31 @@ struct ServiceLogsView: View {
                     en: "Raw local gateway and auto-approver logs (zero prompt or cookie content)."
                 ),
                 trailing: {
+                    let activeEntries: [ParsedLogEntry] = {
+                        switch source {
+                        case .gateway: return isPaused ? frozenGatewayLogs : store.gatewayLogs
+                        case .approver: return isPaused ? frozenApproverLogs : store.approverLogs
+                        }
+                    }()
+                    let warnOrErrorCount = activeEntries.filter { $0.level >= .warning }.count
                     HStack(spacing: 8) {
+                        if warnOrErrorCount > 0 {
+                            Button {
+                                minLevel = (minLevel == .warning) ? .info : .warning
+                            } label: {
+                                Label(
+                                    lang.text(zh: "\(warnOrErrorCount) 条告警/错误", en: "\(warnOrErrorCount) warn/err"),
+                                    systemImage: "exclamationmark.triangle"
+                                )
+                            }
+                            .buttonStyle(minLevel >= .warning ? .geminiPrimaryCompact : .geminiTonalCompact)
+                            .help(
+                                minLevel >= .warning
+                                    ? lang.text(zh: "恢复显示信息及以上日志", en: "Show Info+ log entries")
+                                    : lang.text(zh: "仅筛选警告、拒绝重试与错误日志", en: "Filter to warnings, refusal retries, and errors")
+                            )
+                        }
+
                         Button {
                             store.revealLogFile(source.logSource)
                         } label: {
@@ -572,7 +655,26 @@ struct ServiceLogsView: View {
                                         .foregroundStyle(palette.textPrimary)
                                         .textSelection(.enabled)
                                 }
-                                Spacer(minLength: 0)
+                                Spacer(minLength: 6)
+                                if entry.level >= .warning {
+                                    Button {
+                                        NSPasteboard.general.clearContents()
+                                        NSPasteboard.general.setString(entry.rawLine, forType: .string)
+                                        copiedLogID = entry.id
+                                        Task {
+                                            try? await Task.sleep(for: .seconds(1.5))
+                                            if copiedLogID == entry.id { copiedLogID = nil }
+                                        }
+                                    } label: {
+                                        Image(systemName: copiedLogID == entry.id ? "checkmark" : "doc.on.doc")
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(copiedLogID == entry.id ? palette.positive : palette.textTertiary)
+                                            .frame(width: 24, height: 24)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(lang.text(zh: "复制原始日志行", en: "Copy raw log line"))
+                                }
                             }
                             .padding(.horizontal, 18)
                             .padding(.vertical, 10)
