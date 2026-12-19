@@ -1,0 +1,210 @@
+import Foundation
+
+@MainActor
+extension AppStore {
+    public func refreshModulesAndPermissions() async {
+        while isRefreshingModules {
+            pendingModulesRefresh = true
+            let completed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                modulesRefreshWaiters.append(continuation)
+            }
+            if completed || Task.isCancelled {
+                return
+            }
+        }
+        isRefreshingModules = true
+        defer {
+            isRefreshingModules = false
+            if !modulesRefreshWaiters.isEmpty {
+                let remaining = modulesRefreshWaiters
+                modulesRefreshWaiters.removeAll()
+                for waiter in remaining {
+                    waiter.resume(returning: false)
+                }
+            }
+        }
+
+        while true {
+            pendingModulesRefresh = false
+            let cycleWaiters = modulesRefreshWaiters
+            modulesRefreshWaiters.removeAll()
+
+            await performModulesAndPermissionsOnce()
+
+            for waiter in cycleWaiters {
+                waiter.resume(returning: true)
+            }
+            if !pendingModulesRefresh || Task.isCancelled {
+                break
+            }
+        }
+    }
+
+    private func performModulesAndPermissionsOnce() async {
+        let cfgVersion = approverConfigVersion
+        let mods = await moduleManager.statusAll()
+        let mgr = moduleManager
+        let permsSvc = permissionsService
+        let cookieSvc = cookieService
+        let cfgStore = approverStore
+        let (clients, perms, cfg) = await Task.detached(priority: .utility) {
+            (
+                mgr.detectMCPClients(),
+                permsSvc.snapshot(cookieService: cookieSvc),
+                cfgStore.load()
+            )
+        }.value
+        let usingStudioHost = await moduleManager.isApproverUsingStudioHostLive()
+        modules = mods
+        mcpClients = clients
+        permissions = perms
+        isApproverUsingStudioHost = usingStudioHost
+        if cfgVersion == approverConfigVersion {
+            approverConfig = cfg
+        }
+    }
+
+    public func refreshLogs() async {
+        let tailer = logTailer
+        let (gw, ap) = await Task.detached(priority: .utility) {
+            (tailer.tail(source: .gateway, maxLines: 200), tailer.tail(source: .approver, maxLines: 200))
+        }.value
+        gatewayLogs = gw
+        approverLogs = ap
+    }
+
+    public func performModuleAction(_ kind: ModuleKind, action: ModuleAction) async {
+        guard !mutatingModules.contains(kind) else { return }
+        mutatingModules.insert(kind)
+        defer { mutatingModules.remove(kind) }
+        do {
+            let msg = try await moduleManager.perform(kind, action: action)
+            lastBanner = msg
+            lastError = nil
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+            await refreshModulesAndPermissions()
+            if kind == .api || kind == .approve {
+                try? await Task.sleep(for: .milliseconds(800))
+                await refreshFastTelemetry()
+            }
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+        }
+    }
+
+    public func migrateApproverToStudioHost() async {
+        guard !mutatingModules.contains(.approve) else { return }
+        guard let plist = moduleManager.plistURL(for: .approve),
+              FileManager.default.fileExists(atPath: plist.path)
+        else {
+            isApproverUsingStudioHost = await moduleManager.isApproverUsingStudioHostLive()
+            return
+        }
+
+        mutatingModules.insert(.approve)
+        defer { mutatingModules.remove(.approve) }
+
+        do {
+            try moduleManager.writeLaunchAgentPlist(for: .approve, to: plist)
+            let approveStatus = await moduleManager.status(for: .approve)
+            if approveStatus.state == .running || approveStatus.state == .stopped {
+                _ = try await moduleManager.reloadLaunchAgent(for: .approve)
+            }
+            isApproverUsingStudioHost = await moduleManager.isApproverUsingStudioHostLive()
+            let lang = currentLanguage()
+            lastBanner = lang.text(
+                zh: "自动批准器已切换至 Studio 原生托管模式（backend=native，无需 cua-driver）。",
+                en: "Auto-Approver switched to native Studio host mode (backend=native, no cua-driver required)."
+            )
+            lastError = nil
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+            await refreshModulesAndPermissions()
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+        }
+    }
+
+    public func saveApproverConfig(_ config: ApproverConfig, restartIfRunning: Bool = true) async {
+        guard !mutatingModules.contains(.approve) else { return }
+        mutatingModules.insert(.approve)
+        defer { mutatingModules.remove(.approve) }
+        do {
+            try approverStore.save(config)
+            approverConfigVersion &+= 1
+            approverConfig = config
+            let lang = currentLanguage()
+            if restartIfRunning,
+               modules.first(where: { $0.kind == .approve })?.state == .running {
+                _ = try await moduleManager.perform(.approve, action: .restart)
+                lastBanner = lang.text(
+                    zh: "已保存自动批准器配置并重启服务。",
+                    en: "Saved Auto-Approver config and restarted service."
+                )
+            } else {
+                lastBanner = lang.text(
+                    zh: "已保存自动批准器配置。",
+                    en: "Saved Auto-Approver config."
+                )
+            }
+            lastError = nil
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+            await refreshModulesAndPermissions()
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+        }
+    }
+
+    public func refreshCookiesNow() async {
+        guard !isRefreshingCookies else { return }
+        isRefreshingCookies = true
+        defer { isRefreshingCookies = false }
+        let status = await cookieService.runOnce(mode: "interactive")
+        let lang = currentLanguage()
+        if status.ok {
+            lastBanner = (status.verified == true)
+                ? lang.text(zh: "浏览器 Cookie 已刷新并校验通过。", en: "Browser cookies refreshed and verified.")
+                : lang.text(zh: "浏览器 Cookie 已刷新（未能校验缓存更新时间戳）。", en: "Browser cookies refreshed (cache freshness could not be verified).")
+            lastError = nil
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+        } else {
+            let reason = status.error ?? lang.text(zh: "未知错误", en: "unknown error")
+            lastError = lang.text(zh: "Cookie 刷新失败：\(reason)", en: "Cookie refresh failed: \(reason)")
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+        }
+        await refreshModulesAndPermissions()
+        await refreshFastTelemetry()
+        await refreshQuota()
+    }
+
+    public func installModuleCLI(_ kind: ModuleKind) async {
+        guard !mutatingModules.contains(kind) else { return }
+        mutatingModules.insert(kind)
+        defer { mutatingModules.remove(kind) }
+        do {
+            let msg = try await moduleManager.installOrUpgradeCLI(kind: kind)
+            lastBanner = msg
+            lastError = nil
+            lastErrorRequiresSettings = false
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+        }
+        await refreshModulesAndPermissions()
+    }
+
+    public func mcpConfigSnippet() -> String {
+        moduleManager.mcpConfigSnippet()
+    }
+}

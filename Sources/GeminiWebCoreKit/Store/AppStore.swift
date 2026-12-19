@@ -57,7 +57,7 @@ public final class AppStore {
     public var updateStageText: String?
     public var updateProgress: Double?
     public var lastError: String?
-    public private(set) var lastErrorRequiresSettings: Bool = false
+    public internal(set) var lastErrorRequiresSettings: Bool = false
     public var lastBanner: String?
     public var lastUpdatedAt: Date?
 
