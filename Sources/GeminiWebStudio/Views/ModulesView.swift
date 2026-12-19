@@ -465,27 +465,6 @@ struct ModulesView: View {
         }
     }
 
-    private func infoTile(_ label: String, _ value: String, palette: GeminiPalette) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(palette.textTertiary)
-            Text(value)
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(palette.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-                .textSelection(.enabled)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
-        )
-    }
-
     private func localizeModuleDetail(_ detail: String) -> String {
         guard lang.isChinese else { return detail }
         if detail == "Managed by launchd (KeepAlive)" {

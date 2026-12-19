@@ -593,8 +593,6 @@ struct KPICard: View {
     }
 }
 
-typealias MetricCard = KPICard
-
 /// Calm architectural section container with subtle hairline border and zero nested-card clutter.
 struct SectionCard<HeaderTrailing: View, Content: View>: View {
     let title: String

@@ -262,14 +262,40 @@ public struct ModuleManager: Sendable {
     }
 
     public func isApproverUsingStudioHost() -> Bool {
-        guard let plist = plistURL(for: .approve),
-              let data = try? Data(contentsOf: plist),
-              let dict = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
-              let args = dict["ProgramArguments"] as? [String]
-        else {
+        guard let args = plistProgramArguments(for: .approve) else {
             return false
         }
         return args.contains("--run-approver")
+    }
+
+    /// Verifies both the LaunchAgent plist on disk AND the live `launchctl` program (if loaded)
+    /// so stale launchd jobs running an older binary after a plist rewrite are surfaced accurately.
+    public func isApproverUsingStudioHostLive() async -> Bool {
+        guard isApproverUsingStudioHost(),
+              let expectedProgram = plistProgramArguments(for: .approve)?.first,
+              let label = ModuleKind.approve.launchAgentLabel
+        else {
+            return false
+        }
+        let probe = await runCommand("/bin/launchctl", ["print", "gui/\(uid)/\(label)"])
+        if probe.exitCode == 0,
+           let liveProgram = Self.parseLaunchctlProgram(probe.stdout),
+           liveProgram != expectedProgram {
+            return false
+        }
+        return true
+    }
+
+    private func plistProgramArguments(for kind: ModuleKind) -> [String]? {
+        guard let plist = plistURL(for: kind),
+              let data = try? Data(contentsOf: plist),
+              let dict = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+              let args = dict["ProgramArguments"] as? [String],
+              !args.isEmpty
+        else {
+            return nil
+        }
+        return args
     }
 
     public func statusAll() async -> [ModuleStatus] {
@@ -398,6 +424,14 @@ public struct ModuleManager: Sendable {
             return "\(kind.displayName) stopped."
 
         case .restart:
+            if let expectedProgram = plistProgramArguments(for: kind)?.first {
+                let probe = await runCommand("/bin/launchctl", ["print", domainTarget])
+                if probe.exitCode == 0,
+                   let liveProgram = Self.parseLaunchctlProgram(probe.stdout),
+                   liveProgram != expectedProgram {
+                    return try await reloadLaunchAgent(for: kind)
+                }
+            }
             let kick = await runCommand("/bin/launchctl", ["kickstart", "-k", domainTarget])
             if kick.exitCode != 0 {
                 guard FileManager.default.fileExists(atPath: plist.path) else {
@@ -410,6 +444,20 @@ public struct ModuleManager: Sendable {
             }
             return "\(kind.displayName) restarted."
         }
+    }
+
+    /// Fully reloads a LaunchAgent from disk via `bootout` + `bootstrap` so updated `ProgramArguments` take effect.
+    public func reloadLaunchAgent(for kind: ModuleKind) async throws -> String {
+        guard let label = kind.launchAgentLabel, let plist = plistURL(for: kind) else {
+            throw ModuleManagerError.commandFailed("Unsupported service module: \(kind.rawValue)")
+        }
+        guard FileManager.default.fileExists(atPath: plist.path) else {
+            throw ModuleManagerError.commandFailed("\(kind.displayName) is not installed.")
+        }
+        let domainTarget = "gui/\(uid)/\(label)"
+        _ = await runCommand("/bin/launchctl", ["bootout", domainTarget])
+        try await bootstrapWithRetry(plistPath: plist.path)
+        return "\(kind.displayName) reloaded."
     }
 
     public func writeLaunchAgentPlist(for kind: ModuleKind, to url: URL) throws {
@@ -765,6 +813,19 @@ public struct ModuleManager: Sendable {
             )
         }
         return "Installed/upgraded \(kind.displayName) CLI into ~/.local/bin."
+    }
+
+    public static func parseLaunchctlProgram(_ output: String) -> String? {
+        for line in output.split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("program = ") {
+                let raw = trimmed.dropFirst("program = ".count).trimmingCharacters(in: .whitespaces)
+                if !raw.isEmpty {
+                    return raw
+                }
+            }
+        }
+        return nil
     }
 
     public static func parseLaunchctlPrint(_ output: String) -> (running: Bool, pid: Int?) {

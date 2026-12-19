@@ -432,14 +432,14 @@ public final class AppStore {
         let permsSvc = permissionsService
         let cookieSvc = cookieService
         let cfgStore = approverStore
-        let (clients, perms, cfg, usingStudioHost) = await Task.detached(priority: .utility) {
+        let (clients, perms, cfg) = await Task.detached(priority: .utility) {
             (
                 mgr.detectMCPClients(),
                 permsSvc.snapshot(cookieService: cookieSvc),
-                cfgStore.load(),
-                mgr.isApproverUsingStudioHost()
+                cfgStore.load()
             )
         }.value
+        let usingStudioHost = await moduleManager.isApproverUsingStudioHostLive()
         modules = mods
         mcpClients = clients
         permissions = perms
@@ -522,7 +522,7 @@ public final class AppStore {
         guard let plist = moduleManager.plistURL(for: .approve),
               FileManager.default.fileExists(atPath: plist.path)
         else {
-            isApproverUsingStudioHost = moduleManager.isApproverUsingStudioHost()
+            isApproverUsingStudioHost = await moduleManager.isApproverUsingStudioHostLive()
             return
         }
 
@@ -533,9 +533,9 @@ public final class AppStore {
             try moduleManager.writeLaunchAgentPlist(for: .approve, to: plist)
             let approveStatus = await moduleManager.status(for: .approve)
             if approveStatus.state == .running || approveStatus.state == .stopped {
-                _ = try await moduleManager.perform(.approve, action: .restart)
+                _ = try await moduleManager.reloadLaunchAgent(for: .approve)
             }
-            isApproverUsingStudioHost = moduleManager.isApproverUsingStudioHost()
+            isApproverUsingStudioHost = await moduleManager.isApproverUsingStudioHostLive()
             let lang = currentLanguage()
             lastBanner = lang.text(
                 zh: "自动批准器已切换至 Studio 原生托管模式（backend=native，无需 cua-driver）。",

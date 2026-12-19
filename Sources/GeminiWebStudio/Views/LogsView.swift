@@ -2,9 +2,6 @@ import AppKit
 import GeminiWebCoreKit
 import SwiftUI
 
-/// Compatibility alias pointing to `RequestsView`.
-typealias LogsView = RequestsView
-
 struct RequestsView: View {
     @Bindable var store: AppStore
     var openServiceLogs: (() -> Void)? = nil

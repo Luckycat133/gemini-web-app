@@ -13,7 +13,7 @@ struct GeminiWebStudioApp: App {
     }
 
     init() {
-        // Drop-in headless cookie-refresh compatibility with Gemini Cookie Refresh.app
+        // Headless one-shot Chrome cookie refresh mode (inherits Studio's Full Disk Access).
         if CommandLine.arguments.contains("--once") {
             let code = CookieRefreshService.runOnceHeadlessSync()
             Darwin.exit(code)
