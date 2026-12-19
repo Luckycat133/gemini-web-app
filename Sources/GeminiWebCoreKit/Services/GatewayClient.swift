@@ -36,8 +36,17 @@ public final class GatewayClient: Sendable {
     public struct ModelsResponse: Decodable, Sendable {
         public let data: [ModelEntry]
 
-        public struct ModelEntry: Decodable, Sendable {
+        public struct ModelEntry: Decodable, Sendable, Equatable {
             public let id: String
+            public let name: String?
+            public let effortLevels: [String]?
+            public let upstreamModelId: String?
+
+            enum CodingKeys: String, CodingKey {
+                case id, name
+                case effortLevels = "effort_levels"
+                case upstreamModelId = "upstream_model_id"
+            }
         }
     }
 
@@ -45,9 +54,13 @@ public final class GatewayClient: Sendable {
         try await requestJSON(path: "/health", method: "GET")
     }
 
-    public func fetchModels() async throws -> [String] {
+    public func fetchModelEntries() async throws -> [ModelsResponse.ModelEntry] {
         let response: ModelsResponse = try await requestJSON(path: "/v1/models", method: "GET")
-        return response.data.map(\.id)
+        return response.data
+    }
+
+    public func fetchModels() async throws -> [String] {
+        try await fetchModelEntries().map(\.id)
     }
 
     public func fetchQueue() async throws -> GatewayQueueSnapshot {
@@ -83,7 +96,7 @@ public final class GatewayClient: Sendable {
     }
 
     public func fetchQuota() async throws -> QuotaSummary {
-        let (data, statusCode) = try await requestRawWithStatus(path: "/v1/quota", method: "GET")
+        let (data, statusCode) = try await requestRawWithStatus(path: "/v1/quota", method: "GET", timeoutInterval: 25)
         if statusCode == 503 {
             if let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
                 return parseQuotaSummary(from: root, fallbackError: "Gateway HTTP 503", forceNotOK: true)
@@ -160,7 +173,8 @@ public final class GatewayClient: Sendable {
         path: String,
         method: String,
         queryItems: [URLQueryItem] = [],
-        body: Data? = nil
+        body: Data? = nil,
+        timeoutInterval: TimeInterval = 10
     ) async throws -> (Data, Int) {
         guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw GatewayClientError.invalidURL(baseURL.absoluteString)
@@ -176,7 +190,7 @@ public final class GatewayClient: Sendable {
 
         var req = URLRequest(url: url)
         req.httpMethod = method
-        req.timeoutInterval = 10
+        req.timeoutInterval = timeoutInterval
         if let apiKey {
             req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         }
@@ -195,7 +209,14 @@ public final class GatewayClient: Sendable {
     private func extractErrorMessage(from data: Data) -> String {
         if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let err = obj["error"] as? [String: Any], let msg = err["message"] as? String {
-                return msg
+                var parts = [msg]
+                if let cooldown = Self.parseInt(err["retry_cooldown_seconds"]), cooldown > 0 {
+                    parts.append("cooldown \(cooldown)s")
+                }
+                if let hint = err["hint"] as? String, !hint.isEmpty {
+                    parts.append(hint)
+                }
+                return parts.joined(separator: " · ")
             }
             if let err = obj["error"] as? String {
                 return err

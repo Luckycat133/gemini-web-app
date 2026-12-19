@@ -100,10 +100,24 @@ public struct LogTailer: Sendable {
         if body.contains("Retrying canned refusal") || body.contains("canned_refusal") || body.contains("Retrying refusal") {
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "canned_refusal", message: body, rawLine: line)
         }
+        if body.contains("gateway_slow_request") {
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "slow_request", message: body, rawLine: line)
+        }
+        if body.contains("gateway_request_cancelled") {
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "cancelled", message: body, rawLine: line)
+        }
+        if body.contains("processSession continuation rejected") {
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "process_session", message: body, rawLine: line)
+        }
+        // Check self-recovering retry warnings before generic "failed:" / "失败" error substrings.
+        if body.contains("Retrying confirmed") || body.contains("Retrying Gemini Web request") {
+            let category = body.contains("process_session") ? "process_session" : source.rawValue
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: category, message: body, rawLine: line)
+        }
         if body.contains("Chat retries exhausted") || body.contains("[FAILED]") || body.contains("ERROR") || body.contains("failed:") || body.contains("失败") {
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .error, category: source.rawValue, message: body, rawLine: line)
         }
-        if body.hasPrefix("WARNING:") || body.contains("Retrying confirmed") || body.contains("unavailable") || body.contains("access denied") || body.contains("handshake_retry") || body.contains("poll_reconnect") {
+        if body.hasPrefix("WARNING:") || body.contains("unavailable") || body.contains("access denied") || body.contains("handshake_retry") || body.contains("poll_reconnect") {
             let category = body.contains("Web Task") ? "web_task_approvals" : (body.contains("process_session") ? "process_session" : source.rawValue)
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: category, message: body, rawLine: line)
         }

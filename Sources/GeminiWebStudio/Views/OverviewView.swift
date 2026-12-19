@@ -630,10 +630,10 @@ struct OverviewView: View {
             return isChinese ? "缺少会话凭据" : "Missing Session Auth"
         case "client_uninitialized":
             return isChinese ? "上游客户端未初始化" : "Client Uninitialized"
-        case "stalled_request", "request_stalled":
-            return isChinese ? "存在长耗时卡顿请求" : "Stalled Request Detected"
-        case "queue_backlog", "high_queue_wait":
-            return isChinese ? "请求排队等待过长" : "Queue Wait Backlog"
+        case "stalled_request", "request_stalled", "request_slow":
+            return isChinese ? "存在长耗时卡顿请求" : "Slow / Stalled Request"
+        case "queue_backlog", "high_queue_wait", "queue_wait_high":
+            return isChinese ? "请求排队等待过长" : "High Queue Wait"
         default:
             return raw
         }

@@ -528,4 +528,47 @@ final class GatewayClientTests: XCTestCase {
         XCTAssertEqual(health.oldestRunningMs, 45200)
         XCTAssertEqual(health.oldestQueuedMs, 18500)
     }
+
+    func testDecodeControlPlaneV11RetryAndModelConcurrencyFields() throws {
+        let cfgJSON = """
+        {
+          "max_concurrency": 6, "max_queue": null, "queue_timeout_seconds": 0,
+          "temporary_chat": true, "prompt_cache_ttl_seconds": 3600,
+          "process_session_models": ["auto", "carbon", "helium", "neon"],
+          "process_session_max_prompt_bytes": 700000, "chat_only": true,
+          "web_task_approvals_enabled": true, "mac_app_approvals_enabled": false,
+          "model_concurrency_limits": {"neon": 3, "carbon": 2}
+        }
+        """
+        let cfg = try JSONDecoder().decode(GatewayRuntimeConfig.self, from: Data(cfgJSON.utf8))
+        XCTAssertEqual(cfg.modelConcurrencyLimits, ["neon": 3, "carbon": 2])
+
+        let reqJSON = """
+        {
+          "id": "req-cp11", "timestamp": 1700000001.0, "endpoint": "/v1/messages",
+          "model": "gemini-4-helium", "thinking_level": "medium", "transport": "process_session",
+          "temporary": true, "sticky_hit": false, "tools_count": 6, "tool_calls_count": 2,
+          "input_tokens_est": 800, "output_tokens_est": 150, "cached_tokens_est": 0,
+          "wait_ms": 5, "elapsed_ms": 4200, "status": "ok",
+          "error_type": null, "error_code": null,
+          "retry_count": 1, "retry_reason": "tool_amnesia"
+        }
+        """
+        let rec = try JSONDecoder().decode(GatewayRequestRecord.self, from: Data(reqJSON.utf8))
+        XCTAssertEqual(rec.retryCount, 1)
+        XCTAssertEqual(rec.retryReason, "tool_amnesia")
+
+        let countersJSON = """
+        {
+          "requests_total": 10, "requests_ok": 9, "requests_failed": 1,
+          "sticky_hits": 6, "sticky_misses": 4, "tool_calls_total": 12,
+          "input_tokens_est": 5000, "output_tokens_est": 1200, "cached_tokens_est": 2000,
+          "total_elapsed_ms": 30000, "avg_latency_ms": 3000,
+          "tool_amnesia_retries": 2, "canned_refusal_retries": 1
+        }
+        """
+        let counters = try JSONDecoder().decode(UsageCounters.self, from: Data(countersJSON.utf8))
+        XCTAssertEqual(counters.toolAmnesiaRetries, 2)
+        XCTAssertEqual(counters.cannedRefusalRetries, 1)
+    }
 }

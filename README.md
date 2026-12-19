@@ -11,11 +11,11 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.2 Light & Dark UI" src="docs/assets/studio-light.png">
+  <img alt="Gemini Web Studio v0.4.3 Light & Dark UI" src="docs/assets/studio-light.png">
 </picture>
 
 <details>
-<summary>View both Light & Dark themes (v0.4.2)</summary>
+<summary>View both Light & Dark themes (v0.4.3)</summary>
 
 | Light Mode (Gemini.app Monochrome) | Dark Mode (GM3v13 Obsidian + Aurora) |
 | :---: | :---: |

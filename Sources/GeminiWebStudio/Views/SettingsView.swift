@@ -149,7 +149,7 @@ struct SettingsView: View {
            !bundleVer.isEmpty {
             return bundleVer
         }
-        return "0.4.2"
+        return "0.4.3"
     }
 
     private var connectionCard: some View {

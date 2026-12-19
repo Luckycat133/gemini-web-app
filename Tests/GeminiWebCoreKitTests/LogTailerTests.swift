@@ -208,5 +208,44 @@ final class LogTailerTests: XCTestCase {
         XCTAssertEqual(truncated.level, .warning)
         XCTAssertEqual(truncated.category, "approver")
         XCTAssertEqual(truncated.timestamp, "12:41:02")
+
+        // Retry warnings whose reason contains "failed:" or "失败" must stay .warning, not false .error
+        let confirmedRetry = tailer.parse(
+            line: "[2026-12-19 13:10:00] Retrying confirmed Chat generation failure reason=failed: upstream timeout",
+            index: 4,
+            source: .gateway
+        )
+        XCTAssertEqual(confirmedRetry.level, .warning)
+
+        let webRetryZH = tailer.parse(
+            line: "[2026-12-19 13:10:05] Retrying Gemini Web request reason=连接失败 attempt=1/2",
+            index: 5,
+            source: .gateway
+        )
+        XCTAssertEqual(webRetryZH.level, .warning)
+
+        let slowReq = tailer.parse(
+            line: "[2026-12-19 13:11:00] gateway_slow_request endpoint=/v1/messages model=neon elapsed_ms=95000",
+            index: 6,
+            source: .gateway
+        )
+        XCTAssertEqual(slowReq.level, .warning)
+        XCTAssertEqual(slowReq.category, "slow_request")
+
+        let cancelled = tailer.parse(
+            line: "[2026-12-19 13:11:10] gateway_request_cancelled status=499 endpoint=/v1/messages model=helium",
+            index: 7,
+            source: .gateway
+        )
+        XCTAssertEqual(cancelled.level, .warning)
+        XCTAssertEqual(cancelled.category, "cancelled")
+
+        let psRejected = tailer.parse(
+            line: "[2026-12-19 13:11:20] processSession continuation rejected model=carbon falling back to fresh chat",
+            index: 8,
+            source: .gateway
+        )
+        XCTAssertEqual(psRejected.level, .warning)
+        XCTAssertEqual(psRejected.category, "process_session")
     }
 }

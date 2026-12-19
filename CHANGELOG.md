@@ -5,6 +5,28 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.3] - 2026-12-19
+
+### Added
+- **Custom Gemini 4-Point Sparkle Menu Bar Template Icon (`MenuBarIconRenderer`, `MenuBarStatusHelper`, `GeminiWebStudioApp`)**:
+  - Replaced generic SF Symbols with a cached `18×18pt` Retina-crisp CoreGraphics vector template icon (`isTemplate = true`) matching official `Gemini.app` sparkle geometry across 4 live states: `.onlineIdle` (solid sculpted sparkle), `.onlineBusy` (sparkle + mini-sparkle + tabular count badge), `.degraded` (negative-space halo dot), and `.offline` (hollow sparkle with clean diagonal slash).
+  - Added 4 unit tests in `MenuBarStatusHelperTests` covering all state transitions, auth-expiry degradation, and `active·queued` badge formatting.
+- **Control Plane v1.1 Telemetry & Live Lane Limits (`GatewayModels`, `LogsView`, `QueueSchedulerView`, `OverviewView`, `GatewayClient`)**:
+  - Decoded optional `retry_count` / `retry_reason` on `GatewayRequestRecord` (surfacing self-healed `tool_amnesia` / `canned_refusal` retry tags and copy metadata in `RequestsView`) and `tool_amnesia_retries` / `canned_refusal_retries` on `UsageCounters`.
+  - Bound `QueueSchedulerView` concurrency lane helper copy to live `model_concurrency_limits` from `GET/PATCH /v1/gateway/config` (with fallback for older gateways) and added `request_slow` / `queue_wait_high` EN/ZH degraded reason labels in `OverviewView`.
+  - Expanded `GatewayClient` with `fetchModelEntries()` (`name`, `effort_levels`, `upstream_model_id`), a `25s` timeout on `/v1/quota` (keeping `10s` on fast local endpoints), and structured `retry_cooldown_seconds` + `hint` extraction in error messages.
+
+### Changed
+- **GM3v13 Menu Bar Popover & Main Window Visual Polish (`MenuBarView`, `DesignSystem`, `ContentView`, `docs/assets/`)**:
+  - Redesigned the `344pt` Menu Bar popover with a squircle Gemini emblem header (`version · tier · models`), hairline-separated 3-column KPI strip (`Active`, `Requests`, `Avg Latency`), 1-click Copy endpoint capsule, conditional offline/auth/degraded recovery strip, live service rows with status dots & PIDs, and balanced Cookies / Open Studio actions.
+  - Bottom-aligned subtitles across all 4 `KPICard` Bento tiles in `OverviewView`, added hover feedback to `GeminiPillButtonStyle` and `GeminiIconCircleButtonStyle`, and refreshed `docs/assets/studio-light.png` and `docs/assets/studio-dark.png` with live `Gemini 4 Helium` captures.
+  - Bumped `scripts/bundle_app.sh` and version fallbacks to `0.4.3` (build `8`).
+
+### Fixed
+- **Menu Bar Forced Dark Mode Contrast & `LogTailer` Retry Precedence (`MenuBarView`, `ContentView`, `LogTailer`)**:
+  - Propagated `.environment(\.colorScheme, effectiveScheme)` explicitly on `MenuBarView` and `ContentView` so `StatusBadge` and pill buttons always match forced Dark appearance inside macOS `MenuBarExtra(.window)` on Light macOS.
+  - Fixed `LogTailer` plain-line precedence so `Retrying confirmed` / `Retrying Gemini Web request` stay `.warning` even when `reason=` contains `failed:` or `失败`, and added `.warning` classification for `gateway_slow_request`, `gateway_request_cancelled` (`499`), and `processSession continuation rejected`.
+
 ## [0.4.2] - 2026-12-19
 
 ### Added

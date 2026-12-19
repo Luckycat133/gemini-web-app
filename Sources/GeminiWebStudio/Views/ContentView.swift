@@ -119,6 +119,7 @@ struct ContentView: View {
             }
         }
         .ignoresSafeArea(.container, edges: .top)
+        .environment(\.colorScheme, effectiveScheme)
         .preferredColorScheme(appearanceMode.preferredColorScheme)
         .environment(\.studioLang, lang)
         .onAppear {

@@ -161,6 +161,7 @@ public struct GatewayRuntimeConfig: Codable, Sendable, Equatable {
     public let taskPreferConversationAllow: Bool?
     public let taskApprovalWatcherRunning: Bool?
     public let macAppApprovalsEnabled: Bool
+    public let modelConcurrencyLimits: [String: Int]?
 
     enum CodingKeys: String, CodingKey {
         case maxConcurrency = "max_concurrency"
@@ -175,6 +176,7 @@ public struct GatewayRuntimeConfig: Codable, Sendable, Equatable {
         case taskPreferConversationAllow = "task_prefer_conversation_allow"
         case taskApprovalWatcherRunning = "task_approval_watcher_running"
         case macAppApprovalsEnabled = "mac_app_approvals_enabled"
+        case modelConcurrencyLimits = "model_concurrency_limits"
     }
 }
 
@@ -235,6 +237,8 @@ public struct UsageCounters: Codable, Sendable, Equatable {
     public let cachedTokensEst: Int
     public let totalElapsedMs: Int
     public let avgLatencyMs: Int
+    public let toolAmnesiaRetries: Int?
+    public let cannedRefusalRetries: Int?
 
     enum CodingKeys: String, CodingKey {
         case requestsTotal = "requests_total"
@@ -248,6 +252,8 @@ public struct UsageCounters: Codable, Sendable, Equatable {
         case cachedTokensEst = "cached_tokens_est"
         case totalElapsedMs = "total_elapsed_ms"
         case avgLatencyMs = "avg_latency_ms"
+        case toolAmnesiaRetries = "tool_amnesia_retries"
+        case cannedRefusalRetries = "canned_refusal_retries"
     }
 
     public var successRate: Double {
@@ -315,6 +321,8 @@ public struct GatewayRequestRecord: Codable, Sendable, Equatable, Identifiable {
     public let status: String
     public let errorType: String?
     public let errorCode: String?
+    public let retryCount: Int?
+    public let retryReason: String?
 
     enum CodingKeys: String, CodingKey {
         case id, timestamp, endpoint, model, transport, temporary, status
@@ -329,6 +337,8 @@ public struct GatewayRequestRecord: Codable, Sendable, Equatable, Identifiable {
         case elapsedMs = "elapsed_ms"
         case errorType = "error_type"
         case errorCode = "error_code"
+        case retryCount = "retry_count"
+        case retryReason = "retry_reason"
     }
 }
 

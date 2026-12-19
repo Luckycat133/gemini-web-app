@@ -71,7 +71,7 @@ final class Round1PolishTests: XCTestCase {
             XCTAssertEqual(url.path, "/v1/models")
             let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
             let json = """
-            {"data":[{"id":"gemini-4-neon"},{"id":"gemini-4-helium"}]}
+            {"data":[{"id":"gemini-4-neon","name":"Gemini 4 Neon","effort_levels":["low","medium","high"],"upstream_model_id":"797f3d0293f288ad"},{"id":"gemini-4-helium","name":"Gemini 4 Helium","effort_levels":["low","medium","high"],"upstream_model_id":"56fdd199312815e2"}]}
             """
             return (response, Data(json.utf8))
         }
@@ -80,6 +80,41 @@ final class Round1PolishTests: XCTestCase {
         let client = GatewayClient(baseURL: URL(string: "http://127.0.0.1:18090")!, session: session)
         let models = try await client.fetchModels()
         XCTAssertEqual(models, ["gemini-4-neon", "gemini-4-helium"])
+        let entries = try await client.fetchModelEntries()
+        XCTAssertEqual(entries.first?.name, "Gemini 4 Neon")
+        XCTAssertEqual(entries.last?.upstreamModelId, "56fdd199312815e2")
+    }
+
+    func testGatewayClientQuotaUses25SecondTimeoutAndStructuredErrorDetails() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        let session = URLSession(configuration: config)
+
+        StubURLProtocol.handler = { request in
+            let url = try XCTUnwrap(request.url)
+            if url.path == "/v1/quota" {
+                XCTAssertGreaterThanOrEqual(request.timeoutInterval, 25)
+                let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, Data(#"{"ok":true,"data":{"tier":"Ultra"}}"#.utf8))
+            }
+            let response = HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil)!
+            let body = #"{"error":{"message":"Chat retries paused","retry_cooldown_seconds":120,"hint":"Switch model or wait"}}"#
+            return (response, Data(body.utf8))
+        }
+        defer { StubURLProtocol.handler = nil }
+
+        let client = GatewayClient(baseURL: URL(string: "http://127.0.0.1:18090")!, session: session)
+        let quota = try await client.fetchQuota()
+        XCTAssertTrue(quota.ok)
+
+        do {
+            _ = try await client.fetchHealth()
+            XCTFail("Expected 503 error")
+        } catch let GatewayClientError.httpError(code, msg) {
+            XCTAssertEqual(code, 503)
+            XCTAssertTrue(msg.contains("cooldown 120s"))
+            XCTAssertTrue(msg.contains("Switch model or wait"))
+        }
     }
 
     @MainActor

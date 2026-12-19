@@ -332,48 +332,61 @@ enum GeminiPillKind {
 struct GeminiPillButtonStyle: ButtonStyle {
     let kind: GeminiPillKind
     var compact: Bool = false
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        let palette = GeminiPalette(scheme: colorScheme)
-        let bg: Color = {
-            switch kind {
-            case .primary:
-                return palette.primaryFill.opacity(configuration.isPressed ? 0.82 : 1.0)
-            case .tonal:
-                return configuration.isPressed ? palette.surfaceHover : palette.surfaceChip
-            case .ghost:
-                return configuration.isPressed ? palette.surfaceChip : Color.clear
-            case .destructive:
-                return palette.negative.opacity(configuration.isPressed ? 0.24 : 0.14)
-            }
-        }()
-        let fg: Color = {
-            switch kind {
-            case .primary: return palette.onPrimary
-            case .tonal: return palette.textPrimary
-            case .ghost: return palette.blue
-            case .destructive: return palette.negative
-            }
-        }()
+        PillButtonBody(configuration: configuration, kind: kind, compact: compact)
+    }
 
-        configuration.label
-            .font(.system(size: compact ? 12.5 : 13.5, weight: .medium))
-            .foregroundStyle(fg)
-            .padding(.horizontal, compact ? 13 : 17)
-            .padding(.vertical, compact ? 6.5 : 9)
-            .background(bg, in: Capsule())
-            .overlay(
-                Capsule()
-                    .strokeBorder(
-                        kind == .tonal ? palette.glassStroke : Color.clear,
-                        lineWidth: 0.5
-                    )
-            )
-            .opacity(isEnabled ? 1.0 : 0.42)
-            .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-            .animation(.spring(response: 0.24, dampingFraction: 0.82), value: configuration.isPressed)
+    private struct PillButtonBody: View {
+        let configuration: Configuration
+        let kind: GeminiPillKind
+        let compact: Bool
+        @State private var isHovered: Bool = false
+        @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let palette = GeminiPalette(scheme: colorScheme)
+            let bg: Color = {
+                switch kind {
+                case .primary:
+                    return palette.primaryFill.opacity(configuration.isPressed ? 0.80 : (isHovered ? 0.90 : 1.0))
+                case .tonal:
+                    return (configuration.isPressed || isHovered) ? palette.surfaceHover : palette.surfaceChip
+                case .ghost:
+                    return (configuration.isPressed || isHovered) ? palette.surfaceChip : Color.clear
+                case .destructive:
+                    return palette.negative.opacity(configuration.isPressed ? 0.26 : (isHovered ? 0.20 : 0.14))
+                }
+            }()
+            let fg: Color = {
+                switch kind {
+                case .primary: return palette.onPrimary
+                case .tonal: return palette.textPrimary
+                case .ghost: return palette.blue
+                case .destructive: return palette.negative
+                }
+            }()
+
+            configuration.label
+                .font(.system(size: compact ? 12.5 : 13.5, weight: .medium))
+                .foregroundStyle(fg)
+                .padding(.horizontal, compact ? 13 : 17)
+                .padding(.vertical, compact ? 6.5 : 9)
+                .background(bg, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(
+                            kind == .tonal ? palette.glassStroke : Color.clear,
+                            lineWidth: 0.5
+                        )
+                )
+                .opacity(isEnabled ? 1.0 : 0.42)
+                .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
+                .animation(.spring(response: 0.22, dampingFraction: 0.82), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.14), value: isHovered)
+                .onHover { hovering in isHovered = hovering }
+        }
     }
 }
 
@@ -387,23 +400,33 @@ extension ButtonStyle where Self == GeminiPillButtonStyle {
 }
 
 struct GeminiIconCircleButtonStyle: ButtonStyle {
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isEnabled) private var isEnabled
-
     func makeBody(configuration: Configuration) -> some View {
-        let palette = GeminiPalette(scheme: colorScheme)
-        configuration.label
-            .font(.system(size: 13.5, weight: .medium))
-            .foregroundStyle(palette.textSecondary)
-            .frame(width: 34, height: 34)
-            .background(
-                configuration.isPressed ? palette.surfaceHover : palette.surfaceChip,
-                in: Circle()
-            )
-            .overlay(Circle().strokeBorder(palette.glassStroke, lineWidth: 0.5))
-            .opacity(isEnabled ? 1.0 : 0.42)
-            .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
-            .animation(.spring(response: 0.24, dampingFraction: 0.82), value: configuration.isPressed)
+        IconCircleBody(configuration: configuration)
+    }
+
+    private struct IconCircleBody: View {
+        let configuration: Configuration
+        @State private var isHovered: Bool = false
+        @Environment(\.colorScheme) private var colorScheme
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let palette = GeminiPalette(scheme: colorScheme)
+            configuration.label
+                .font(.system(size: 13.5, weight: .medium))
+                .foregroundStyle(isHovered ? palette.textPrimary : palette.textSecondary)
+                .frame(width: 34, height: 34)
+                .background(
+                    (configuration.isPressed || isHovered) ? palette.surfaceHover : palette.surfaceChip,
+                    in: Circle()
+                )
+                .overlay(Circle().strokeBorder(palette.glassStroke, lineWidth: 0.5))
+                .opacity(isEnabled ? 1.0 : 0.42)
+                .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+                .animation(.spring(response: 0.22, dampingFraction: 0.82), value: configuration.isPressed)
+                .animation(.easeOut(duration: 0.14), value: isHovered)
+                .onHover { hovering in isHovered = hovering }
+        }
     }
 }
 
@@ -531,6 +554,8 @@ struct KPICard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
 
+            Spacer(minLength: 4)
+
             if let progress {
                 GeometryReader { geo in
                     let clamped = max(0.03, min(1.0, progress))
@@ -552,11 +577,10 @@ struct KPICard: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .frame(maxWidth: .infinity, minHeight: 102, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, minHeight: 106, maxHeight: .infinity, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .fill(palette.surface)

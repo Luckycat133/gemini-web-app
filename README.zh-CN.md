@@ -11,11 +11,11 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.2 浅色与深色界面" src="docs/assets/studio-light.png">
+  <img alt="Gemini Web Studio v0.4.3 浅色与深色界面" src="docs/assets/studio-light.png">
 </picture>
 
 <details>
-<summary>查看浅色与深色双主题预览（v0.4.2）</summary>
+<summary>查看浅色与深色双主题预览（v0.4.3）</summary>
 
 | 浅色模式（Gemini.app 极简留白） | 深色模式（GM3v13 黑曜石 + 极光） |
 | :---: | :---: |

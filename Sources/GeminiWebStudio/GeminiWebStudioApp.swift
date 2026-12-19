@@ -61,13 +61,19 @@ struct GeminiWebStudioApp: App {
 
     @ViewBuilder
     private var menuBarLabel: some View {
-        let active = store.queue?.concurrency.active ?? store.health?.concurrency.active ?? 0
-        let queued = store.queue?.concurrency.queued ?? store.health?.concurrency.queued ?? 0
-        let symbol = store.isGatewayOnline ? "sparkles" : "exclamationmark.triangle"
-        if active + queued > 0 {
-            Label("\(active)/\(queued)", systemImage: symbol)
-        } else {
-            Image(systemName: symbol)
+        let summary = MenuBarStatusSummary.evaluate(
+            isGatewayOnline: store.isGatewayOnline,
+            health: store.health,
+            queue: store.queue
+        )
+        let icon = MenuBarIconRenderer.image(for: summary.iconState)
+        HStack(spacing: 4) {
+            Image(nsImage: icon)
+            if let badge = summary.badgeLabel {
+                Text(badge)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .monospacedDigit()
+            }
         }
     }
 }

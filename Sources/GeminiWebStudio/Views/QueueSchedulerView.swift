@@ -123,12 +123,7 @@ struct QueueSchedulerView: View {
                         Stepper("", value: $draftMaxConcurrency, in: 1...16)
                             .labelsHidden()
                     }
-                    Text(
-                        lang.text(
-                            zh: "helium 与 auto 共享开放槽位；neon（默认 3）与 carbon（默认 2）运行在独立的按模型并发通道中。",
-                            en: "helium & auto share open slots while neon (default 3) and carbon (default 2) run in dedicated per-model lanes."
-                        )
-                    )
+                    Text(concurrencyLaneHelperText)
                     .font(.system(size: 12))
                     .foregroundStyle(palette.textTertiary)
                 }
@@ -325,6 +320,23 @@ struct QueueSchedulerView: View {
             }
         }
         .padding(.vertical, 10)
+    }
+
+    private var concurrencyLaneHelperText: String {
+        if let limits = store.runtimeConfig?.modelConcurrencyLimits, !limits.isEmpty {
+            let formatted = limits
+                .sorted(by: { $0.key < $1.key })
+                .map { "\($0.key) \($0.value)" }
+                .joined(separator: " · ")
+            return lang.text(
+                zh: "helium 与 auto 共享开放槽位；当前按模型并发通道上限：\(formatted)。",
+                en: "helium & auto share open slots; active per-model lane limits: \(formatted)."
+            )
+        }
+        return lang.text(
+            zh: "helium 与 auto 共享开放槽位；neon（默认 3）与 carbon（默认 2）运行在独立的按模型并发通道中。",
+            en: "helium & auto share open slots while neon (default 3) and carbon (default 2) run in dedicated per-model lanes."
+        )
     }
 
     private func formatTTL(_ ttl: Int) -> String {

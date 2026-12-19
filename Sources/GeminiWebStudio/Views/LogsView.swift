@@ -253,6 +253,12 @@ struct RequestsView: View {
                                                     .font(.system(size: 11, weight: .medium))
                                                     .foregroundStyle(palette.blue)
                                             }
+                                            if let retries = req.retryCount, retries > 0 {
+                                                let reasonSuffix = req.retryReason.map { $0.isEmpty ? "" : " (\($0))" } ?? ""
+                                                Text(lang.text(zh: "自愈重试 \(retries) 次\(reasonSuffix)", en: "Retried \(retries)x\(reasonSuffix)"))
+                                                    .font(.system(size: 11, weight: .medium))
+                                                    .foregroundStyle(palette.warning)
+                                            }
                                         }
                                         Text(
                                             lang.text(
@@ -305,6 +311,10 @@ struct RequestsView: View {
                                             ),
                                             palette: palette
                                         )
+                                        if let retries = req.retryCount, retries > 0 {
+                                            let retryVal = req.retryReason.map { "\($0) (\(retries)x)" } ?? "\(retries)x"
+                                            detailField(lang.text(zh: "重试恢复", en: "Retries"), retryVal, palette: palette)
+                                        }
                                         if let errCode = req.errorCode, !errCode.isEmpty {
                                             detailField(lang.text(zh: "错误码", en: "Code"), errCode, palette: palette)
                                         }
@@ -335,6 +345,12 @@ struct RequestsView: View {
                                                 "wait=\(req.waitMs)ms",
                                                 "sticky=\(req.stickyHit)",
                                             ]
+                                            if let retries = req.retryCount, retries > 0 {
+                                                parts.append("retries=\(retries)")
+                                            }
+                                            if let retryReason = req.retryReason, !retryReason.isEmpty {
+                                                parts.append("retry_reason=\(retryReason)")
+                                            }
                                             if let errCode = req.errorCode, !errCode.isEmpty {
                                                 parts.append("error_code=\(errCode)")
                                             }
