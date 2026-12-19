@@ -264,23 +264,6 @@ public final class AppStore {
         }
     }
 
-    public func installModuleCLI(_ kind: ModuleKind) async {
-        guard !mutatingModules.contains(kind) else { return }
-        mutatingModules.insert(kind)
-        defer { mutatingModules.remove(kind) }
-        do {
-            let msg = try await moduleManager.installOrUpgradeCLI(kind: kind)
-            lastBanner = msg
-            lastError = nil
-            lastErrorRequiresSettings = false
-        } catch {
-            lastError = error.localizedDescription
-            lastErrorWasTelemetry = false
-            lastErrorRequiresSettings = false
-        }
-        await refreshModulesAndPermissions()
-    }
-
     public func installUpdateAndRelaunch(preferReleaseBinary: Bool = true) async -> Bool {
         guard !isUpdatingApp else { return false }
         isUpdatingApp = true
