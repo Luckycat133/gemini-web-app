@@ -629,10 +629,6 @@ public final class AppStore {
         permissionsService.resolvedAppBundleURL()
     }
 
-    public func revealAppInFinder() {
-        permissionsService.revealAppInFinder()
-    }
-
     public func refreshLaunchAtLoginState() {
         launchAtLoginEnabled = launchAtLoginService.isEnabled()
     }

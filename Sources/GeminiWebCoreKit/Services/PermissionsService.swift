@@ -9,22 +9,6 @@ public enum PermissionGuideKind: String, Sendable, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
-    public var title: String {
-        switch self {
-        case .accessibility: return "Grant Accessibility Permission"
-        case .fullDiskAccess: return "Grant Full Disk Access"
-        case .automation: return "Grant Automation Permission"
-        }
-    }
-
-    public var settingsPaneTitle: String {
-        switch self {
-        case .accessibility: return "Privacy & Security → Accessibility"
-        case .fullDiskAccess: return "Privacy & Security → Full Disk Access"
-        case .automation: return "Privacy & Security → Automation"
-        }
-    }
-
     public var settingsURLString: String {
         switch self {
         case .accessibility:
@@ -33,17 +17,6 @@ public enum PermissionGuideKind: String, Sendable, CaseIterable, Identifiable {
             return "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
         case .automation:
             return "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation"
-        }
-    }
-
-    public var instructionText: String {
-        switch self {
-        case .accessibility:
-            return "Drag the Gemini Web Studio icon directly into the Accessibility list in System Settings, or switch its toggle ON."
-        case .fullDiskAccess:
-            return "Drag the Gemini Web Studio icon directly into the Full Disk Access list in System Settings so Chrome cookies can be refreshed cleanly."
-        case .automation:
-            return "Approve the macOS Automation prompt or enable Gemini.app under Privacy & Security → Automation."
         }
     }
 }
@@ -62,14 +35,6 @@ public struct PermissionsService: Sendable {
 
     public func isAccessibilityTrusted() -> Bool {
         AXIsProcessTrusted()
-    }
-
-    /// Triggers macOS native TCC registration / prompt for Accessibility so the app appears immediately in System Settings.
-    @discardableResult
-    public func requestAccessibilityPrompt() -> Bool {
-        let key = "AXTrustedCheckOptionPrompt" as CFString
-        let options = [key: kCFBooleanTrue!] as CFDictionary
-        return AXIsProcessTrustedWithOptions(options)
     }
 
     public func isChromeCookiesReadable() -> Bool {
@@ -142,10 +107,6 @@ public struct PermissionsService: Sendable {
 
     public func openFullDiskAccessSettings() {
         openSettings(for: .fullDiskAccess)
-    }
-
-    public func revealAppInFinder() {
-        revealInFinder(url: resolvedAppBundleURL())
     }
 
     public func revealInFinder(url: URL) {

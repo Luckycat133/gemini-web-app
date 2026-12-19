@@ -3,22 +3,24 @@ import XCTest
 @testable import GeminiWebCoreKit
 
 final class AppStoreTests: XCTestCase {
-    private var suiteName: String!
+    private static let testSuiteName = "com.gemini-web-mcp.studio.tests"
     private var defaults: UserDefaults!
     private var tempDir: URL!
 
     override func setUpWithError() throws {
-        suiteName = "gemini-web-studio-tests-\(UUID().uuidString)"
-        defaults = UserDefaults(suiteName: suiteName)!
+        defaults = UserDefaults(suiteName: Self.testSuiteName)!
+        defaults.removePersistentDomain(forName: Self.testSuiteName)
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("appstore-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
-        if let suiteName {
-            defaults?.removePersistentDomain(forName: suiteName)
-        }
+        defaults?.removePersistentDomain(forName: Self.testSuiteName)
+        CFPreferencesAppSynchronize(Self.testSuiteName as CFString)
+        let plistURL = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Preferences/\(Self.testSuiteName).plist")
+        try? FileManager.default.removeItem(at: plistURL)
         if let tempDir {
             try? FileManager.default.removeItem(at: tempDir)
         }

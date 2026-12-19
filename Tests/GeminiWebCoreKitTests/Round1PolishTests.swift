@@ -152,9 +152,16 @@ final class Round1PolishTests: XCTestCase {
         defer { StubURLProtocol.handler = nil }
 
         let mockLogin = MockLaunchAtLoginController()
-        let suiteName = "Round1PolishTests.\(UUID().uuidString)"
+        let suiteName = "com.gemini-web-mcp.studio.tests"
         let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
+        defaults.removePersistentDomain(forName: suiteName)
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+            CFPreferencesAppSynchronize(suiteName as CFString)
+            let plistURL = FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent("Library/Preferences/\(suiteName).plist")
+            try? FileManager.default.removeItem(at: plistURL)
+        }
 
         let store = AppStore(
             launchAtLoginService: mockLogin,

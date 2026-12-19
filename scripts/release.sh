@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Build, package (.zip + .dmg + SHA256SUMS.txt), and optionally publish a GitHub Release
-# for Gemini Web Studio so in-app binary hot-updates work just like Vibe Usage.
+# for Gemini Web Studio so in-app SHA-256 verified hot-updates work automatically.
 #
 # Usage:
 #   ./scripts/release.sh [version] [--publish] [--notes-file <path>]
@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 ARCH="$(uname -m)"
-VERSION="0.2.0"
+VERSION="0.4.3"
 PUBLISH="false"
 NOTES_FILE=""
 

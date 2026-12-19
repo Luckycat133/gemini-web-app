@@ -14,14 +14,19 @@
   <img alt="Gemini Web Studio v0.4.3 浅色与深色界面" src="docs/assets/studio-light.png">
 </picture>
 
-<details>
-<summary>查看浅色与深色双主题预览（v0.4.3）</summary>
+| 浅色模式（Gemini.app 极简留白） | 深色模式（GM3v13 黑曜石 + 极光） | 原生菜单栏弹出面板 |
+| :---: | :---: | :---: |
+| ![浅色模式](docs/assets/studio-light.png) | ![深色模式](docs/assets/studio-dark.png) | <img alt="原生菜单栏弹出面板（深色）" src="docs/assets/studio-menubar-dark.png" width="240"> |
 
-| 浅色模式（Gemini.app 极简留白） | 深色模式（GM3v13 黑曜石 + 极光） |
-| :---: | :---: |
-| ![浅色模式](docs/assets/studio-light.png) | ![深色模式](docs/assets/studio-dark.png) |
+## 一行命令安装或升级（macOS Apple Silicon）
 
-</details>
+前往 [**GitHub Releases（`.dmg` / `.zip` + `SHA256SUMS.txt`）**](https://github.com/Luckycat133/gemini-web-app/releases/latest) 直接下载，或在终端中一行命令完成下载、SHA-256 校验并安装/升级至 `~/Applications`：
+
+```bash
+bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl -fsSL https://api.github.com/repos/Luckycat133/gemini-web-app/releases/latest); Z=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+-macos-arm64\.zip" | head -n1); S=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+/SHA256SUMS\.txt" | head -n1); N=$(basename "$Z"); curl -fSL "$Z" -o "$T/$N" && curl -fsSL "$S" -o "$T/SHA256SUMS.txt"; (cd "$T" && grep -F "$N" SHA256SUMS.txt | shasum -a 256 -c -); ditto -x -k "$T/$N" "$T/app"; mkdir -p "$HOME/Applications"; rm -rf "$HOME/Applications/Gemini Web Studio.app" && mv "$T/app/Gemini Web Studio.app" "$HOME/Applications/"; open "$HOME/Applications/Gemini Web Studio.app"'
+```
+
+安装完成后，此后即可在 **设置与更新** 页面使用内置的 **一键 SHA-256 校验热更新**。
 
 ## 10 秒接入 Claude Code / Cursor / Codex
 
@@ -33,10 +38,6 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:18090 ANTHROPIC_API_KEY=local claude
 ```
 
 你也可以将任意 OpenAI 兼容客户端（Cursor、Codex、Continue、Open WebUI）连接至 `http://127.0.0.1:18090/v1`，或在 **服务模块** 页面一键注册 `gemini-web-mcp`，直接在 IDE 中调用 Deep Research、Nano Banana 3 图像生成/编辑与网页搜索。
-
-## 安装预编译 macOS 应用（推荐）
-
-前往 [**GitHub Releases**](https://github.com/Luckycat133/gemini-web-app/releases) 下载最新签名压缩包（`GeminiWebStudio-v*.zip` 或 `.dmg` + `SHA256SUMS.txt`），将 `Gemini Web Studio.app` 拖入 `~/Applications`，此后即可在 **设置与更新** 页面使用内置的 **一键 SHA-256 校验热更新**。
 
 ## 核心特性
 
