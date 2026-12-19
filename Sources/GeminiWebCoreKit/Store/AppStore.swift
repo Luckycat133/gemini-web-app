@@ -659,19 +659,29 @@ public final class AppStore {
         let status = await updateService.checkForUpdates()
         updateStatus = status
         if !silent {
+            let lang = (AppLanguageMode(rawValue: UserDefaults.standard.string(forKey: "geminiStudioLanguage") ?? "") ?? .system).resolved()
             if let err = status.errorMessage {
-                lastError = "Update check: \(err)"
+                lastError = lang.text(zh: "检查更新失败：\(err)", en: "Update check: \(err)")
                 lastErrorWasTelemetry = false
             } else if status.updateAvailable {
                 if let tag = status.latestTag, status.canHotUpdateBinary {
-                    lastBanner = "New release \(tag) is ready for one-click hot update."
+                    lastBanner = lang.text(
+                        zh: "发现新版本 \(tag)，可一键热更新。",
+                        en: "New release \(tag) is ready for one-click hot update."
+                    )
                 } else {
-                    lastBanner = "Update available: \(status.commitsBehind) new commit(s) on origin/main."
+                    lastBanner = lang.text(
+                        zh: "发现新更新：origin/main 领先 \(status.commitsBehind) 个提交。",
+                        en: "Update available: \(status.commitsBehind) new commit(s) on origin/main."
+                    )
                 }
                 lastError = nil
             } else {
-                let id = status.latestTag ?? status.currentCommit ?? "v\(status.currentVersion)"
-                lastBanner = "Gemini Web Studio is up to date (\(id))."
+                let currentVer = "v\(status.currentVersion)"
+                lastBanner = lang.text(
+                    zh: "Gemini Web Studio 已是最新 (\(currentVer))。",
+                    en: "Gemini Web Studio is up to date (\(currentVer))."
+                )
                 lastError = nil
             }
         }

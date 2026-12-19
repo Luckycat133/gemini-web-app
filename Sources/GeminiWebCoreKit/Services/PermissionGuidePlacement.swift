@@ -47,8 +47,32 @@ public struct PermissionGuideWindow: Sendable, Equatable {
     }
 }
 
+/// Guided stage for macOS System Settings permission flows (especially macOS 27.3 Full Disk Access).
+public enum PermissionGuideStage: String, Sendable, Equatable {
+    case navigateToSubpane   // System Settings is still on parent "隐私与安全" / "Privacy & Security"
+    case readyToDrop         // System Settings is inside the target subpane (or unknown on older macOS)
+}
+
 /// Pure, unit-testable window docking & ordering math modeled on Codex / DSH's docked permission bar.
 public enum PermissionGuidePlacement {
+    /// Classify whether System Settings is still on a parent pane or ready for drag-and-drop.
+    public static func stage(for kind: PermissionGuideKind, settingsWindowTitle: String?) -> PermissionGuideStage {
+        guard kind == .fullDiskAccess else {
+            return .readyToDrop
+        }
+        guard let rawTitle = settingsWindowTitle?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !rawTitle.isEmpty else {
+            return .readyToDrop
+        }
+        let lower = rawTitle.lowercased()
+        if lower.contains("完全磁盘") || lower.contains("full disk") {
+            return .readyToDrop
+        }
+        if lower.contains("隐私与安全") || lower.contains("privacy & security") || lower.contains("privacy and security") {
+            return .navigateToSubpane
+        }
+        return .readyToDrop
+    }
     /// Bind to the largest System Settings window once; transient dialogs never replace an existing anchor.
     public static func target(in windows: [PermissionGuideWindow], pinned: CGWindowID?) -> PermissionGuideWindow? {
         if let pinned {

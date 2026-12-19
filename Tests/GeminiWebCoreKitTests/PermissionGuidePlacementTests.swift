@@ -81,4 +81,39 @@ final class PermissionGuidePlacementTests: XCTestCase {
         XCTAssertEqual(ResolvedStudioLanguage.zhHans.text(zh: "中文", en: "English"), "中文")
         XCTAssertEqual(ResolvedStudioLanguage.en.text(zh: "中文", en: "English"), "English")
     }
+
+    func testStageClassifiesMacOS27FullDiskAccessWindowTitles() {
+        XCTAssertEqual(
+            PermissionGuidePlacement.stage(for: .fullDiskAccess, settingsWindowTitle: "隐私与安全"),
+            .navigateToSubpane
+        )
+        XCTAssertEqual(
+            PermissionGuidePlacement.stage(for: .fullDiskAccess, settingsWindowTitle: "Privacy & Security"),
+            .navigateToSubpane
+        )
+        XCTAssertEqual(
+            PermissionGuidePlacement.stage(for: .fullDiskAccess, settingsWindowTitle: "Privacy and Security"),
+            .navigateToSubpane
+        )
+        XCTAssertEqual(
+            PermissionGuidePlacement.stage(for: .fullDiskAccess, settingsWindowTitle: "完全磁盘访问权限"),
+            .readyToDrop
+        )
+        XCTAssertEqual(
+            PermissionGuidePlacement.stage(for: .fullDiskAccess, settingsWindowTitle: "Full Disk Access"),
+            .readyToDrop
+        )
+        XCTAssertEqual(
+            PermissionGuidePlacement.stage(for: .fullDiskAccess, settingsWindowTitle: nil),
+            .readyToDrop
+        )
+        XCTAssertEqual(
+            PermissionGuidePlacement.stage(for: .accessibility, settingsWindowTitle: "隐私与安全"),
+            .readyToDrop
+        )
+        XCTAssertEqual(
+            PermissionGuidePlacement.stage(for: .automation, settingsWindowTitle: "Privacy & Security"),
+            .readyToDrop
+        )
+    }
 }

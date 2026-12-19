@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import CoreGraphics
 import GeminiWebCoreKit
 import SwiftUI
@@ -12,11 +13,13 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
 
     private var panel: DockedGuidePanel?
     private var timer: Timer?
+    private var approvalTask: Task<Void, Never>?
     private var kind: PermissionGuideKind = .accessibility
     private weak var store: AppStore?
     private var returnApplication: NSRunningApplication?
     private var instructionLabel: NSTextField?
     private var failureLabel: NSTextField?
+    private var appTile: DockedDraggableAppRow?
     private var settingsWindowID: CGWindowID?
     private var dragging = false
     private var droppedWaitingGrant = false
@@ -187,6 +190,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         self.panel = newPanel
         self.instructionLabel = instruction
         self.failureLabel = failure
+        self.appTile = appTile
 
         update()
 
@@ -212,15 +216,20 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         dismiss(activatePrevious: true)
     }
 
-    private func dismiss(activatePrevious: Bool) {
+    private func dismiss(activatePrevious: Bool, cancelApprovalTask: Bool = true) {
         timer?.invalidate()
         timer = nil
+        if cancelApprovalTask {
+            approvalTask?.cancel()
+            approvalTask = nil
+        }
         let previous = returnApplication
         returnApplication = nil
         let window = panel
         panel = nil
         instructionLabel = nil
         failureLabel = nil
+        appTile = nil
         settingsWindowID = nil
         dragging = false
         droppedWaitingGrant = false
@@ -245,11 +254,14 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         if let store, store.isPermissionGranted(kind) {
             let approvedKind = kind
             let lang = activeLang
-            dismiss(activatePrevious: true)
-            Task { @MainActor in
+            approvalTask?.cancel()
+            dismiss(activatePrevious: true, cancelApprovalTask: false)
+            approvalTask = Task { @MainActor [weak self] in
                 await store.refreshModulesAndPermissions()
+                guard !Task.isCancelled else { return }
                 if approvedKind == .accessibility {
                     await store.migrateApproverToStudioHost()
+                    guard !Task.isCancelled else { return }
                     store.lastBanner = lang.text(
                         zh: "辅助功能已批准 — 后台自动批准已自动切换为 Studio 原生托管模式（不再依赖 cua-driver）。",
                         en: "Accessibility granted — auto-approver switched to Native Studio Host (no cua-driver needed)."
@@ -260,6 +272,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
                         en: "Full Disk Access granted — background Chrome cookie refresh is ready."
                     )
                 }
+                self?.approvalTask = nil
             }
             return
         }
@@ -279,9 +292,12 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
     private func updatePosition() {
         guard let panel, !dragging, let primary = NSScreen.screens.first else { return }
         let snapshot = Self.settingsWindows(primaryHeight: primary.frame.height)
-        let target = PermissionGuidePlacement.target(in: snapshot.targets, pinned: settingsWindowID)
+        let placementTargets = snapshot.targets.map { PermissionGuideWindow(id: $0.id, frame: $0.frame) }
+        let target = PermissionGuidePlacement.target(in: placementTargets, pinned: settingsWindowID)
         if let target {
             settingsWindowID = target.id
+            let targetTitle = snapshot.targets.first(where: { $0.id == target.id })?.title
+            applyGuideStage(windowTitle: targetTitle)
         } else if settingsWindowID != nil {
             // User closed System Settings — dismiss cleanly
             dismiss(activatePrevious: false)
@@ -332,17 +348,56 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    private static func instructionText(for kind: PermissionGuideKind, appName: String, lang: ResolvedStudioLanguage) -> String {
+    private func applyGuideStage(windowTitle: String?) {
+        let appName = store?.resolvedAppBundleURL().lastPathComponent ?? panel?.title ?? "Gemini Web Studio.app"
+        let stage = PermissionGuidePlacement.stage(for: kind, settingsWindowTitle: windowTitle)
+        instructionLabel?.stringValue = Self.instructionText(
+            for: kind,
+            appName: appName,
+            lang: activeLang,
+            stage: stage,
+            windowTitle: windowTitle
+        )
+        if kind == .fullDiskAccess && stage == .navigateToSubpane {
+            appTile?.alphaValue = 0.65
+            appTile?.updateDragHint(activeLang.text(zh: "点进列表后再拖入", en: "Open list first"))
+        } else {
+            appTile?.alphaValue = 1.0
+            appTile?.updateDragHint(activeLang.text(zh: "向上拖入列表", en: "Drag up into list"))
+        }
+    }
+
+    private static func instructionText(
+        for kind: PermissionGuideKind,
+        appName: String,
+        lang: ResolvedStudioLanguage,
+        stage: PermissionGuideStage = .readyToDrop,
+        windowTitle: String? = nil
+    ) -> String {
         switch kind {
         case .accessibility:
             return lang.text(
-                zh: "将下方的 \(appName) 直接向上拖入系统设置列表（若已有旧项未生效，先点「-」移除再拖入）",
-                en: "Drag \(appName) straight up into the Accessibility list above (if already listed, remove with '-' and re-drop)."
+                zh: "将下方的 \(appName) 直接向上拖入辅助功能 / 系统与 App 保护覆盖列表（若已有旧项未生效，先点「-」移除再拖入）",
+                en: "Drag \(appName) straight up into Accessibility / System & App Protection above (if already listed, remove with '-' and re-drop)."
             )
         case .fullDiskAccess:
+            if stage == .navigateToSubpane {
+                return lang.text(
+                    zh: "第 1 步 / 共 2 步：请先点击上方列表中的「完全磁盘访问权限」，进入后再拖入下方图标",
+                    en: "Step 1 of 2: Click \"Full Disk Access\" in the Privacy & Security list above first, then drag the icon below"
+                )
+            }
+            let trimmed = windowTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let lower = trimmed.lowercased()
+            if lower.contains("完全磁盘") || lower.contains("full disk") {
+                return lang.text(
+                    zh: "第 2 步 / 共 2 步：已进入完全磁盘访问权限 — 将下方 \(appName) 向上拖入列表并确认",
+                    en: "Step 2 of 2: Inside Full Disk Access — drag \(appName) straight up into the list"
+                )
+            }
             return lang.text(
-                zh: "将下方的 \(appName) 直接向上拖入「完全磁盘访问权限」列表，以启用无感 Cookie 刷新",
-                en: "Drag \(appName) straight up into the Full Disk Access list above for seamless cookie refresh."
+                zh: "若系统设置停留在「隐私与安全」，请先点进「完全磁盘访问权限」，再将下方 \(appName) 向上拖入列表",
+                en: "If System Settings stopped on Privacy & Security, click \"Full Disk Access\" first, then drag \(appName) up into the list."
             )
         case .automation:
             return lang.text(
@@ -352,16 +407,17 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         }
     }
 
-    private static func settingsWindows(primaryHeight: CGFloat) -> (targets: [PermissionGuideWindow], order: [CGWindowID]) {
+    private static func settingsWindows(primaryHeight: CGFloat) -> (targets: [(id: CGWindowID, frame: CGRect, title: String?)], order: [CGWindowID]) {
         guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first,
               let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
             return ([], [])
         }
+        let axTitle = focusedSettingsWindowTitle(pid: app.processIdentifier)
         let order = windows.compactMap { window -> CGWindowID? in
             guard (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 else { return nil }
             return (window[kCGWindowNumber as String] as? NSNumber)?.uint32Value
         }
-        let targets = windows.compactMap { window -> PermissionGuideWindow? in
+        let targets = windows.compactMap { window -> (id: CGWindowID, frame: CGRect, title: String?)? in
             guard (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier,
                   (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
                   let id = window[kCGWindowNumber as String] as? NSNumber,
@@ -371,12 +427,35 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
                   rect.height > 200 else {
                 return nil
             }
-            return PermissionGuideWindow(
+            let cgTitle = (window[kCGWindowName as String] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let resolvedTitle = axTitle ?? ((cgTitle?.isEmpty == false) ? cgTitle : nil)
+            return (
                 id: id.uint32Value,
-                frame: CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
+                frame: CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height),
+                title: resolvedTitle
             )
         }
         return (targets, order)
+    }
+
+    @MainActor
+    private static func focusedSettingsWindowTitle(pid: pid_t) -> String? {
+        guard AXIsProcessTrusted() else { return nil }
+        let axApp = AXUIElementCreateApplication(pid)
+        for attr in [kAXFocusedWindowAttribute as CFString, kAXMainWindowAttribute as CFString] {
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(axApp, attr, &value) == .success,
+                  let windowRef = value,
+                  CFGetTypeID(windowRef) == AXUIElementGetTypeID() else { continue }
+            let element = unsafeDowncast(windowRef, to: AXUIElement.self)
+            var titleValue: CFTypeRef?
+            if AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &titleValue) == .success,
+               let title = titleValue as? String {
+                let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { return trimmed }
+            }
+        }
+        return nil
     }
 
     private static func roundedMask(radius: CGFloat) -> NSImage {
@@ -407,6 +486,7 @@ private final class DockedDraggableAppRow: NSView, NSDraggingSource {
     private let dragEnded: (NSDragOperation) -> Void
     private let reportFailure: () -> Void
     private let icon: NSImage
+    private let hintLabel: NSTextField
 
     init(
         appURL: URL,
@@ -421,6 +501,11 @@ private final class DockedDraggableAppRow: NSView, NSDraggingSource {
         self.dragEnded = dragEnded
         self.reportFailure = reportFailure
         self.icon = NSWorkspace.shared.icon(forFile: appURL.path)
+        let hintLabel = NSTextField(labelWithString: dragHint)
+        hintLabel.font = .systemFont(ofSize: 12, weight: .regular)
+        hintLabel.textColor = .secondaryLabelColor
+        hintLabel.translatesAutoresizingMaskIntoConstraints = false
+        self.hintLabel = hintLabel
         super.init(frame: .zero)
 
         translatesAutoresizingMaskIntoConstraints = false
@@ -434,11 +519,6 @@ private final class DockedDraggableAppRow: NSView, NSDraggingSource {
         let nameLabel = NSTextField(labelWithString: appURL.lastPathComponent)
         nameLabel.font = .systemFont(ofSize: 14.5, weight: .medium)
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        let hintLabel = NSTextField(labelWithString: dragHint)
-        hintLabel.font = .systemFont(ofSize: 12, weight: .regular)
-        hintLabel.textColor = .secondaryLabelColor
-        hintLabel.translatesAutoresizingMaskIntoConstraints = false
 
         let grip = NSImageView()
         grip.image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil)?
@@ -493,6 +573,10 @@ private final class DockedDraggableAppRow: NSView, NSDraggingSource {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
     override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); updateColors() }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateColors() }
+
+    func updateDragHint(_ hint: String) {
+        hintLabel.stringValue = hint
+    }
 
     private func updateColors() {
         effectiveAppearance.performAsCurrentDrawingAppearance {

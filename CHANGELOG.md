@@ -5,6 +5,20 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-19
+
+### Changed
+- **True Native macOS `Gemini.app` Design System & Clean Grouped Sidebar IA (`DesignSystem`, `ContentView`, `OverviewView`, `SettingsView`, `LogsView`, `PermissionsView`)**:
+  - Aligned Light & Dark surface tokens to `/Applications/Gemini.app` `Assets.car` GM3v13 values (`#FFFFFF` / `#131314` canvas, `#F5F5F7` / `#1E1F20` sidebar, `#E5E5EA` / `white@0.11` active pill, frosted `.ultraThinMaterial` Liquid Glass hero capsule).
+  - De-tangled mixed sidebar pages into clean, single-purpose destinations: Primary (`概览`, `实时队列`, `请求记录`), Services (`服务模块`, `运行日志`, `授权与凭据`), and a bottom-pinned `设置与更新` button mirroring `Gemini.app`'s bottom-left account/settings control (removing stacked language/theme toggle bars from the sidebar footer and duplicate quick-action buttons from `OverviewView`).
+  - Split `LogsView.swift` into focused `RequestsView` and `ServiceLogsView`, moved Appearance/Language, Gateway Connection, Updates/Code Signing, and Launch at Login into dedicated `SettingsView`, and focused `PermissionsView` strictly on Auth & Access.
+
+### Fixed
+- **Two-Step Live macOS 27.3 Full Disk Access Permission Guide (`PermissionGuidePlacement`, `PermissionGuidePanel`)**:
+  - Detected live System Settings window titles via `AXUIElement` (zero Screen Recording required) with `CGWindowName` fallback (`PermissionGuideStage`: `.navigateToSubpane` vs `.readyToDrop`).
+  - When macOS 27.3 stops `Privacy_AllFiles` on the parent `隐私与安全` / `Privacy & Security` pane, the docked bar guides **Step 1 of 2** (click into `完全磁盘访问权限` first, dimming the drag tile) and automatically flips to **Step 2 of 2** (ready to drag up into the list) the instant the sub-list opens.
+  - Added 5 unit tests in `PermissionGuidePlacementTests` covering Chinese/English macOS 27.3 window-title stage classification.
+
 ## [0.3.0] - 2026-12-19
 
 ### Changed

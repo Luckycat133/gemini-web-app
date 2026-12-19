@@ -60,7 +60,6 @@ struct OverviewView: View {
                 }
 
                 modelBreakdownCard(palette: palette)
-                quickActionsRow
             }
             .padding(.horizontal, 28)
             .padding(.top, 8)
@@ -160,10 +159,20 @@ struct OverviewView: View {
                     .foregroundStyle(palette.textSecondary)
 
                 Text(
-                    lang.text(
-                        zh: "完成 macOS 权限批准以启用原生自动批准",
-                        en: "Approve macOS permissions for native auto-approval"
-                    )
+                    (!axOK && !fdaOK)
+                        ? lang.text(
+                            zh: "完成 macOS 权限批准以启用原生自动批准与无感 Cookie 刷新",
+                            en: "Approve macOS permissions for native auto-approval & cookie refresh"
+                        )
+                        : (!axOK
+                            ? lang.text(
+                                zh: "批准辅助功能以启用原生自动批准",
+                                en: "Grant Accessibility for native auto-approval"
+                            )
+                            : lang.text(
+                                zh: "批准完全磁盘访问以启用后台无感 Cookie 刷新",
+                                en: "Grant Full Disk Access for zero-prompt background cookie refresh"
+                            ))
                 )
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(palette.textPrimary)
@@ -484,40 +493,6 @@ struct OverviewView: View {
                 .foregroundStyle(palette.textSecondary)
                 .padding(.vertical, 6)
             }
-        }
-    }
-
-    private var quickActionsRow: some View {
-        HStack(spacing: 10) {
-            Button {
-                navigateTo(.queue)
-            } label: {
-                Label(lang.text(zh: "调度与队列", en: "Queue & Concurrency"), systemImage: "slider.horizontal.3")
-            }
-            .buttonStyle(.geminiTonal)
-
-            Button {
-                navigateTo(.modules)
-            } label: {
-                Label(lang.text(zh: "模块管理", en: "Modules"), systemImage: "shippingbox")
-            }
-            .buttonStyle(.geminiTonal)
-
-            Button {
-                navigateTo(.logs)
-            } label: {
-                Label(lang.text(zh: "查看日志", en: "Inspect Logs"), systemImage: "text.alignleft")
-            }
-            .buttonStyle(.geminiTonal)
-
-            Button {
-                navigateTo(.permissions)
-            } label: {
-                Label(lang.text(zh: "更新与权限", en: "Updates & Auth"), systemImage: "checkmark.shield")
-            }
-            .buttonStyle(.geminiTonal)
-
-            Spacer()
         }
     }
 

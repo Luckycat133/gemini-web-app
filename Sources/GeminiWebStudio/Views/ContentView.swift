@@ -4,19 +4,26 @@ import SwiftUI
 enum SidebarDestination: String, CaseIterable, Identifiable {
     case overview
     case queue
+    case requests
     case modules
     case logs
-    case permissions
+    case access
+    case settings
 
     var id: String { rawValue }
+
+    static let primaryItems: [SidebarDestination] = [.overview, .queue, .requests]
+    static let serviceItems: [SidebarDestination] = [.modules, .logs, .access]
 
     func title(in lang: ResolvedStudioLanguage) -> String {
         switch self {
         case .overview: return lang.text(zh: "概览", en: "Overview")
-        case .queue: return lang.text(zh: "调度与队列", en: "Scheduler")
-        case .modules: return lang.text(zh: "模块管理", en: "Modules")
-        case .logs: return lang.text(zh: "日志与请求", en: "Logs & Requests")
-        case .permissions: return lang.text(zh: "更新与权限", en: "Updates & Auth")
+        case .queue: return lang.text(zh: "实时队列", en: "Queue")
+        case .requests: return lang.text(zh: "请求记录", en: "Requests")
+        case .modules: return lang.text(zh: "服务模块", en: "Modules")
+        case .logs: return lang.text(zh: "运行日志", en: "Logs")
+        case .access: return lang.text(zh: "授权与凭据", en: "Auth & Access")
+        case .settings: return lang.text(zh: "设置与更新", en: "Settings")
         }
     }
 
@@ -24,9 +31,11 @@ enum SidebarDestination: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "sparkles.rectangle.stack"
         case .queue: return "slider.horizontal.3"
+        case .requests: return "arrow.left.arrow.right.circle"
         case .modules: return "shippingbox"
-        case .logs: return "text.alignleft"
-        case .permissions: return "checkmark.shield"
+        case .logs: return "terminal"
+        case .access: return "checkmark.shield"
+        case .settings: return "gearshape"
         }
     }
 }
@@ -62,7 +71,7 @@ struct ContentView: View {
         HStack(spacing: 0) {
             if sidebarVisible {
                 sidebarView(palette: palette, lang: lang)
-                    .frame(width: 220)
+                    .frame(width: 224)
                     .background(palette.sidebar)
                     .overlay(alignment: .trailing) {
                         Rectangle()
@@ -109,7 +118,7 @@ struct ContentView: View {
         }
         .onChange(of: selection) { _, newSelection in
             store.setViewingLogs(newSelection == .logs)
-            if newSelection == .modules || newSelection == .permissions {
+            if newSelection == .modules || newSelection == .access || newSelection == .settings {
                 Task { await store.refreshModulesAndPermissions() }
             }
         }
@@ -146,57 +155,27 @@ struct ContentView: View {
                     .foregroundStyle(palette.textPrimary)
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 18)
+            .padding(.bottom, 16)
 
-            // Full-capsule navigation rows
+            // Primary navigation group (top, no section header — matching Gemini.app)
             VStack(spacing: 3) {
-                ForEach(SidebarDestination.allCases) { item in
-                    let isSelected = selection == item
-                    let isHovered = hoveredNav == item
-                    Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                            selection = item
-                        }
-                    } label: {
-                        HStack(spacing: 11) {
-                            Image(systemName: item.symbol)
-                                .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
-                                .foregroundStyle(isSelected ? palette.pillActiveText : palette.textSecondary)
-                                .frame(width: 20)
-                            Text(item.title(in: lang))
-                                .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
-                                .foregroundStyle(isSelected ? palette.pillActiveText : palette.textPrimary)
-                                .lineLimit(1)
-                            Spacer()
-                            if item == .queue {
-                                let pending = (store.queue?.concurrency.active ?? 0) + (store.queue?.concurrency.queued ?? 0)
-                                if pending > 0 {
-                                    Text("\(pending)")
-                                        .font(.system(size: 11, weight: .medium))
-                                        .monospacedDigit()
-                                        .padding(.horizontal, 7.5)
-                                        .padding(.vertical, 2)
-                                        .background(palette.primaryFill, in: Capsule())
-                                        .foregroundStyle(palette.onPrimary)
-                                }
-                            } else if item == .permissions, store.updateStatus?.updateAvailable == true {
-                                Circle()
-                                    .fill(palette.blue)
-                                    .frame(width: 7, height: 7)
-                            }
-                        }
-                        .padding(.horizontal, 13)
-                        .frame(height: 36)
-                        .background(
-                            (isSelected ? palette.pillActive : (isHovered ? palette.surfaceChip.opacity(0.65) : Color.clear)),
-                            in: Capsule()
-                        )
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .onHover { hovering in
-                        hoveredNav = hovering ? item : (hoveredNav == item ? nil : hoveredNav)
-                    }
+                ForEach(SidebarDestination.primaryItems) { item in
+                    sidebarRow(item: item, palette: palette, lang: lang)
+                }
+            }
+            .padding(.horizontal, 10)
+
+            // Quiet Gemini.app-style section header ("系统与服务" / "Services")
+            Text(lang.text(zh: "系统与服务", en: "Services"))
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(palette.textTertiary)
+                .padding(.horizontal, 22)
+                .padding(.top, 18)
+                .padding(.bottom, 6)
+
+            VStack(spacing: 3) {
+                ForEach(SidebarDestination.serviceItems) { item in
+                    sidebarRow(item: item, palette: palette, lang: lang)
                 }
             }
             .padding(.horizontal, 10)
@@ -204,10 +183,10 @@ struct ContentView: View {
             Spacer()
 
             // Hot-Update Available Callout Pill
-            if let upd = store.updateStatus, upd.updateAvailable {
+            if let upd = store.updateStatus, upd.hasEffectiveUpdate {
                 Button {
                     withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                        selection = .permissions
+                        selection = .settings
                     }
                 } label: {
                     HStack(spacing: 8) {
@@ -232,109 +211,142 @@ struct ContentView: View {
                 .padding(.bottom, 10)
             }
 
-            // Single sleek footer row: language menu + appearance icon switcher
-            HStack(spacing: 6) {
-                Menu {
-                    ForEach(AppLanguageMode.allCases) { mode in
-                        Button {
-                            withAnimation(.spring(response: 0.25, dampingFraction: 0.86)) {
-                                languageRaw = mode.rawValue
-                            }
-                        } label: {
-                            if languageMode == mode {
-                                Label(mode.shortLabel(in: lang), systemImage: "checkmark")
-                            } else {
-                                Text(mode.shortLabel(in: lang))
-                            }
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "globe")
-                            .font(.system(size: 10.5))
-                        Text(languageMode.shortLabel(in: lang))
-                            .font(.system(size: 11, weight: .medium))
-                    }
-                    .foregroundStyle(palette.textSecondary)
-                    .padding(.horizontal, 8)
-                    .frame(height: 26)
-                    .background(palette.surfaceChip, in: Capsule())
-                    .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.5))
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
+            // Pinned bottom Settings & Account button (mirrors Gemini.app's bottom-left account/settings row)
+            pinnedSettingsFooter(palette: palette, lang: lang)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 12)
+        }
+    }
 
-                Spacer(minLength: 0)
+    private func sidebarRow(
+        item: SidebarDestination,
+        palette: GeminiPalette,
+        lang: ResolvedStudioLanguage
+    ) -> some View {
+        let isSelected = selection == item
+        let isHovered = hoveredNav == item
+        let axOK = store.permissions?.accessibilityTrusted ?? true
+        let fdaOK = store.permissions?.chromeCookiesReadable ?? true
+        let needsAccessAttention = item == .access && store.permissions != nil && (!axOK || !fdaOK)
 
-                HStack(spacing: 2) {
-                    ForEach(GeminiAppearanceMode.allCases) { mode in
-                        let active = appearanceMode == mode
-                        Button {
-                            withAnimation(.spring(response: 0.25, dampingFraction: 0.86)) {
-                                appearanceRaw = mode.rawValue
-                            }
-                        } label: {
-                            Image(systemName: mode.symbol)
-                                .font(.system(size: 11, weight: active ? .medium : .regular))
-                                .foregroundStyle(active ? palette.textStrong : palette.textTertiary)
-                                .frame(width: 26, height: 22)
-                                .background(active ? palette.pillActive : Color.clear, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .help(mode.label(in: lang))
-                    }
-                }
-                .padding(2)
-                .background(palette.surfaceChip, in: Capsule())
-                .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.5))
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                selection = item
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 10)
+        } label: {
+            HStack(spacing: 11) {
+                Image(systemName: item.symbol)
+                    .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
+                    .foregroundStyle(isSelected ? palette.pillActiveText : palette.textSecondary)
+                    .frame(width: 20)
+                Text(item.title(in: lang))
+                    .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
+                    .foregroundStyle(isSelected ? palette.pillActiveText : palette.textPrimary)
+                    .lineLimit(1)
+                Spacer()
+                if item == .queue {
+                    let pending = (store.queue?.concurrency.active ?? 0) + (store.queue?.concurrency.queued ?? 0)
+                    if pending > 0 {
+                        Text("\(pending)")
+                            .font(.system(size: 11, weight: .medium))
+                            .monospacedDigit()
+                            .padding(.horizontal, 7.5)
+                            .padding(.vertical, 2)
+                            .background(palette.primaryFill, in: Capsule())
+                            .foregroundStyle(palette.onPrimary)
+                    }
+                } else if needsAccessAttention {
+                    Circle()
+                        .fill(palette.warning)
+                        .frame(width: 6.5, height: 6.5)
+                }
+            }
+            .padding(.horizontal, 13)
+            .frame(height: 36)
+            .background(
+                (isSelected ? palette.pillActive : (isHovered ? palette.surfaceChip.opacity(0.65) : Color.clear)),
+                in: Capsule()
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            hoveredNav = hovering ? item : (hoveredNav == item ? nil : hoveredNav)
+        }
+    }
 
-            // Gemini.app-style bottom account / gateway footer
-            let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
-            let dotColor: Color = !store.isGatewayOnline ? palette.negative : (isDegraded ? palette.warning : palette.positive)
-            let tierText = store.quota?.tier?.uppercased()
+    private func pinnedSettingsFooter(palette: GeminiPalette, lang: ResolvedStudioLanguage) -> some View {
+        let isSelected = selection == .settings
+        let isHovered = hoveredNav == .settings
+        let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
+        let dotColor: Color = !store.isGatewayOnline ? palette.negative : (isDegraded ? palette.warning : palette.positive)
+        let tierText = store.quota?.tier?.uppercased()
 
-            HStack(spacing: 8) {
+        let subtitle: String = {
+            if !store.isGatewayOnline {
+                return lang.text(zh: "网关离线", en: "Gateway Offline")
+            }
+            var parts: [String] = []
+            if let v = store.health?.version { parts.append("v\(v)") }
+            if let tier = tierText, !tier.isEmpty { parts.append(tier) }
+            if parts.isEmpty {
+                return isDegraded ? lang.text(zh: "网关降级", en: "Degraded") : lang.text(zh: "网关在线", en: "Online")
+            }
+            return parts.joined(separator: " · ")
+        }()
+
+        return Button {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                selection = .settings
+            }
+        } label: {
+            HStack(spacing: 10) {
                 ZStack {
                     Circle()
                         .fill(palette.surfaceChip)
-                        .frame(width: 26, height: 26)
-                    GeminiSparkleView(size: 13)
+                        .frame(width: 30, height: 30)
+                    GeminiSparkleView(size: 14)
                     Circle()
                         .fill(dotColor)
-                        .frame(width: 6.5, height: 6.5)
+                        .frame(width: 7.5, height: 7.5)
                         .overlay(Circle().stroke(palette.sidebar, lineWidth: 1.5))
-                        .offset(x: 9, y: 9)
+                        .offset(x: 10, y: 10)
                 }
 
-                Text(
-                    !store.isGatewayOnline
-                        ? lang.text(zh: "网关离线", en: "Offline")
-                        : (isDegraded ? lang.text(zh: "网关降级", en: "Degraded") : lang.text(zh: "网关在线", en: "Online"))
-                )
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.textPrimary)
-                .lineLimit(1)
-
-                Spacer(minLength: 0)
-
-                HStack(spacing: 4) {
-                    if let v = store.health?.version {
-                        Text("v\(v)")
-                    }
-                    if let tier = tierText, !tier.isEmpty {
-                        Text("·")
-                        Text(tier)
-                    }
+                VStack(alignment: .leading, spacing: 1.5) {
+                    Text(SidebarDestination.settings.title(in: lang))
+                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                        .foregroundStyle(isSelected ? palette.pillActiveText : palette.textPrimary)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.system(size: 11, weight: .regular))
+                        .foregroundStyle(palette.textTertiary)
+                        .lineLimit(1)
                 }
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(palette.textTertiary)
-                .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                if store.updateStatus?.hasEffectiveUpdate == true {
+                    Circle()
+                        .fill(palette.blue)
+                        .frame(width: 7, height: 7)
+                } else {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(isSelected ? palette.pillActiveText : palette.textTertiary)
+                }
             }
-            .padding(.horizontal, 14)
-            .padding(.bottom, 14)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                (isSelected ? palette.pillActive : (isHovered ? palette.surfaceChip.opacity(0.65) : Color.clear)),
+                in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            hoveredNav = hovering ? .settings : (hoveredNav == .settings ? nil : hoveredNav)
         }
     }
 
@@ -437,6 +449,8 @@ struct ContentView: View {
             })
         case .queue:
             QueueSchedulerView(store: store)
+        case .requests:
+            RequestsView(store: store)
         case .modules:
             ModulesView(store: store, openScheduler: {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
@@ -444,9 +458,11 @@ struct ContentView: View {
                 }
             })
         case .logs:
-            LogsView(store: store)
-        case .permissions:
+            ServiceLogsView(store: store)
+        case .access:
             PermissionsView(store: store)
+        case .settings:
+            SettingsView(store: store)
         }
     }
 }

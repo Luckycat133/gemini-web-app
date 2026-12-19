@@ -54,6 +54,30 @@ extension AppLanguageMode {
     }
 }
 
+extension AppUpdateStatus {
+    /// Semver comparison between `latestVersion` and `currentVersion` (`>0` upgrade, `0` same, `<0` newer local build).
+    var semverComparison: Int? {
+        guard let latest = latestVersion, !latest.isEmpty else { return nil }
+        return UpdateService.compareSemver(latest, currentVersion)
+    }
+
+    /// Single source of truth across sidebar badges and SettingsView to prevent badge drift or downgrade prompts.
+    var hasEffectiveUpdate: Bool {
+        if let cmp = semverComparison {
+            return cmp > 0
+        }
+        return updateAvailable
+    }
+
+    var isExactSameRelease: Bool {
+        !hasEffectiveUpdate && semverComparison == 0
+    }
+
+    var isNewerThanPublishedRelease: Bool {
+        !hasEffectiveUpdate && (semverComparison.map { $0 < 0 } ?? false)
+    }
+}
+
 /// First-party color & surface tokens reverse-engineered from `/Applications/Gemini.app`
 /// (`Assets.car` GM3v13 Light & Dark palettes + live macOS window atmosphere).
 struct GeminiPalette {
@@ -61,24 +85,24 @@ struct GeminiPalette {
 
     private var dark: Bool { scheme == .dark }
 
-    /// Main content canvas: pure crisp `#FFFFFF` (Light), deep obsidian `#0B0D12` (Dark).
+    /// Main content canvas: exact `/Applications/Gemini.app` `#FFFFFF` (Light) and `#131314` (Dark).
     var canvas: Color {
-        dark ? Color(red: 0.043, green: 0.051, blue: 0.071) : Color.white
+        dark ? Color(red: 0.0745, green: 0.0745, blue: 0.0784) : Color.white
     }
 
-    /// Left navigation rail: soft neutral `#F5F5F7` (Light), matte charcoal `#16171B` (Dark).
+    /// Left navigation rail: soft neutral `#F5F5F7` (Light), GM3v13 `#1E1F20` (Dark).
     var sidebar: Color {
-        dark ? Color(red: 0.086, green: 0.090, blue: 0.106) : Color(red: 0.961, green: 0.961, blue: 0.969)
+        dark ? Color(red: 0.118, green: 0.122, blue: 0.125) : Color(red: 0.961, green: 0.961, blue: 0.969)
     }
 
-    /// Primary glass card surface: calm neutral `#F7F7F9` (Light), smoky obsidian glass `#1B1E28@0.76` (Dark).
+    /// Primary surface container: calm `#F8F8FA` (Light), translucent `#1E1F20@0.90` (Dark).
     var surface: Color {
-        dark ? Color(red: 0.106, green: 0.118, blue: 0.157).opacity(0.76) : Color(red: 0.969, green: 0.969, blue: 0.976)
+        dark ? Color(red: 0.118, green: 0.122, blue: 0.125).opacity(0.90) : Color(red: 0.973, green: 0.973, blue: 0.980)
     }
 
-    /// Hero floating pill surface matching Gemini.app's prompt capsule.
+    /// Hero floating Liquid Glass pill surface matching Gemini.app's prompt capsule.
     var surfaceHero: Color {
-        dark ? Color(red: 0.129, green: 0.145, blue: 0.200).opacity(0.82) : Color.white.opacity(0.92)
+        dark ? Color(red: 0.145, green: 0.153, blue: 0.165).opacity(0.72) : Color.white.opacity(0.76)
     }
 
     /// Subtle translucent hairline rim around glass cards & floating pills.
@@ -101,13 +125,13 @@ struct GeminiPalette {
         dark ? Color.white.opacity(0.14) : Color(red: 0.890, green: 0.890, blue: 0.906)
     }
 
-    /// Active rail item capsule fill: calm neutral graphite `#E5E5EA` (Light), `white@0.12` (Dark).
+    /// Active rail item capsule fill: exact Gemini.app `#E5E5EA` (Light), `white@0.11` (Dark).
     var pillActive: Color {
-        dark ? Color.white.opacity(0.12) : Color(red: 0.898, green: 0.898, blue: 0.918)
+        dark ? Color.white.opacity(0.11) : Color(red: 0.898, green: 0.898, blue: 0.918)
     }
 
     var pillActiveText: Color {
-        dark ? Color.white : Color(red: 0.078, green: 0.078, blue: 0.086)
+        dark ? Color(red: 0.890, green: 0.890, blue: 0.890) : Color(red: 0.122, green: 0.122, blue: 0.122)
     }
 
     /// Deep midnight-indigo ambient glow matching real `/Applications/Gemini.app` dark canvas.
@@ -448,7 +472,7 @@ struct GeminiPageHeader<Trailing: View>: View {
     }
 }
 
-/// Signature translucent floating Gemini hero capsule (modeled on Gemini.app's floating input pill).
+/// Signature translucent Liquid Glass floating Gemini hero capsule (modeled on Gemini.app's floating input pill).
 struct GeminiHeroPill<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @Environment(\.colorScheme) private var colorScheme
@@ -459,13 +483,17 @@ struct GeminiHeroPill<Content: View>: View {
             .padding(.horizontal, 18)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(palette.surfaceHero)
-                    .shadow(color: palette.pillShadowColor, radius: colorScheme == .dark ? 18 : 10, x: 0, y: colorScheme == .dark ? 6 : 2)
-            )
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(palette.surfaceHero)
+                }
+                .shadow(color: palette.pillShadowColor, radius: colorScheme == .dark ? 18 : 10, x: 0, y: colorScheme == .dark ? 6 : 2)
+            }
             .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .strokeBorder(palette.glassStroke, lineWidth: 0.6)
             )
     }

@@ -2,29 +2,14 @@ import AppKit
 import GeminiWebCoreKit
 import SwiftUI
 
-private enum LogsTab: String, CaseIterable, Identifiable {
-    case requests
-    case gateway
-    case approver
+/// Compatibility alias pointing to `RequestsView`.
+typealias LogsView = RequestsView
 
-    var id: String { rawValue }
-
-    func title(in lang: ResolvedStudioLanguage) -> String {
-        switch self {
-        case .requests: return lang.text(zh: "请求", en: "Requests")
-        case .gateway: return lang.text(zh: "网关", en: "Gateway")
-        case .approver: return lang.text(zh: "批准器", en: "Approver")
-        }
-    }
-}
-
-struct LogsView: View {
+struct RequestsView: View {
     @Bindable var store: AppStore
-    @State private var selectedTab: LogsTab = .requests
     @State private var searchText: String = ""
     @State private var modelFilter: String = "all"
     @State private var statusFilter: String = "all"
-    @State private var minLevel: LogLevel = .info
     @State private var isPaused: Bool = false
     @State private var frozenRequests: [GatewayRequestRecord] = []
     @State private var expandedRequestID: String?
@@ -36,10 +21,10 @@ struct LogsView: View {
         let palette = GeminiPalette(scheme: colorScheme)
         VStack(alignment: .leading, spacing: 18) {
             GeminiPageHeader(
-                title: lang.text(zh: "日志与请求", en: "Logs & Requests"),
+                title: lang.text(zh: "请求记录", en: "Requests"),
                 subtitle: lang.text(
-                    zh: "实时请求遥测与本地守护进程日志（不含任何提示词或 Cookie 内容）。",
-                    en: "Real-time request telemetry and local daemon logs (zero prompt or cookie content)."
+                    zh: "实时网关请求遥测与延迟明细（仅元数据，不含任何提示词或 Cookie 内容）。",
+                    en: "Real-time gateway request telemetry and latency details (metadata only, zero prompt or cookie content)."
                 ),
                 trailing: {
                     Button {
@@ -68,41 +53,14 @@ struct LogsView: View {
             .padding(.horizontal, 28)
             .padding(.top, 8)
 
-            // Signature Floating 32px Gemini Search & Filter Pill (zero native grey pickers!)
             GeminiHeroPill {
                 HStack(spacing: 10) {
-                    // Pill segment tabs
-                    HStack(spacing: 2) {
-                        ForEach(LogsTab.allCases) { tab in
-                            let active = selectedTab == tab
-                            Button {
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                    selectedTab = tab
-                                }
-                            } label: {
-                                Text(tab.title(in: lang))
-                                    .font(.system(size: 12.5, weight: active ? .medium : .regular))
-                                    .foregroundStyle(active ? palette.textStrong : palette.textSecondary)
-                                    .lineLimit(1)
-                                    .fixedSize()
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                    .background(active ? palette.surfaceChip : Color.clear, in: Capsule())
-                                    .overlay(
-                                        Capsule()
-                                            .strokeBorder(active ? palette.glassStroke : Color.clear, lineWidth: 0.5)
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 12.5))
                             .foregroundStyle(palette.textTertiary)
                         TextField(
-                            lang.text(zh: "搜索端点、模型或消息…", en: "Search endpoint, model, or message…"),
+                            lang.text(zh: "搜索端点、模型或错误码…", en: "Search endpoint, model, or error…"),
                             text: $searchText
                         )
                         .textFieldStyle(.plain)
@@ -128,71 +86,41 @@ struct LogsView: View {
                             .strokeBorder(palette.glassStroke, lineWidth: 0.5)
                     )
 
-                    if selectedTab == .requests {
-                        geminiMenuPill(
-                            label: modelFilter == "all" ? lang.text(zh: "全部模型", en: "All Models") : modelFilter,
-                            palette: palette
-                        ) {
-                            ForEach(["all", "auto", "hydrogen", "neon", "carbon", "argon"], id: \.self) { m in
-                                Button(m == "all" ? lang.text(zh: "全部模型", en: "All Models") : m) { modelFilter = m }
-                            }
+                    geminiMenuPill(
+                        label: modelFilter == "all" ? lang.text(zh: "全部模型", en: "All Models") : modelFilter,
+                        palette: palette
+                    ) {
+                        ForEach(["all", "auto", "hydrogen", "neon", "carbon", "argon"], id: \.self) { m in
+                            Button(m == "all" ? lang.text(zh: "全部模型", en: "All Models") : m) { modelFilter = m }
                         }
+                    }
 
-                        geminiMenuPill(
-                            label: statusFilterLabel(statusFilter),
-                            palette: palette
-                        ) {
-                            Button(lang.text(zh: "全部状态", en: "All Status")) { statusFilter = "all" }
-                            Button(lang.text(zh: "成功", en: "OK")) { statusFilter = "ok" }
-                            Button(lang.text(zh: "错误", en: "Error")) { statusFilter = "error" }
-                        }
-                    } else {
-                        geminiMenuPill(
-                            label: levelLabel(minLevel),
-                            palette: palette
-                        ) {
-                            Button(lang.text(zh: "全部级别", en: "All Levels")) { minLevel = .debug }
-                            Button(lang.text(zh: "信息+", en: "Info+")) { minLevel = .info }
-                            Button(lang.text(zh: "警告+", en: "Warn+")) { minLevel = .warning }
-                            Button(lang.text(zh: "错误", en: "Error")) { minLevel = .error }
-                        }
-
-                        Button {
-                            store.revealLogFile(selectedTab == .gateway ? .gateway : .approver)
-                        } label: {
-                            Label(lang.text(zh: "访达", en: "Finder"), systemImage: "folder")
-                        }
-                        .buttonStyle(.geminiTonalCompact)
-                        .help(lang.text(zh: "在访达中显示原始日志文件", en: "Reveal raw log file in Finder"))
+                    geminiMenuPill(
+                        label: statusFilterLabel(statusFilter),
+                        palette: palette
+                    ) {
+                        Button(lang.text(zh: "全部状态", en: "All Status")) { statusFilter = "all" }
+                        Button(lang.text(zh: "成功", en: "OK")) { statusFilter = "ok" }
+                        Button(lang.text(zh: "错误", en: "Error")) { statusFilter = "error" }
                     }
                 }
             }
             .padding(.horizontal, 28)
 
-            // Clean glass 28px log surface
-            Group {
-                switch selectedTab {
-                case .requests:
-                    structuredRequestsList(palette: palette)
-                case .gateway:
-                    rawLogList(entries: store.gatewayLogs, source: .gateway, palette: palette)
-                case .approver:
-                    rawLogList(entries: store.approverLogs, source: .approver, palette: palette)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .fill(palette.surface)
-                    .shadow(color: palette.cardShadowColor, radius: 16, x: 0, y: 4)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
-                    .strokeBorder(palette.glassStroke, lineWidth: 0.6)
-            )
-            .padding(.horizontal, 28)
-            .padding(.bottom, 28)
+            structuredRequestsList(palette: palette)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(palette.surface)
+                        .shadow(color: palette.cardShadowColor, radius: 16, x: 0, y: 4)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+                )
+                .padding(.horizontal, 28)
+                .padding(.bottom, 28)
         }
     }
 
@@ -362,8 +290,7 @@ struct LogsView: View {
                                                 try? await Task.sleep(for: .seconds(1.5))
                                                 if copiedRequestID == req.id { copiedRequestID = nil }
                                             }
-                                        } label: {
-                                            Label(
+                                        } label: {                                            Label(
                                                 copiedRequestID == req.id
                                                     ? lang.text(zh: "已复制", en: "Copied")
                                                     : lang.text(zh: "复制", en: "Copy"),
@@ -394,6 +321,203 @@ struct LogsView: View {
                 .font(.system(size: 11.5, design: .monospaced))
                 .foregroundStyle(palette.textSecondary)
                 .textSelection(.enabled)
+        }
+    }
+
+    private func statusFilterLabel(_ status: String) -> String {
+        switch status {
+        case "ok": return lang.text(zh: "成功", en: "OK")
+        case "error": return lang.text(zh: "错误", en: "Error")
+        default: return lang.text(zh: "全部状态", en: "All Status")
+        }
+    }
+}
+
+private enum ServiceLogSource: String, CaseIterable, Identifiable {
+    case gateway
+    case approver
+
+    var id: String { rawValue }
+
+    var logSource: LogSource {
+        switch self {
+        case .gateway: return .gateway
+        case .approver: return .approver
+        }
+    }
+
+    func title(in lang: ResolvedStudioLanguage) -> String {
+        switch self {
+        case .gateway: return lang.text(zh: "网关日志", en: "Gateway")
+        case .approver: return lang.text(zh: "批准器日志", en: "Approver")
+        }
+    }
+}
+
+struct ServiceLogsView: View {
+    @Bindable var store: AppStore
+    @State private var source: ServiceLogSource = .gateway
+    @State private var searchText: String = ""
+    @State private var minLevel: LogLevel = .info
+    @State private var isPaused: Bool = false
+    @State private var frozenGatewayLogs: [ParsedLogEntry] = []
+    @State private var frozenApproverLogs: [ParsedLogEntry] = []
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.studioLang) private var lang
+
+    var body: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
+        VStack(alignment: .leading, spacing: 18) {
+            GeminiPageHeader(
+                title: lang.text(zh: "运行日志", en: "Service Logs"),
+                subtitle: lang.text(
+                    zh: "本地网关与自动批准器原始日志流（不含任何提示词或 Cookie 内容）。",
+                    en: "Raw local gateway and auto-approver logs (zero prompt or cookie content)."
+                ),
+                trailing: {
+                    HStack(spacing: 8) {
+                        Button {
+                            store.revealLogFile(source.logSource)
+                        } label: {
+                            Label(
+                                lang.text(zh: "在访达中显示", en: "Reveal in Finder"),
+                                systemImage: "folder"
+                            )
+                        }
+                        .buttonStyle(.geminiTonalCompact)
+
+                        Button {
+                            if isPaused {
+                                isPaused = false
+                            } else {
+                                frozenGatewayLogs = store.gatewayLogs
+                                frozenApproverLogs = store.approverLogs
+                                isPaused = true
+                            }
+                        } label: {
+                            Label(
+                                isPaused
+                                    ? lang.text(zh: "恢复实时", en: "Resume Live")
+                                    : lang.text(zh: "暂停", en: "Pause"),
+                                systemImage: isPaused ? "play.fill" : "pause.fill"
+                            )
+                        }
+                        .buttonStyle(isPaused ? .geminiPrimaryCompact : .geminiTonalCompact)
+                    }
+                }
+            )
+            .padding(.horizontal, 28)
+            .padding(.top, 8)
+
+            GeminiHeroPill {
+                HStack(spacing: 10) {
+                    HStack(spacing: 2) {
+                        ForEach(ServiceLogSource.allCases) { item in
+                            let active = source == item
+                            Button {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
+                                    source = item
+                                }
+                            } label: {
+                                Text(item.title(in: lang))
+                                    .font(.system(size: 12.5, weight: active ? .medium : .regular))
+                                    .foregroundStyle(active ? palette.textStrong : palette.textSecondary)
+                                    .lineLimit(1)
+                                    .fixedSize()
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 6)
+                                    .background(active ? palette.surfaceChip : Color.clear, in: Capsule())
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(active ? palette.glassStroke : Color.clear, lineWidth: 0.5)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(palette.textTertiary)
+                        TextField(
+                            lang.text(zh: "搜索日志分类或消息…", en: "Search category or message…"),
+                            text: $searchText
+                        )
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .foregroundStyle(palette.textPrimary)
+                        if !searchText.isEmpty {
+                            Button {
+                                searchText = ""
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(palette.textTertiary)
+                            }
+                            .buttonStyle(.plain)
+                            .help(lang.text(zh: "清除搜索内容", en: "Clear search"))
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(palette.surfaceElevated, in: Capsule())
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                    )
+
+                    Menu {
+                        Button(lang.text(zh: "全部级别", en: "All Levels")) { minLevel = .debug }
+                        Button(lang.text(zh: "信息+", en: "Info+")) { minLevel = .info }
+                        Button(lang.text(zh: "警告+", en: "Warn+")) { minLevel = .warning }
+                        Button(lang.text(zh: "错误", en: "Error")) { minLevel = .error }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(levelLabel(minLevel))
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(palette.textSecondary)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9.5, weight: .semibold))
+                                .foregroundStyle(palette.textTertiary)
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(palette.surfaceChip, in: Capsule())
+                        .overlay(
+                            Capsule()
+                                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                        )
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                }
+            }
+            .padding(.horizontal, 28)
+
+            let entries: [ParsedLogEntry] = {
+                switch source {
+                case .gateway: return isPaused ? frozenGatewayLogs : store.gatewayLogs
+                case .approver: return isPaused ? frozenApproverLogs : store.approverLogs
+                }
+            }()
+
+            rawLogList(entries: entries, source: source.logSource, palette: palette)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(palette.surface)
+                        .shadow(color: palette.cardShadowColor, radius: 16, x: 0, y: 4)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+                )
+                .padding(.horizontal, 28)
+                .padding(.bottom, 28)
         }
     }
 
@@ -462,14 +586,6 @@ struct LogsView: View {
         switch source {
         case .gateway: return lang.text(zh: "API 网关", en: "API Gateway")
         case .approver: return lang.text(zh: "自动批准器", en: "Auto-Approver")
-        }
-    }
-
-    private func statusFilterLabel(_ status: String) -> String {
-        switch status {
-        case "ok": return lang.text(zh: "成功", en: "OK")
-        case "error": return lang.text(zh: "错误", en: "Error")
-        default: return lang.text(zh: "全部状态", en: "All Status")
         }
     }
 

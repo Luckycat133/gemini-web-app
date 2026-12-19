@@ -1,38 +1,51 @@
 # Gemini Web Studio
 
-**Gemini Web Studio** (`gemini-web-app`) is a native macOS 14+ SwiftUI desktop app and menu bar hub for the Gemini Web ecosystem. It replaces standalone cookie-refresh helpers with a unified control center for installing and configuring modular services (`api` / `mcp` / `approve`), tuning the live gateway queue and scheduler, monitoring usage and high-readability logs, and managing macOS permissions with a System Settings-docked drag bar.
+**Use your Gemini Web subscription inside Claude Code, Cursor, and Codex — locally on `127.0.0.1` with zero API billing.**
+
+**Gemini Web Studio** (`gemini-web-app`) is a native macOS 14+ SwiftUI control hub and menu bar app modeled on Google's native macOS `Gemini.app` design language. In one lightweight window it manages your local Anthropic + OpenAI-compatible gateway (`gemini-web-gateway`), MCP server (`gemini-web-mcp`), and native macOS auto-approver — with live queue/concurrency tuning, sticky-session prompt caching, one-click Chrome cookie refresh, two-step macOS permission guidance, and SHA-256 verified hot updates.
+
+> **Transparency note:** This ecosystem interacts with the consumer Gemini Web interface via your own signed-in browser session for personal, local, research, and educational workflows. It is an unofficial community project not affiliated with Google, and unofficial web automation may be subject to Google's Terms of Service or upstream changes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio Light & Dark UI" src="docs/assets/studio-light.png">
+  <img alt="Gemini Web Studio v0.4.0 Light & Dark UI" src="docs/assets/studio-light.png">
 </picture>
 
 <details>
-<summary>View both Light & Dark themes</summary>
+<summary>View both Light & Dark themes (v0.4.0)</summary>
 
-| Light Mode (Monochrome Liquid Glass) | Dark Mode (Midnight Obsidian Glass) |
+| Light Mode (Gemini.app Monochrome) | Dark Mode (GM3v13 Obsidian + Aurora) |
 | :---: | :---: |
 | ![Light Mode](docs/assets/studio-light.png) | ![Dark Mode](docs/assets/studio-dark.png) |
 
 </details>
 
+## Connect Claude Code / Cursor / Codex in 10 Seconds
+
+Once `gemini-web-gateway` is running locally via Studio on `http://127.0.0.1:18090`:
+
+```bash
+# Point Claude Code at your local Anthropic-compatible Gemini Web gateway
+ANTHROPIC_BASE_URL=http://127.0.0.1:18090 ANTHROPIC_API_KEY=local claude
+```
+
+Or connect any OpenAI-compatible client (Cursor, Codex, Continue, Open WebUI) to `http://127.0.0.1:18090/v1`, or register `gemini-web-mcp` from the **Modules** tab for one-click Deep Research, Nano Banana 3 image generation/editing, and web grounding inside your IDE.
+
 ## Install Prebuilt macOS App (Recommended)
 
-Download the latest signed macOS archive (`GeminiWebStudio-v*.zip` or `.dmg` + `SHA256SUMS.txt`) from [**GitHub Releases**](https://github.com/Luckycat133/gemini-web-app/releases), drag `Gemini Web Studio.app` into `~/Applications`, and use built-in **one-click SHA-256 verified hot updates** from inside the app thereafter.
+Download the latest signed macOS archive (`GeminiWebStudio-v*.zip` or `.dmg` + `SHA256SUMS.txt`) from [**GitHub Releases**](https://github.com/Luckycat133/gemini-web-app/releases), drag `Gemini Web Studio.app` into `~/Applications`, and use built-in **one-click SHA-256 verified hot updates** from **Settings & Updates** thereafter.
 
 ## Features
 
 | Area | What It Does |
 | --- | --- |
-| **Menu Bar & Dashboard** | Live gateway health, 1-click self-test (RTT + ready models), auth status, localized quota buckets, sticky-session cache hit rate, token estimates, and per-model latency. |
-| **Queue & Scheduler** | Real-time active/queued request monitor with hot-reloading controls for `max_concurrency` (`1..16`), `max_queue` (`null` or `0..1000`), and `queue_timeout_seconds` (`0..3600`). |
-| **Modular Lifecycle (`api` / `mcp` / `approve`)** | Install, upgrade (`uv tool`), start, stop, and configure `LaunchAgent` services and `~/.config/gemini-auto-approver/config.json` from one place, including Studio-hosted native auto-approval (`--run-approver`). |
-| **Built-in Cookie Refresh (`--once`)** | Absorbs standalone macOS cookie-refresh helpers; supports both interactive refresh and headless `--once` CLI execution for scheduled tasks. |
-| **High-Readability Logs** | Tail service logs and inspect recent structured gateway request metadata with expandable details and zero prompt/cookie logging. |
-| **GitHub Releases Hot-Updates & Launch at Login** | One-click binary updates directly from GitHub Releases (SHA-256 verified via `CryptoKit`, auto re-signed with your local signing cert so macOS TCC permissions survive updates) plus native `SMAppService` Launch at Login. |
-| **Authentic Gemini macOS Design (`DESIGN.md`)** | Reverse-engineered GM3v13 Light & Dark palettes with midnight-indigo radial aurora, translucent glass cards, live **Auto / 中文 / EN** language switcher, and Light / Dark / Auto theme switcher. |
-| **Docked macOS Permission Drag Bar** | Tracks `System Settings` via `CGWindowListCopyWindowInfo`, docks a frosted `NSVisualEffectView` drag bar across its bottom margin, hides automatically once dragging starts so it never blocks the drop list, and auto-switches the approver to native mode upon grant. |
+| **Overview & Menu Bar** | Live gateway health, 1-click connectivity self-test (RTT + ready models), localized quota buckets, sticky-session cache hit rate, token estimates, and per-model latency. |
+| **Real-Time Queue & Concurrency** | Live active/queued monitor with zero-restart `PATCH /v1/gateway/config` tuning for `max_concurrency` (`1..16`), `max_queue`, and `queue_timeout_seconds`. |
+| **Requests & Service Logs (Separated)** | Dedicated **Requests** telemetry stream (sticky hits, tool-call counts, expandable latency details) and dedicated **Logs** tailer (`Gateway` vs `Approver`), with zero prompt or cookie logging. |
+| **Modular Lifecycle (`api` / `mcp` / `approve`)** | Install, upgrade (`uv tool`), start, stop, register MCP clients (`Claude Code`, `Cursor`, `Claude Desktop`), and switch the background approver to Studio-hosted native mode (`--run-approver`). |
+| **Two-Step macOS Permission Guide** | Docks a frosted `NSVisualEffectView` drag bar across the bottom of System Settings, live-detects macOS Privacy & Security vs Full Disk Access sub-pane transitions via `AXUIElement`, hides automatically during drags, and enables zero-prompt Chrome cookie refresh (`--once`). |
+| **Native Gemini.app Design & Hot Updates** | GM3v13 Light & Dark palettes (`#FFFFFF` / `#131314`, `#F5F5F7` / `#1E1F20`, Dark-mode-only aurora, Liquid Glass hero capsule), instant **Auto / 中文 / EN** switching, Launch at Login (`SMAppService`), and SHA-256 verified GitHub Releases hot updates. |
 
 ## Ecosystem Architecture
 
