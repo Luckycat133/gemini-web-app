@@ -79,6 +79,35 @@ final class AppStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testFirstRunNoticeDefaultsFalseAndPersistsTrueAfterDismiss() {
+        let cfgURL = tempDir.appendingPathComponent("approver.json")
+        let store = AppStore(
+            approverStore: ApproverConfigStore(configURL: cfgURL),
+            userDefaults: defaults
+        )
+        XCTAssertFalse(store.firstRunNoticeDismissed)
+        XCTAssertFalse(defaults.bool(forKey: AppStore.firstRunNoticeDismissedKey))
+
+        store.dismissFirstRunNotice()
+        XCTAssertTrue(store.firstRunNoticeDismissed)
+        XCTAssertTrue(defaults.bool(forKey: AppStore.firstRunNoticeDismissedKey))
+
+        let reloaded = AppStore(
+            approverStore: ApproverConfigStore(configURL: cfgURL),
+            userDefaults: defaults
+        )
+        XCTAssertTrue(reloaded.firstRunNoticeDismissed)
+    }
+
+    func testAppLanguageModeSystemResolution() {
+        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["zh-Hans-CN", "en-US"]), .zhHans)
+        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["zh-Hant-TW", "en-US"]), .zhHans)
+        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["en-US", "zh-Hans-CN"]), .en)
+        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["ja-JP"]), .en)
+        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: []), .en)
+    }
+
+    @MainActor
     func testRefreshQuotaSurfacesHTTP503ErrorOnQuotaSummary() async {
         final class Quota503URLProtocol: URLProtocol, @unchecked Sendable {
             override class func canInit(with request: URLRequest) -> Bool { true }

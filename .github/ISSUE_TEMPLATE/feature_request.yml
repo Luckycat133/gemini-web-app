@@ -1,0 +1,28 @@
+name: "Feature Request / 功能建议"
+description: "Suggest an enhancement for Gemini Web Studio / 提交 Gemini Web Studio 功能或体验改进建议"
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Scope note / 范围说明：** Gemini Web Studio is strictly a local control hub for the reverse-engineered Gemini Web ecosystem (zero official Gemini/Vertex API key integration).
+  - type: textarea
+    id: problem
+    attributes:
+      label: "Problem or Workflow Need / 痛点或使用场景"
+      placeholder: "Describe the workflow friction or missing capability..."
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "Proposed Solution / 期望方案"
+      placeholder: "Describe how you expect it to work in the Studio UI or menu bar..."
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: "Alternatives Considered / 备选方案或补充参考"
+      placeholder: "Optional mockups, links, or notes"

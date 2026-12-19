@@ -5,6 +5,13 @@ import Observation
 @Observable
 public final class AppStore {
     private static let baseURLDefaultsKey = "gemini_web_studio.gateway_base_url"
+    public static let firstRunNoticeDismissedKey = "geminiStudioFirstRunNoticeDismissedV1"
+
+    public var firstRunNoticeDismissed: Bool {
+        didSet {
+            userDefaults.set(firstRunNoticeDismissed, forKey: Self.firstRunNoticeDismissedKey)
+        }
+    }
 
     public var gatewayBaseURL: String {
         didSet {
@@ -113,6 +120,7 @@ public final class AppStore {
         userDefaults: UserDefaults = .standard
     ) {
         self.userDefaults = userDefaults
+        self.firstRunNoticeDismissed = userDefaults.bool(forKey: Self.firstRunNoticeDismissedKey)
         let savedURL = userDefaults.string(forKey: Self.baseURLDefaultsKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if let savedURL, Self.isValidGatewayURL(savedURL) {
@@ -627,6 +635,10 @@ public final class AppStore {
 
     public func resolvedAppBundleURL() -> URL {
         permissionsService.resolvedAppBundleURL()
+    }
+
+    public func dismissFirstRunNotice() {
+        firstRunNoticeDismissed = true
     }
 
     public func refreshLaunchAtLoginState() {

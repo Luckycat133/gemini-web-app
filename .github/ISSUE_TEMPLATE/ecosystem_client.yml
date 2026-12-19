@@ -1,0 +1,39 @@
+name: "Ecosystem Client Proposal / 生态客户端提案"
+description: "Propose or showcase a Windows, Web, TUI, or Linux client built on the Open Control Plane API / 提议或展示基于开放控制平面 API 的跨平台客户端"
+title: "[Ecosystem Client]: "
+labels: ["ecosystem"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Build cross-platform frontends against [`docs/CONTROL_PLANE_SPEC.md`](https://github.com/Luckycat133/gemini-web-app/blob/main/docs/CONTROL_PLANE_SPEC.md) (`http://127.0.0.1:18090`).
+        欢迎基于开放控制平面 HTTP 规范构建 Windows、Web、TUI 或 Linux 客户端。
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Target Platform / 目标平台"
+      options:
+        - "Windows Desktop"
+        - "Web Dashboard (Browser / PWA)"
+        - "Terminal UI (TUI)"
+        - "Linux Desktop"
+        - "Cross-Platform / Other"
+    validations:
+      required: true
+  - type: input
+    id: repo_url
+    attributes:
+      label: "Repository or Prototype Link / 仓库或原型链接"
+      placeholder: "https://github.com/..."
+  - type: textarea
+    id: summary
+    attributes:
+      label: "Overview & Supported Control Plane Endpoints / 功能概览与接入接口"
+      placeholder: "Which Control Plane endpoints (/health, /v1/queue, /v1/gateway/config, /v1/stats, /v1/quota) does it cover?"
+    validations:
+      required: true
+  - type: textarea
+    id: spec_gaps
+    attributes:
+      label: "Control Plane Spec Feedback / 控制平面规范建议（可选）"
+      placeholder: "Any missing fields, CORS headers, or docs improvements needed in docs/CONTROL_PLANE_SPEC.md?"

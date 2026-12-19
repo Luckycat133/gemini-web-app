@@ -6,7 +6,8 @@
 
 **Gemini Web Studio** (`gemini-web-app`) is a native macOS 14+ SwiftUI control hub and menu bar app modeled on Google's native macOS `Gemini.app` design language. In one lightweight window it manages your local Anthropic + OpenAI-compatible gateway (`gemini-web-gateway`), MCP server (`gemini-web-mcp`), and native macOS auto-approver — with live queue/concurrency tuning, sticky-session prompt caching, one-click Chrome cookie refresh, two-step macOS permission guidance, and SHA-256 verified hot updates.
 
-> **Transparency note:** This ecosystem interacts with the consumer Gemini Web interface via your own signed-in browser session for personal, local, research, and educational workflows. It is an unofficial community project not affiliated with Google, and unofficial web automation may be subject to Google's Terms of Service or upstream changes.
+> [!NOTE]
+> **Unofficial & Local-Only Notice:** This ecosystem interacts with the consumer Gemini Web interface via your own signed-in browser session on `127.0.0.1` with zero telemetry. It is an unofficial community project not affiliated with Google and may be subject to Google's Terms of Service or upstream changes — use the official Gemini or Vertex AI API for production or ToS-compliant workloads.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
@@ -131,6 +132,13 @@ Want to build a cross-platform frontend or terminal dashboard? See [`docs/CONTRO
 - **Local-only:** Communicates exclusively with your local gateway (`127.0.0.1:18090`) and local service files.
 - **Zero telemetry upload:** No analytics, crash-reporting beacons, or third-party trackers.
 - **Zero prompt or cookie logging:** Neither the Control Plane API nor Gemini Web Studio stores or displays prompt bodies, response text, or raw cookie values in logs or UI state.
+
+## Roadmap & Contributing
+
+- **Roadmap:** See [`ROADMAP.md`](ROADMAP.md) for shipped `v0.4.x` highlights and upcoming milestones (Homebrew Cask, notarized distribution, Windows / Web / TUI Control Plane clients, multi-profile support).
+- **Contributing:** PRs and bug reports are welcome — read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening a pull request.
+- **Security & Privacy:** Never paste browser cookies or `__Secure-*PSID` tokens in issues; see [`SECURITY.md`](SECURITY.md) for private disclosure and local-only security guarantees.
+- **Community Q&A:** Join [**GitHub Discussions**](https://github.com/Luckycat133/gemini-web-app/discussions) for setup help, ideas, and ecosystem client proposals.
 
 ## License
 

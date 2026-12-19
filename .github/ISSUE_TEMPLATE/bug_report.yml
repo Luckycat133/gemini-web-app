@@ -1,0 +1,63 @@
+name: "Bug Report / 缺陷反馈"
+description: "Report a bug in Gemini Web Studio / 反馈 Gemini Web Studio 的运行异常或界面问题"
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Privacy Reminder / 隐私提醒：** Never paste browser cookies (`__Secure-1PSID`, `__Secure-3PSID`, `SAPISID`), `SNlM0e` tokens, personal API keys, or private prompt/response bodies here.
+        > 切勿在此粘贴浏览器 Cookie、鉴权凭据或私密提示词正文。
+  - type: input
+    id: macos_version
+    attributes:
+      label: "macOS Version & Architecture / macOS 版本与芯片架构"
+      placeholder: "e.g., macOS 15.3 (Apple Silicon arm64)"
+    validations:
+      required: true
+  - type: input
+    id: studio_version
+    attributes:
+      label: "Gemini Web Studio Version / Studio 版本"
+      placeholder: "e.g., v0.4.3 (Settings & Updates)"
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: "Affected Module / 受影响模块"
+      options:
+        - "Overview & Menu Bar / 概览与菜单栏"
+        - "Queue & Concurrency / 实时队列与并发"
+        - "Requests & Service Logs / 请求记录与运行日志"
+        - "Modules Lifecycle (api / mcp / approve) / 服务模块生命周期"
+        - "Permissions & Cookie Refresh / 权限与 Cookie 刷新"
+        - "Settings, Signing & Hot Updates / 设置、签名与热更新"
+        - "Other / 其他"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: "Steps to Reproduce / 复现步骤"
+      description: "What happened vs. what you expected / 实际表现与预期表现"
+      placeholder: |
+        1. Open Gemini Web Studio ...
+        2. Click ...
+        3. Observed: ...
+        4. Expected: ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: "Sanitized Logs or Screenshots / 脱敏日志或截图"
+      description: "Optional sanitized snippets from Service Logs (no cookies or personal tokens) / 可选，请确认已脱敏"
+      render: text
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: "Pre-submission Check / 提交前确认"
+      options:
+        - label: "I have removed all cookies, tokens, and personal secrets from this report / 我已确认不包含任何 Cookie、Token 或私密信息"
+          required: true

@@ -47,6 +47,7 @@ struct ContentView: View {
     @State private var hoveredNav: SidebarDestination?
     @AppStorage("geminiStudioAppearance") private var appearanceRaw: String = GeminiAppearanceMode.system.rawValue
     @AppStorage("geminiStudioLanguage") private var languageRaw: String = AppLanguageMode.system.rawValue
+    @AppStorage(AppStore.firstRunNoticeDismissedKey) private var firstRunNoticeDismissed: Bool = false
     @Environment(\.colorScheme) private var systemColorScheme
 
     private var appearanceMode: GeminiAppearanceMode {
@@ -111,6 +112,10 @@ struct ContentView: View {
                             },
                             dismiss: { store.clearError() }
                         )
+                    }
+
+                    if !firstRunNoticeDismissed {
+                        firstRunNoticeCard(palette: palette, lang: lang)
                     }
 
                     detailView
@@ -451,6 +456,80 @@ struct ContentView: View {
         .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 3)
         .padding(.horizontal, 28)
         .padding(.bottom, 10)
+    }
+
+    private func firstRunNoticeCard(palette: GeminiPalette, lang: ResolvedStudioLanguage) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
+                Image(systemName: "info.circle.fill")
+                    .font(.system(size: 15))
+                    .foregroundStyle(palette.blue)
+                Text(
+                    lang.text(
+                        zh: "使用前须知（仅提示一次）",
+                        en: "Before You Start (Shown Once)"
+                    )
+                )
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(palette.textPrimary)
+                Spacer()
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        firstRunNoticeDismissed = true
+                        store.dismissFirstRunNotice()
+                    }
+                } label: {
+                    Text(lang.text(zh: "知道了", en: "Got it"))
+                }
+                .buttonStyle(.geminiPrimaryCompact)
+            }
+
+            VStack(alignment: .leading, spacing: 5) {
+                firstRunBullet(
+                    lang.text(
+                        zh: "非官方 Gemini Web 逆向工具，与 Google 无关，可能受 Google 服务条款影响；生产或合规场景请使用官方 Gemini / Vertex AI API。",
+                        en: "Unofficial reverse-engineered Gemini Web session tool (not affiliated with Google; may violate Google ToS — use official Gemini/Vertex AI API for production/ToS-compliant workloads)."
+                    ),
+                    palette: palette
+                )
+                firstRunBullet(
+                    lang.text(
+                        zh: "100% 本地运行、零遥测上传 —— 会话 Cookie 与请求仅留在 127.0.0.1 本机。",
+                        en: "100% local, zero telemetry — session cookies and requests stay on 127.0.0.1."
+                    ),
+                    palette: palette
+                )
+                firstRunBullet(
+                    lang.text(
+                        zh: "完全磁盘访问与辅助功能均为可选权限，仅用于本机按需刷新 Cookie 与自动批准。",
+                        en: "Optional macOS permissions (Full Disk Access / Accessibility) are only used locally for on-demand cookie refresh and auto-approval."
+                    ),
+                    palette: palette
+                )
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .background(palette.surfaceHero, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+        )
+        .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 3)
+        .padding(.horizontal, 28)
+        .padding(.bottom, 10)
+    }
+
+    private func firstRunBullet(_ text: String, palette: GeminiPalette) -> some View {
+        HStack(alignment: .top, spacing: 7) {
+            Text("•")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(palette.textTertiary)
+            Text(text)
+                .font(.system(size: 12))
+                .foregroundStyle(palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     @ViewBuilder

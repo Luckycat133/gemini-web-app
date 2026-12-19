@@ -6,7 +6,8 @@
 
 **Gemini Web Studio**（`gemini-web-app`）是一款基于原生 macOS 14+ SwiftUI 打造的桌面控制中心与菜单栏应用，界面严格对齐 Google 原生 macOS `Gemini.app`（GM3v13 浅色 / 深色设计语言）。在一个轻量窗口中统一管理本地 Anthropic + OpenAI 兼容网关（`gemini-web-gateway`）、MCP 服务（`gemini-web-mcp`）与原生 macOS 自动批准器（`gemini-auto-approver`）—— 支持实时并发/队列调度、会话粘性缓存、一键刷新 Chrome Cookie、macOS 两步权限引导与 SHA-256 校验热更新。
 
-> **透明声明：** 本生态通过你本机已登录的浏览器会话与消费者版 Gemini Web 界面交互，仅供个人、本地、研究与教育工作流使用。本项目为非官方社区工程，与 Google 无关；非官方 Web 自动化可能受 Google 服务条款（ToS）或上游变更影响。
+> [!NOTE]
+> **非官方与纯本地声明：** 本生态仅在 `127.0.0.1` 本机通过你已登录的浏览器会话与消费者版 Gemini Web 界面交互，零遥测上传。本项目为非官方社区工程，与 Google 无关，可能受 Google 服务条款（ToS）或上游变更影响；生产或合规场景请使用官方 Gemini / Vertex AI API。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
@@ -127,6 +128,13 @@ Gemini Web Studio 支持无头单次 Cookie 刷新，可直接用于 LaunchAgent
 - **仅限本地通信：** 仅与你的本地网关（`127.0.0.1:18090`）及本机服务配置/日志文件交互。
 - **零遥测上传：** 不包含任何分析埋点、崩溃上报或第三方追踪器。
 - **零提示词与 Cookie 日志：** 控制平面 API 与 Gemini Web Studio 均不会在日志或界面状态中存储或展示提示词正文、回复内容或原始 Cookie 值。
+
+## 路线图与参与贡献
+
+- **路线图：** 查看 [`ROADMAP.md`](ROADMAP.md) 了解 `v0.4.x` 已交付能力与后续规划（Homebrew Cask、公证分发、Windows / Web / TUI 控制平面客户端、多账号配置支持等）。
+- **参与贡献：** 欢迎提交 Issue 与 PR —— 提交前请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
+- **安全与隐私：** 切勿在 Issue 中粘贴浏览器 Cookie 或 `__Secure-*PSID` 凭据；隐私与安全漏洞报告请参见 [`SECURITY.md`](SECURITY.md)。
+- **社区问答：** 前往 [**GitHub Discussions**](https://github.com/Luckycat133/gemini-web-app/discussions) 交流配置问题、功能建议或生态客户端方案。
 
 ## 开源协议
 
