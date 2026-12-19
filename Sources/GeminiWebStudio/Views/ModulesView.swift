@@ -466,32 +466,32 @@ struct ModulesView: View {
     }
 
     private func localizeModuleDetail(_ detail: String) -> String {
-        guard lang.isChinese else { return detail }
+        guard lang != .en else { return detail }
         if detail == "Managed by launchd (KeepAlive)" {
-            return "由 launchd 托管（KeepAlive 自动保活）"
+            return lang.text(zh: "由 launchd 托管（KeepAlive 自动保活）", en: detail)
         }
         if detail == "LaunchAgent installed but currently stopped" {
-            return "LaunchAgent 已安装，当前已停止"
+            return lang.text(zh: "LaunchAgent 已安装，当前已停止", en: detail)
         }
         if detail == "Binary ready — click Install Service to enable background LaunchAgent" {
-            return "可执行文件已就绪 — 点击「安装服务」启用后台 LaunchAgent"
+            return lang.text(zh: "可执行文件已就绪 — 点击「安装服务」启用后台 LaunchAgent", en: detail)
         }
         if detail == "Install gemini-web-mcp CLI into ~/.local/bin first" {
-            return "请先将 gemini-web-mcp CLI 安装到 ~/.local/bin"
+            return lang.text(zh: "请先将 gemini-web-mcp CLI 安装到 ~/.local/bin", en: detail)
         }
         if detail.hasPrefix("CLI binary not found at ") {
             let path = String(detail.dropFirst("CLI binary not found at ".count))
-            return "未在 \(path) 找到 CLI 可执行文件"
+            return lang.text(zh: "未在 \(path) 找到 CLI 可执行文件", en: detail)
         }
         if let regex = try? NSRegularExpression(pattern: #"^Registered in (\d+) of (\d+) detected MCP client\(s\)$"#),
            let match = regex.firstMatch(in: detail, range: NSRange(detail.startIndex..., in: detail)),
            let registeredRange = Range(match.range(at: 1), in: detail),
            let totalRange = Range(match.range(at: 2), in: detail) {
-            return "已在 \(totalRange.isEmpty ? "0" : String(detail[totalRange])) 个已检测 MCP 客户端中注册 \(String(detail[registeredRange])) 个"
+            let registered = String(detail[registeredRange])
+            let total = totalRange.isEmpty ? "0" : String(detail[totalRange])
+            return lang.text(zh: "已在 \(total) 个已检测 MCP 客户端中注册 \(registered) 个", en: detail)
         }
-        return detail
-            .replacingOccurrences(of: "Managed by launchd (KeepAlive)", with: "由 launchd 托管（KeepAlive 自动保活）")
-            .replacingOccurrences(of: "detected MCP client(s)", with: "个已检测 MCP 客户端")
+        return lang.text(zh: detail, en: detail)
     }
 
     private func moduleTitle(_ kind: ModuleKind) -> String {

@@ -1,6 +1,6 @@
 # Gemini Web Studio
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
 **在 Claude Code、Cursor 与 Codex 中直接使用你的 Gemini Web 订阅 —— 纯本地 `127.0.0.1` 运行，零官方 API 计费。**
 

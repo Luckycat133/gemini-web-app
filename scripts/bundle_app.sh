@@ -312,6 +312,10 @@ cat > "$CONTENTS_DIR/Info.plist" << PLIST
     <array>
         <string>en</string>
         <string>zh-Hans</string>
+        <string>zh-Hant</string>
+        <string>ja</string>
+        <string>ko</string>
+        <string>es</string>
     </array>
     <key>CFBundleDisplayName</key>
     <string>${APP_NAME}</string>

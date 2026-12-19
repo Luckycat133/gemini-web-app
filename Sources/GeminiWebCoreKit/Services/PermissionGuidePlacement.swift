@@ -1,38 +1,99 @@
 import CoreGraphics
 import Foundation
 
-/// Persisted UI language selection supporting System, Simplified Chinese, and English.
+/// Persisted UI language selection supporting System plus 6 languages (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`).
 public enum AppLanguageMode: String, CaseIterable, Identifiable, Sendable {
     case system = "system"
-    case zhHans = "zh-Hans"
     case en = "en"
+    case zhHans = "zh-Hans"
+    case zhHant = "zh-Hant"
+    case ja = "ja"
+    case ko = "ko"
+    case es = "es"
 
     public var id: String { rawValue }
 
-    /// Resolves `.system` against the preferred languages list (defaults to `Locale.preferredLanguages`).
+    /// Native display name for language selectors (`Follow System` localized via `lang`).
+    public func displayName(in lang: ResolvedStudioLanguage) -> String {
+        switch self {
+        case .system: return lang.text(zh: "跟随系统", en: "Follow System")
+        case .en: return "English"
+        case .zhHans: return "简体中文"
+        case .zhHant: return "繁體中文"
+        case .ja: return "日本語"
+        case .ko: return "한국어"
+        case .es: return "Español"
+        }
+    }
+
+    /// Resolves `.system` against `preferredLanguages` in priority order (defaults to `Locale.preferredLanguages`).
     public func resolved(preferredLanguages: [String] = Locale.preferredLanguages) -> ResolvedStudioLanguage {
         switch self {
-        case .zhHans:
-            return .zhHans
         case .en:
             return .en
+        case .zhHans:
+            return .zhHans
+        case .zhHant:
+            return .zhHant
+        case .ja:
+            return .ja
+        case .ko:
+            return .ko
+        case .es:
+            return .es
         case .system:
-            if let first = preferredLanguages.first?.lowercased(), first.hasPrefix("zh") {
-                return .zhHans
+            for raw in preferredLanguages {
+                let norm = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .lowercased()
+                    .replacingOccurrences(of: "_", with: "-")
+                if norm.isEmpty { continue }
+                if norm.hasPrefix("zh-hant")
+                    || norm.hasPrefix("zh-tw")
+                    || norm.hasPrefix("zh-hk")
+                    || norm.hasPrefix("zh-mo")
+                {
+                    return .zhHant
+                }
+                if norm == "zh" || norm.hasPrefix("zh-") {
+                    return .zhHans
+                }
+                if norm == "ja" || norm.hasPrefix("ja-") {
+                    return .ja
+                }
+                if norm == "ko" || norm.hasPrefix("ko-") {
+                    return .ko
+                }
+                if norm == "es" || norm.hasPrefix("es-") {
+                    return .es
+                }
+                if norm == "en" || norm.hasPrefix("en-") {
+                    return .en
+                }
             }
             return .en
         }
     }
 }
 
-public enum ResolvedStudioLanguage: String, Sendable, Equatable {
-    case zhHans = "zh-Hans"
+public enum ResolvedStudioLanguage: String, CaseIterable, Sendable, Equatable {
     case en = "en"
+    case zhHans = "zh-Hans"
+    case zhHant = "zh-Hant"
+    case ja = "ja"
+    case ko = "ko"
+    case es = "es"
 
-    public var isChinese: Bool { self == .zhHans }
+    public var isChinese: Bool { self == .zhHans || self == .zhHant }
 
     public func text(zh: String, en: String) -> String {
-        isChinese ? zh : en
+        switch self {
+        case .en:
+            return en
+        case .zhHans:
+            return zh
+        case .zhHant, .ja, .ko, .es:
+            return StudioLocalizationCatalog.translate(en, to: self)
+        }
     }
 }
 

@@ -46,11 +46,7 @@ enum GeminiAppearanceMode: String, CaseIterable, Identifiable {
 
 extension AppLanguageMode {
     func shortLabel(in lang: ResolvedStudioLanguage) -> String {
-        switch self {
-        case .system: return lang.text(zh: "自动", en: "Auto")
-        case .zhHans: return "中文"
-        case .en: return "EN"
-        }
+        displayName(in: lang)
     }
 }
 

@@ -646,17 +646,23 @@ public final class AppStore {
     }
 
     public func setLaunchAtLogin(_ enabled: Bool, isChinese: Bool = false) {
+        setLaunchAtLogin(enabled, lang: isChinese ? .zhHans : .en)
+    }
+
+    public func setLaunchAtLogin(_ enabled: Bool, lang: ResolvedStudioLanguage) {
         do {
             try launchAtLoginService.setEnabled(enabled)
             launchAtLoginEnabled = launchAtLoginService.isEnabled()
             if enabled {
-                lastBanner = isChinese
-                    ? "已启用开机自动启动（登录时将在菜单栏就绪）。"
-                    : "Launch at Login enabled (Studio will start in the menu bar after reboot)."
+                lastBanner = lang.text(
+                    zh: "已启用开机自动启动（登录时将在菜单栏就绪）。",
+                    en: "Launch at Login enabled (Studio will start in the menu bar after reboot)."
+                )
             } else {
-                lastBanner = isChinese
-                    ? "已关闭开机自动启动。"
-                    : "Launch at Login disabled."
+                lastBanner = lang.text(
+                    zh: "已关闭开机自动启动。",
+                    en: "Launch at Login disabled."
+                )
             }
             lastError = nil
             lastErrorWasTelemetry = false
@@ -670,12 +676,17 @@ public final class AppStore {
     }
 
     public func testGatewayConnection(isChinese: Bool = false) async {
+        await testGatewayConnection(lang: isChinese ? .zhHans : .en)
+    }
+
+    public func testGatewayConnection(lang: ResolvedStudioLanguage) async {
         guard !isTestingGateway else { return }
         let gen = connectionGeneration
         guard let client = makeClient() else {
-            lastError = isChinese
-                ? "网关地址无效（必须以 http:// 或 https:// 开头）：\(gatewayBaseURL)"
-                : "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
+            lastError = lang.text(
+                zh: "网关地址无效（必须以 http:// 或 https:// 开头）：\(gatewayBaseURL)",
+                en: "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
+            )
             lastErrorWasTelemetry = false
             lastErrorRequiresSettings = true
             return
@@ -692,9 +703,10 @@ public final class AppStore {
             health = h
             isGatewayOnline = true
             lastUpdatedAt = Date()
-            lastBanner = isChinese
-                ? "网关连通正常 · \(ms)ms · \(models.count) 个模型就绪 (v\(h.version))"
-                : "Gateway OK · \(ms)ms · \(models.count) models ready (v\(h.version))"
+            lastBanner = lang.text(
+                zh: "网关连通正常 · \(ms)ms · \(models.count) 个模型就绪 (v\(h.version))",
+                en: "Gateway OK · \(ms)ms · \(models.count) models ready (v\(h.version))"
+            )
             lastError = nil
             lastErrorWasTelemetry = false
             lastErrorRequiresSettings = false

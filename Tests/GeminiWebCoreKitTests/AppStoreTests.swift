@@ -101,9 +101,12 @@ final class AppStoreTests: XCTestCase {
 
     func testAppLanguageModeSystemResolution() {
         XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["zh-Hans-CN", "en-US"]), .zhHans)
-        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["zh-Hant-TW", "en-US"]), .zhHans)
+        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["zh-Hant-TW", "en-US"]), .zhHant)
         XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["en-US", "zh-Hans-CN"]), .en)
-        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["ja-JP"]), .en)
+        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["ja-JP"]), .ja)
+        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["ko-KR"]), .ko)
+        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["es-MX"]), .es)
+        XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: ["fr-FR"]), .en)
         XCTAssertEqual(AppLanguageMode.system.resolved(preferredLanguages: []), .en)
     }
 

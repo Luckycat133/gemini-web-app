@@ -107,27 +107,46 @@ struct SettingsView: View {
                             .foregroundStyle(palette.textSecondary)
                     }
                     Spacer()
-                    HStack(spacing: 3) {
-                        ForEach(AppLanguageMode.allCases) { mode in
-                            let active = languageMode == mode
-                            Button {
-                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                                    languageRaw = mode.rawValue
-                                }
-                            } label: {
-                                Text(mode.shortLabel(in: lang))
-                                    .font(.system(size: 12, weight: active ? .medium : .regular))
-                                    .foregroundStyle(active ? palette.pillActiveText : palette.textSecondary)
-                                    .padding(.horizontal, 12)
-                                    .frame(height: 28)
-                                    .background(active ? palette.pillActive : Color.clear, in: Capsule())
+                    Menu {
+                        Button {
+                            languageRaw = AppLanguageMode.system.rawValue
+                        } label: {
+                            if languageMode == .system {
+                                Label(AppLanguageMode.system.displayName(in: lang), systemImage: "checkmark")
+                            } else {
+                                Text(AppLanguageMode.system.displayName(in: lang))
                             }
-                            .buttonStyle(.plain)
                         }
+                        Divider()
+                        ForEach(AppLanguageMode.allCases.filter { $0 != .system }) { mode in
+                            Button {
+                                languageRaw = mode.rawValue
+                            } label: {
+                                if languageMode == mode {
+                                    Label(mode.displayName(in: lang), systemImage: "checkmark")
+                                } else {
+                                    Text(mode.displayName(in: lang))
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "globe")
+                                .font(.system(size: 12))
+                            Text(languageMode.displayName(in: lang))
+                                .font(.system(size: 12.5, weight: .medium))
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(palette.textTertiary)
+                        }
+                        .foregroundStyle(palette.textPrimary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .background(palette.surfaceElevated, in: Capsule())
+                        .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.6))
                     }
-                    .padding(3)
-                    .background(palette.surfaceElevated, in: Capsule())
-                    .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.5))
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
                 }
                 .padding(.vertical, 10)
             }
@@ -211,7 +230,7 @@ struct SettingsView: View {
                             store.gatewayBaseURL = draftBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
                             store.apiKey = draftAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
                         }
-                        Task { await store.testGatewayConnection(isChinese: lang.isChinese) }
+                        Task { await store.testGatewayConnection(lang: lang) }
                     } label: {
                         if store.isTestingGateway {
                             HStack(spacing: 6) {
@@ -514,7 +533,7 @@ struct SettingsView: View {
                     isOn: Binding(
                         get: { store.launchAtLoginEnabled },
                         set: { newValue in
-                            store.setLaunchAtLogin(newValue, isChinese: lang.isChinese)
+                            store.setLaunchAtLogin(newValue, lang: lang)
                         }
                     )
                 )

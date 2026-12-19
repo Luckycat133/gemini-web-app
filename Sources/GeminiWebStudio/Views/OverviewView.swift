@@ -36,7 +36,7 @@ struct OverviewView: View {
                         } else {
                             HStack(spacing: 8) {
                                 ForEach(reasons, id: \.self) { reason in
-                                    StatusBadge(text: Self.localizedDegradedReason(reason, isChinese: lang.isChinese), tone: .warning)
+                                    StatusBadge(text: Self.localizedDegradedReason(reason, lang: lang), tone: .warning)
                                 }
                             }
                         }
@@ -112,7 +112,7 @@ struct OverviewView: View {
                     }
 
                     Button {
-                        Task { await store.testGatewayConnection(isChinese: lang.isChinese) }
+                        Task { await store.testGatewayConnection(lang: lang) }
                     } label: {
                         if store.isTestingGateway {
                             HStack(spacing: 6) {
@@ -418,7 +418,7 @@ struct OverviewView: View {
         let gatewayTone: StatusTone = !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
         let gatewaySubtitle: String = {
             if isDegraded, let reasons = store.health?.degradedReasons, !reasons.isEmpty {
-                return reasons.map { Self.localizedDegradedReason($0, isChinese: lang.isChinese) }.joined(separator: " · ")
+                return reasons.map { Self.localizedDegradedReason($0, lang: lang) }.joined(separator: " · ")
             }
             return store.health.map { "v\($0.version) · \(uptimeText)" } ?? uptimeText
         }()
@@ -470,7 +470,7 @@ struct OverviewView: View {
                 }
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(Self.localizedBucketLabel(bucket.label, isChinese: lang.isChinese))
+                        Text(Self.localizedBucketLabel(bucket.label, lang: lang))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
                             .lineLimit(1)
@@ -622,33 +622,33 @@ struct OverviewView: View {
         }
     }
 
-    static func localizedDegradedReason(_ raw: String, isChinese: Bool) -> String {
+    static func localizedDegradedReason(_ raw: String, lang: ResolvedStudioLanguage) -> String {
         switch raw.lowercased() {
         case "auth_expired", "cookie_expired", "auth_invalid":
-            return isChinese ? "会话 Cookie 已失效" : "Session Auth Expired"
+            return lang.text(zh: "会话 Cookie 已失效", en: "Session Auth Expired")
         case "auth_missing", "cookie_missing":
-            return isChinese ? "缺少会话凭据" : "Missing Session Auth"
+            return lang.text(zh: "缺少会话凭据", en: "Missing Session Auth")
         case "client_uninitialized":
-            return isChinese ? "上游客户端未初始化" : "Client Uninitialized"
+            return lang.text(zh: "上游客户端未初始化", en: "Client Uninitialized")
         case "stalled_request", "request_stalled", "request_slow":
-            return isChinese ? "存在长耗时卡顿请求" : "Slow / Stalled Request"
+            return lang.text(zh: "存在长耗时卡顿请求", en: "Slow / Stalled Request")
         case "queue_backlog", "high_queue_wait", "queue_wait_high":
-            return isChinese ? "请求排队等待过长" : "High Queue Wait"
+            return lang.text(zh: "请求排队等待过长", en: "High Queue Wait")
         default:
             return raw
         }
     }
 
-    static func localizedBucketLabel(_ raw: String, isChinese: Bool) -> String {
+    static func localizedBucketLabel(_ raw: String, lang: ResolvedStudioLanguage) -> String {
         let lower = raw.lowercased()
         if lower == "5h window" || lower.contains("5h") {
-            return isChinese ? "5 小时窗口" : "5h Window"
+            return lang.text(zh: "5 小时窗口", en: "5h Window")
         }
         if lower == "weekly" || lower.contains("week") {
-            return isChinese ? "每周额度" : "Weekly"
+            return lang.text(zh: "每周额度", en: "Weekly")
         }
         if lower == "ai credits" || lower.contains("credit") {
-            return isChinese ? "AI 积分" : "AI Credits"
+            return lang.text(zh: "AI 积分", en: "AI Credits")
         }
         return raw
     }

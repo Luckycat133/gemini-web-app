@@ -1,6 +1,6 @@
 # Gemini Web Studio
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+[English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
 **Use your Gemini Web subscription inside Claude Code, Cursor, and Codex — locally on `127.0.0.1` with zero API billing.**
 

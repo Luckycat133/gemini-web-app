@@ -199,7 +199,7 @@ struct MenuBarView: View {
                 return lang.text(zh: "会话 Cookie 需刷新", en: "Session cookies need refresh")
             }
             if let firstReason = store.health?.degradedReasons?.first {
-                return OverviewView.localizedDegradedReason(firstReason, isChinese: lang.isChinese)
+                return OverviewView.localizedDegradedReason(firstReason, lang: lang)
             }
             return lang.text(zh: "网关状态降级", en: "Gateway degraded")
         }()
