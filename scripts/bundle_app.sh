@@ -392,4 +392,12 @@ if [[ "$INSTALL_TO_USER_APPS" == "true" ]]; then
   mv "$STAGING" "$DEST"
   codesign --verify --verbose=1 "$DEST"
   echo "==> Installed: $DEST"
+  APPROVER_PLIST="$HOME/Library/LaunchAgents/com.gemini-auto-approver.watch.plist"
+  if [[ -f "$APPROVER_PLIST" ]] && grep -Fq "Gemini Web Studio.app" "$APPROVER_PLIST"; then
+    UID_NUM="$(id -u)"
+    launchctl bootout "gui/${UID_NUM}" "$APPROVER_PLIST" 2>/dev/null || true
+    sleep 0.5
+    launchctl bootstrap "gui/${UID_NUM}" "$APPROVER_PLIST" 2>/dev/null || true
+    echo "==> Reloaded LaunchAgent: com.gemini-auto-approver.watch (refreshed code signature)"
+  fi
 fi
