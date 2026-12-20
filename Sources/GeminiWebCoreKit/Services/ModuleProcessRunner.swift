@@ -175,8 +175,15 @@ extension ModuleManager {
 
                 let pid = proc.processIdentifier
                 if pid > 0 {
-                    _ = setpgid(pid, pid)
-                    state.registerProcessGroup(pid)
+                    let pgidResult = setpgid(pid, pid)
+                    if pgidResult == 0 {
+                        state.registerProcessGroup(pid)
+                    } else {
+                        let currentPGID = getpgid(pid)
+                        if currentPGID > 0 && currentPGID != getpgrp() {
+                            state.registerProcessGroup(currentPGID)
+                        }
+                    }
                 }
                 state.setTimeoutWork(timeoutWork)
                 killQueue.asyncAfter(deadline: .now() + max(0.1, timeoutSeconds), execute: timeoutWork)

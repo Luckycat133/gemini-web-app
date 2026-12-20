@@ -585,6 +585,14 @@ public final class UpdateService: @unchecked Sendable {
         defer { try? fm.removeItem(at: tmpRoot) }
 
         do {
+            guard Self.isAllowedUpdateAssetURL(assetURL) else {
+                return UpdateApplyResult(ok: false, message: "Refusing untrusted update asset URL scheme.")
+            }
+            if let checksumURL {
+                guard Self.isAllowedUpdateAssetURL(checksumURL) else {
+                    return UpdateApplyResult(ok: false, message: "Refusing untrusted checksum URL scheme.")
+                }
+            }
             try fm.createDirectory(at: tmpRoot, withIntermediateDirectories: true)
             onProgress?("Downloading \(assetName)…", 0.20)
             let (zipData, code) = try await fetcher(assetURL, 120)
@@ -592,18 +600,12 @@ public final class UpdateService: @unchecked Sendable {
                 return UpdateApplyResult(ok: false, message: "Download failed for \(assetName) (HTTP \(code)).")
             }
 
-            guard Self.isAllowedUpdateAssetURL(assetURL) else {
-                return UpdateApplyResult(ok: false, message: "Refusing untrusted update asset URL scheme.")
-            }
             let maxArchiveBytes = 512 * 1024 * 1024
             if zipData.count > maxArchiveBytes {
                 return UpdateApplyResult(ok: false, message: "Downloaded archive exceeds maximum allowed size.")
             }
 
             if let checksumURL {
-                guard Self.isAllowedUpdateAssetURL(checksumURL) else {
-                    return UpdateApplyResult(ok: false, message: "Refusing untrusted checksum URL scheme.")
-                }
                 onProgress?("Verifying SHA-256 digest…", 0.48)
                 let (sumData, sumCode) = try await fetcher(checksumURL, 20)
                 guard (200..<300).contains(sumCode),

@@ -222,6 +222,7 @@ enum SecureFileIO {
         // Open existing regular destination (if any) with O_NOFOLLOW and keep fd open across rename.
         var existingFd: Int32 = -1
         var expectedDestIno: ino_t = 0
+        var expectedDestDev: dev_t = 0
         let openedFd = open(fileURL.path, O_RDONLY | O_NOFOLLOW)
         if openedFd >= 0 {
             var postOpenStat = stat()
@@ -245,6 +246,7 @@ enum SecureFileIO {
             }
             existingFd = openedFd
             expectedDestIno = postOpenStat.st_ino
+            expectedDestDev = postOpenStat.st_dev
         } else if errno == ELOOP {
             throw SecureFileIOError.symlinkRefused(fileURL)
         }
@@ -257,14 +259,30 @@ enum SecureFileIO {
         if existingFd >= 0 {
             var preRenameStat = stat()
             if lstat(fileURL.path, &preRenameStat) == 0 {
-                if (preRenameStat.st_mode & S_IFMT) == S_IFLNK || preRenameStat.st_ino != expectedDestIno {
+                if (preRenameStat.st_mode & S_IFMT) == S_IFLNK
+                    || preRenameStat.st_ino != expectedDestIno
+                    || preRenameStat.st_dev != expectedDestDev {
                     throw SecureFileIOError.symlinkRefused(fileURL)
                 }
+            }
+            var fdCheckStat = stat()
+            if fstat(existingFd, &fdCheckStat) != 0
+                || fdCheckStat.st_ino != expectedDestIno
+                || fdCheckStat.st_dev != expectedDestDev {
+                throw SecureFileIOError.symlinkRefused(fileURL)
             }
         }
 
         if rename(tmpURL.path, fileURL.path) != 0 {
             throw SecureFileIOError.posixFailure("rename", errno)
+        }
+        if existingFd >= 0 {
+            var postRenameStat = stat()
+            if lstat(fileURL.path, &postRenameStat) == 0 {
+                if (postRenameStat.st_mode & S_IFMT) == S_IFLNK {
+                    throw SecureFileIOError.symlinkRefused(fileURL)
+                }
+            }
         }
         committed = true
         let dirFd = open(fileURL.deletingLastPathComponent().path, O_RDONLY | O_NOFOLLOW)
