@@ -88,9 +88,7 @@ public final class AppStore {
     var lastErrorWasTelemetry: Bool = false
 
     func currentLanguage() -> ResolvedStudioLanguage {
-        let raw = userDefaults.string(forKey: "geminiStudioLanguage")
-            ?? UserDefaults.standard.string(forKey: "geminiStudioLanguage")
-            ?? ""
+        let raw = userDefaults.string(forKey: "geminiStudioLanguage") ?? ""
         return (AppLanguageMode(rawValue: raw) ?? .system).resolved()
     }
 
