@@ -5,6 +5,13 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- Added explicit accessibility labels on icon-only controls in `MenuBarView`, `ContentView`, and `LogsView`, and guarded copy-feedback `Task.sleep` resets against cancellation in `LogsView` and `ModulesView`.
+- Added workflow-level `concurrency` (`cancel-in-progress: true`) to `.github/workflows/release.yml` while keeping release publishing strictly tag/manual-dispatch gated.
+- Verified zero per-render `DateFormatter`/`NumberFormatter` allocations in `Sources/GeminiWebStudio` and confirmed all relative Markdown links across `README*.md`, `AGENTS.md`, and `docs/`.
+
 ## [0.4.3] - 2026-12-19
 
 ### Added

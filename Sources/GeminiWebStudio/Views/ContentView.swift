@@ -156,6 +156,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(.plain)
                 .help(lang.text(zh: "收起侧边栏", en: "Hide Sidebar"))
+                .accessibilityLabel(lang.text(zh: "收起侧边栏", en: "Hide Sidebar"))
             }
             .padding(.top, 10)
             .padding(.trailing, 12)
@@ -378,6 +379,7 @@ struct ContentView: View {
                 .buttonStyle(GeminiIconCircleButtonStyle())
                 .padding(.leading, 56)
                 .help(lang.text(zh: "展开侧边栏", en: "Show Sidebar"))
+                .accessibilityLabel(lang.text(zh: "展开侧边栏", en: "Show Sidebar"))
             }
 
             Spacer()
@@ -397,6 +399,7 @@ struct ContentView: View {
                 .buttonStyle(GeminiIconCircleButtonStyle())
                 .disabled(store.isRefreshingCookies)
                 .help(lang.text(zh: "刷新浏览器 Cookie", en: "Refresh Browser Cookies"))
+                .accessibilityLabel(lang.text(zh: "刷新浏览器 Cookie", en: "Refresh Browser Cookies"))
 
                 Button {
                     Task { await store.refreshAll() }
@@ -405,6 +408,7 @@ struct ContentView: View {
                 }
                 .buttonStyle(GeminiIconCircleButtonStyle())
                 .help(lang.text(zh: "立即刷新状态", en: "Refresh Now"))
+                .accessibilityLabel(lang.text(zh: "立即刷新状态", en: "Refresh Now"))
 
                 StatusBadge(
                     text: !store.isGatewayOnline

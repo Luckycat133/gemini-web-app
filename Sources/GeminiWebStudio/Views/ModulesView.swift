@@ -331,6 +331,7 @@ struct ModulesView: View {
                     copiedMCPSnippet = true
                     Task {
                         try? await Task.sleep(for: .seconds(1.5))
+                        guard !Task.isCancelled else { return }
                         copiedMCPSnippet = false
                     }
                 } label: {

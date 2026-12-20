@@ -151,6 +151,7 @@ struct ServiceLogsView: View {
                             }
                             .buttonStyle(.plain)
                             .help(lang.text(zh: "清除搜索内容", en: "Clear search"))
+                            .accessibilityLabel(lang.text(zh: "清除搜索内容", en: "Clear search"))
                         }
                     }
                     .padding(.horizontal, 12)
@@ -272,6 +273,7 @@ struct ServiceLogsView: View {
                                         copiedLogID = entry.id
                                         Task {
                                             try? await Task.sleep(for: .seconds(1.5))
+                                            guard !Task.isCancelled else { return }
                                             if copiedLogID == entry.id { copiedLogID = nil }
                                         }
                                     } label: {
@@ -283,6 +285,7 @@ struct ServiceLogsView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .help(lang.text(zh: "复制原始日志行", en: "Copy raw log line"))
+                                    .accessibilityLabel(lang.text(zh: "复制原始日志行", en: "Copy raw log line"))
                                 }
                             }
                             .padding(.horizontal, 18)
