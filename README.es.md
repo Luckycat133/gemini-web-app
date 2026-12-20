@@ -12,7 +12,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.3 Interfaz Clara y Oscura" src="docs/assets/studio-light.png">
+  <img alt="Gemini Web Studio v0.4.4 Interfaz Clara y Oscura" src="docs/assets/studio-light.png">
 </picture>
 
 | Modo Claro (Gemini.app Monocromo) | Modo Oscuro (GM3v13 Obsidiana + Aurora) | Menú nativo en la barra superior |

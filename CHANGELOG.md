@@ -5,6 +5,21 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.4] - 2026-12-20
+
+### Added
+- **6-Language Native Localization (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`)**:
+  - Expanded Studio UI localization, `CFBundleLocalizations`, and README docs to 6 languages with automatic macOS system-language detection (`AppLanguageMode.system`) and live switcher.
+- **One-Command SHA-256 Verified Installer & Agent Skill (`scripts/install.sh`, `.agents/skills/gemini-web-studio/SKILL.md`)**:
+  - Added `scripts/install.sh` with automatic `SHA256SUMS.txt` verification against GitHub Releases and published the companion `gemini-web-studio` skill.
+- **Community Governance & Templates**: Added `CONTRIBUTING.md`, `ROADMAP.md`, `SECURITY.md`, PR template, and GitHub Issue forms.
+
+### Changed
+- **Modular SwiftUI & CoreKit Refactoring**:
+  - Split `StudioLocalizationCatalog.swift` (`2425L`) into per-locale catalog modules under `Sources/GeminiWebCoreKit/Localization/`.
+  - Split `ModuleManager.swift`, `UpdateService.swift`, `AppStore.swift`, `DesignSystem.swift`, `LogsView.swift`, `OverviewView.swift`, and `PermissionGuidePanel.swift` into cohesive sub-files (every Swift source file now `<= 752` lines) with zero behavioral regressions (`86/86` Swift tests passing).
+  - Bumped `scripts/bundle_app.sh`, `scripts/release.sh`, and version fallbacks to `0.4.4` (build `9`).
+
 ## [0.4.3] - 2026-12-19
 
 ### Added

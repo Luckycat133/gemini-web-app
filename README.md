@@ -12,7 +12,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.3 Light & Dark UI" src="docs/assets/studio-light.png">
+  <img alt="Gemini Web Studio v0.4.4 Light & Dark UI" src="docs/assets/studio-light.png">
 </picture>
 
 | Light Mode (Gemini.app Monochrome) | Dark Mode (GM3v13 Obsidian + Aurora) | Native Menu Bar Popover |

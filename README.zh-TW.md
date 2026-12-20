@@ -12,7 +12,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.3 淺色與深色介面" src="docs/assets/studio-light.png">
+  <img alt="Gemini Web Studio v0.4.4 淺色與深色介面" src="docs/assets/studio-light.png">
 </picture>
 
 | 淺色模式（Gemini.app 極簡留白） | 深色模式（GM3v13 黑曜石 + 極光） | 原生選單列彈出面板 |

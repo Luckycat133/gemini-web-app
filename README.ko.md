@@ -12,7 +12,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.3 라이트 및 다크 UI" src="docs/assets/studio-light.png">
+  <img alt="Gemini Web Studio v0.4.4 라이트 및 다크 UI" src="docs/assets/studio-light.png">
 </picture>
 
 | 라이트 모드 (Gemini.app 모노크롬) | 다크 모드 (GM3v13 옵시디언 + 오로라) | 네이티브 메뉴 막대 팝오버 |

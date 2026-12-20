@@ -12,7 +12,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.3 ライト＆ダーク UI" src="docs/assets/studio-light.png">
+  <img alt="Gemini Web Studio v0.4.4 ライト＆ダーク UI" src="docs/assets/studio-light.png">
 </picture>
 
 | ライトモード（Gemini.app モノクローム） | ダークモード（GM3v13 オブシディアン + オーロラ） | ネイティブメニューバー |
