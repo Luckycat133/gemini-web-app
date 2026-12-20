@@ -19,9 +19,15 @@
 | :---: | :---: | :---: |
 | ![浅色模式](docs/assets/studio-light.png) | ![深色模式](docs/assets/studio-dark.png) | <img alt="原生菜单栏弹出面板（深色）" src="docs/assets/studio-menubar-dark.png" width="240"> |
 
-## 一行命令安装或升级（macOS Apple Silicon）
+## 安装或升级（macOS Apple Silicon）
 
-前往 [**GitHub Releases（`.dmg` / `.zip` + `SHA256SUMS.txt`）**](https://github.com/Luckycat133/gemini-web-app/releases/latest) 直接下载，或在终端中一行命令完成下载、SHA-256 校验并安装/升级至 `~/Applications`：
+通过 **Homebrew Cask** 一键安装：
+
+```bash
+brew install --cask luckycat133/tap/gemini-web-studio
+```
+
+或前往 [**GitHub Releases（`.dmg` / `.zip` + `SHA256SUMS.txt`）**](https://github.com/Luckycat133/gemini-web-app/releases/latest) 直接下载，或在终端中一行命令完成下载、SHA-256 校验并安装/升级至 `~/Applications`：
 
 ```bash
 bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl -fsSL https://api.github.com/repos/Luckycat133/gemini-web-app/releases/latest); Z=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+-macos-arm64\.zip" | head -n1); S=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+/SHA256SUMS\.txt" | head -n1); N=$(basename "$Z"); curl -fSL "$Z" -o "$T/$N" && curl -fsSL "$S" -o "$T/SHA256SUMS.txt"; (cd "$T" && grep -F "$N" SHA256SUMS.txt | shasum -a 256 -c -); ditto -x -k "$T/$N" "$T/app"; mkdir -p "$HOME/Applications"; rm -rf "$HOME/Applications/Gemini Web Studio.app" && mv "$T/app/Gemini Web Studio.app" "$HOME/Applications/"; open "$HOME/Applications/Gemini Web Studio.app"'

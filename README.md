@@ -19,9 +19,15 @@
 | :---: | :---: | :---: |
 | ![Light Mode](docs/assets/studio-light.png) | ![Dark Mode](docs/assets/studio-dark.png) | <img alt="Native Menu Bar Popover (Dark)" src="docs/assets/studio-menubar-dark.png" width="240"> |
 
-## Install or Upgrade in One Command (macOS Apple Silicon)
+## Install or Upgrade (macOS Apple Silicon)
 
-Download directly from [**GitHub Releases (`.dmg` / `.zip` + `SHA256SUMS.txt`)**](https://github.com/Luckycat133/gemini-web-app/releases/latest), or install/upgrade into `~/Applications` with SHA-256 verification in one terminal command:
+Install via **Homebrew Cask**:
+
+```bash
+brew install --cask luckycat133/tap/gemini-web-studio
+```
+
+Or download directly from [**GitHub Releases (`.dmg` / `.zip` + `SHA256SUMS.txt`)**](https://github.com/Luckycat133/gemini-web-app/releases/latest), or install/upgrade into `~/Applications` with SHA-256 verification in one terminal command:
 
 ```bash
 bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl -fsSL https://api.github.com/repos/Luckycat133/gemini-web-app/releases/latest); Z=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+-macos-arm64\.zip" | head -n1); S=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+/SHA256SUMS\.txt" | head -n1); N=$(basename "$Z"); curl -fSL "$Z" -o "$T/$N" && curl -fsSL "$S" -o "$T/SHA256SUMS.txt"; (cd "$T" && grep -F "$N" SHA256SUMS.txt | shasum -a 256 -c -); ditto -x -k "$T/$N" "$T/app"; mkdir -p "$HOME/Applications"; rm -rf "$HOME/Applications/Gemini Web Studio.app" && mv "$T/app/Gemini Web Studio.app" "$HOME/Applications/"; open "$HOME/Applications/Gemini Web Studio.app"'
