@@ -2,6 +2,10 @@ import Foundation
 import Darwin
 
 public struct CookieRefreshService: Sendable {
+    private static func isoTimestamp(_ date: Date = Date()) -> String {
+        date.ISO8601Format()
+    }
+
     public let cliURL: URL
     public let statusFileURL: URL
     public let cookieCacheURL: URL
@@ -64,8 +68,8 @@ public struct CookieRefreshService: Sendable {
     }
 
     public func readLastStatus() -> CookieRefreshStatus? {
-        guard let data = try? Data(contentsOf: statusFileURL) else { return nil }
-        return try? JSONDecoder().decode(CookieRefreshStatus.self, from: data)
+        guard let data = try? SecureFileIO.readRegularFileNoFollow(statusFileURL) else { return nil }
+        return try? SecureFileIO.sharedJSONDecoder.decode(CookieRefreshStatus.self, from: data)
     }
 
     public func cookieCacheInfo() -> (fresh: Bool, modifiedAt: Date?) {
@@ -91,7 +95,7 @@ public struct CookieRefreshService: Sendable {
     }
 
     public func runOnceSync(mode: String = "once") -> CookieRefreshStatus {
-        let nowISO = ISO8601DateFormatter().string(from: Date())
+        let nowISO = Self.isoTimestamp()
         let pid = Int(ProcessInfo.processInfo.processIdentifier)
 
         guard FileManager.default.isExecutableFile(atPath: cliURL.path) else {
@@ -330,7 +334,7 @@ public struct CookieRefreshService: Sendable {
         }
 
         let status = CookieRefreshStatus(
-            checkedAt: ISO8601DateFormatter().string(from: Date()),
+            checkedAt: Self.isoTimestamp(),
             mode: mode,
             ok: ok,
             pid: pid,
@@ -415,6 +419,11 @@ public struct CookieRefreshService: Sendable {
             "hsid=",
             "ssid=",
             "apisid=",
+            "token=",
+            "secret=",
+            "password=",
+            "api_key=",
+            "apikey=",
         ]
         if candidates.contains(where: { text in sensitiveSubstrings.contains(where: { text.contains($0) }) }) {
             return "Cookie refresh CLI failed (output redacted for privacy)"
@@ -436,7 +445,7 @@ public struct CookieRefreshService: Sendable {
     }
 
     public static func formatHeadlessLogLine(for status: CookieRefreshStatus) -> String {
-        let ts = status.checkedAt ?? ISO8601DateFormatter().string(from: Date())
+        let ts = status.checkedAt ?? Self.isoTimestamp()
         let mode = status.mode ?? "once"
         let verified = status.verified ?? false
         let pid = status.pid ?? Int(ProcessInfo.processInfo.processIdentifier)
@@ -461,13 +470,12 @@ public struct CookieRefreshService: Sendable {
     }
 
     private func writeReceipt(_ status: CookieRefreshStatus) {
-        let dir = statusFileURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        if let data = try? encoder.encode(status) {
-            try? data.write(to: statusFileURL, options: [.atomic])
-            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: statusFileURL.path)
+        do {
+            let data = try SecureFileIO.sharedJSONEncoder.encode(status)
+            try SecureFileIO.writeAtomicPrivateFile(data, to: statusFileURL)
+        } catch {
+            let msg = "[CookieRefreshService] failed to write receipt: \(error.localizedDescription)\n"
+            fputs(msg, stderr)
         }
     }
 }

@@ -221,7 +221,7 @@ final class AppStoreTests: XCTestCase {
             }
         }
 
-        let host = "coalesce-\(UUID().uuidString.lowercased()).local"
+        let host = "coalesce-\(UUID().uuidString.lowercased()).localhost"
         let shared = SharedState()
         defer { CoalescingRegistry.shared.unregister(host: host) }
 

@@ -269,6 +269,8 @@ public final class UpdateService: @unchecked Sendable {
                 errPipe.fileHandleForReading.readabilityHandler = nil
                 let tailOut = (try? outPipe.fileHandleForReading.readToEnd()) ?? Data()
                 let tailErr = (try? errPipe.fileHandleForReading.readToEnd()) ?? Data()
+                try? outPipe.fileHandleForReading.close()
+                try? errPipe.fileHandleForReading.close()
                 buf.lock.lock()
                 buf.out.append(tailOut)
                 buf.err.append(tailErr)
@@ -557,6 +559,19 @@ public final class UpdateService: @unchecked Sendable {
         return await rebuildFromSource()
     }
 
+    public static func isAllowedUpdateAssetURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), !host.isEmpty else {
+            return false
+        }
+        if scheme == "https" {
+            return true
+        }
+        if scheme == "http" {
+            return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+        }
+        return false
+    }
+
     public func installReleaseBinary(
         assetURL: URL,
         assetName: String,
@@ -577,14 +592,25 @@ public final class UpdateService: @unchecked Sendable {
                 return UpdateApplyResult(ok: false, message: "Download failed for \(assetName) (HTTP \(code)).")
             }
 
+            guard Self.isAllowedUpdateAssetURL(assetURL) else {
+                return UpdateApplyResult(ok: false, message: "Refusing untrusted update asset URL scheme.")
+            }
+            let maxArchiveBytes = 512 * 1024 * 1024
+            if zipData.count > maxArchiveBytes {
+                return UpdateApplyResult(ok: false, message: "Downloaded archive exceeds maximum allowed size.")
+            }
+
             if let checksumURL {
+                guard Self.isAllowedUpdateAssetURL(checksumURL) else {
+                    return UpdateApplyResult(ok: false, message: "Refusing untrusted checksum URL scheme.")
+                }
                 onProgress?("Verifying SHA-256 digest…", 0.48)
                 let (sumData, sumCode) = try await fetcher(checksumURL, 20)
                 if (200..<300).contains(sumCode),
+                   sumData.count <= 1_048_576,
                    let sumText = String(data: sumData, encoding: .utf8),
                    let expected = Self.parseSHA256Sums(sumText, filename: assetName) {
-                    let actual = Self.sha256Hex(of: zipData)
-                    guard actual == expected else {
+                    guard UpdatePackageVerifier.verifySHA256(data: zipData, expectedHex: expected) else {
                         return UpdateApplyResult(
                             ok: false,
                             message: "SHA-256 verification failed for \(assetName). Aborting update for safety."
@@ -602,6 +628,10 @@ public final class UpdateService: @unchecked Sendable {
             let unzip = await runner("/usr/bin/ditto", ["-xk", zipPath.path, extractDir.path], nil, 60)
             guard unzip.exitCode == 0 else {
                 return UpdateApplyResult(ok: false, message: "Unzip failed: \(unzip.stderr)")
+            }
+
+            guard UpdatePackageVerifier.verifyExtractedDirectoryContainment(rootDirectory: extractDir) else {
+                return UpdateApplyResult(ok: false, message: "Extracted archive contains unsafe symlinks or path traversal.")
             }
 
             guard let extractedApp = UpdatePackageVerifier.findAppBundle(in: extractDir) else {

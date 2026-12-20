@@ -113,7 +113,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchHealthDecodesAndSendsBearerToken() async throws {
-        let host = "health-\(UUID().uuidString.lowercased()).local"
+        let host = "health-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -170,7 +170,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQueueAndPatchConfig() async throws {
-        let host = "queue-\(UUID().uuidString.lowercased()).local"
+        let host = "queue-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -237,7 +237,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchRequestsQueryParametersAndErrorHandling() async throws {
-        let host = "reqs-\(UUID().uuidString.lowercased()).local"
+        let host = "reqs-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -288,7 +288,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQuotaParsesFlexibleSchema() async throws {
-        let host = "quota-\(UUID().uuidString.lowercased()).local"
+        let host = "quota-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -378,7 +378,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQuotaParsesLiveCore0111Schema() async throws {
-        let host = "quota-live-\(UUID().uuidString.lowercased()).local"
+        let host = "quota-live-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -432,7 +432,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQuotaDecodesHTTP503JSONErrorBody() async throws {
-        let host = "quota-503-\(UUID().uuidString.lowercased()).local"
+        let host = "quota-503-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -449,7 +449,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQuotaForcesNotOKOnHTTP503EvenIfJSONClaimsOKTrue() async throws {
-        let host = "quota-503-ok-\(UUID().uuidString.lowercased()).local"
+        let host = "quota-503-ok-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -466,7 +466,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQuotaThrowsHTTPErrorOnNonJSONHTML503() async throws {
-        let host = "quota-503-html-\(UUID().uuidString.lowercased()).local"
+        let host = "quota-503-html-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in

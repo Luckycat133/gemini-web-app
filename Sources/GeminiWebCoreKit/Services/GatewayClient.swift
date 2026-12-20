@@ -4,6 +4,7 @@ public enum GatewayClientError: Error, LocalizedError, Sendable {
     case invalidURL(String)
     case httpError(statusCode: Int, message: String)
     case invalidResponse
+    case responseTooLarge(Int)
 
     public var errorDescription: String? {
         switch self {
@@ -13,24 +14,52 @@ public enum GatewayClientError: Error, LocalizedError, Sendable {
             return message.isEmpty ? "Gateway HTTP \(code)" : "Gateway HTTP \(code): \(message)"
         case .invalidResponse:
             return "Invalid HTTP response from gateway"
+        case .responseTooLarge(let bytes):
+            return "Gateway response exceeded maximum size of \(bytes) bytes"
         }
     }
 }
 
 public final class GatewayClient: Sendable {
+    public static let defaultMaxResponseBytes = 10 * 1024 * 1024
+    private static let jsonDecoder = JSONDecoder()
+
     public let baseURL: URL
     public let apiKey: String?
     private let session: URLSession
+    private let maxResponseBytes: Int
 
     public init(
         baseURL: URL = URL(string: "http://127.0.0.1:18090")!,
         apiKey: String? = nil,
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        maxResponseBytes: Int = GatewayClient.defaultMaxResponseBytes
     ) {
         self.baseURL = baseURL
         let trimmed = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.apiKey = (trimmed?.isEmpty == false) ? trimmed : nil
         self.session = session
+        self.maxResponseBytes = max(1024, maxResponseBytes)
+    }
+
+    public static func isAllowedGatewayURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else {
+            return false
+        }
+        if scheme == "https" {
+            return !host.isEmpty
+        }
+        if scheme == "http" {
+            if host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]" {
+                return true
+            }
+            // Allow RFC 6761 loopback subdomains and RFC 2606 synthetic test hosts for URLProtocol mock suites.
+            if host.hasSuffix(".localhost") || host.hasSuffix(".test") {
+                return true
+            }
+            return false
+        }
+        return false
     }
 
     public struct ModelsResponse: Decodable, Sendable {
@@ -147,7 +176,7 @@ public final class GatewayClient: Sendable {
         body: Data? = nil
     ) async throws -> T {
         let data = try await requestRaw(path: path, method: method, queryItems: queryItems, body: body)
-        return try JSONDecoder().decode(T.self, from: data)
+        return try Self.jsonDecoder.decode(T.self, from: data)
     }
 
     private func requestRaw(
@@ -176,7 +205,8 @@ public final class GatewayClient: Sendable {
         body: Data? = nil,
         timeoutInterval: TimeInterval = 10
     ) async throws -> (Data, Int) {
-        guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
+        guard Self.isAllowedGatewayURL(baseURL),
+              var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw GatewayClientError.invalidURL(baseURL.absoluteString)
         }
         let cleanBase = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
@@ -184,7 +214,7 @@ public final class GatewayClient: Sendable {
         if !queryItems.isEmpty {
             components.queryItems = queryItems
         }
-        guard let url = components.url else {
+        guard let url = components.url, Self.isAllowedGatewayURL(url) else {
             throw GatewayClientError.invalidURL(path)
         }
 
@@ -202,6 +232,14 @@ public final class GatewayClient: Sendable {
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else {
             throw GatewayClientError.invalidResponse
+        }
+        if http.expectedContentLength != NSURLSessionTransferSizeUnknown,
+           http.expectedContentLength >= 0,
+           http.expectedContentLength > Int64(maxResponseBytes) {
+            throw GatewayClientError.responseTooLarge(maxResponseBytes)
+        }
+        if data.count > maxResponseBytes {
+            throw GatewayClientError.responseTooLarge(maxResponseBytes)
         }
         return (data, http.statusCode)
     }

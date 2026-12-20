@@ -101,6 +101,73 @@ public enum UpdatePackageVerifier {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
+    public static func verifySHA256(data: Data, expectedHex: String) -> Bool {
+        let normalized = expectedHex.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard normalized.count == 64,
+              normalized.allSatisfy({ ($0 >= "0" && $0 <= "9") || ($0 >= "a" && $0 <= "f") }) else {
+            return false
+        }
+        let actual = sha256Hex(of: data)
+        var diff: UInt8 = 0
+        for (a, b) in zip(actual.utf8, normalized.utf8) {
+            diff |= a ^ b
+        }
+        return diff == 0
+    }
+
+    public static func isSafeArchiveEntryPath(_ entryPath: String) -> Bool {
+        let trimmed = entryPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.hasPrefix("/") || trimmed.contains("\\") {
+            return false
+        }
+        if trimmed.contains(":") {
+            return false
+        }
+        let components = trimmed.split(separator: "/")
+        if components.contains(where: { $0 == ".." }) {
+            return false
+        }
+        return true
+    }
+
+    public static func verifyExtractedDirectoryContainment(rootDirectory: URL) -> Bool {
+        let fm = FileManager.default
+        let rootResolved = URL(fileURLWithPath: rootDirectory.path).resolvingSymlinksInPath().standardizedFileURL
+        let rootPrefix = rootResolved.path.hasSuffix("/") ? rootResolved.path : rootResolved.path + "/"
+
+        guard let enumerator = fm.enumerator(
+            at: rootResolved,
+            includingPropertiesForKeys: [.isSymbolicLinkKey],
+            options: [.skipsPackageDescendants]
+        ) else {
+            return false
+        }
+
+        for case let itemURL as URL in enumerator {
+            let resolved = URL(fileURLWithPath: itemURL.path).resolvingSymlinksInPath().standardizedFileURL
+            if resolved.path != rootResolved.path && !resolved.path.hasPrefix(rootPrefix) {
+                return false
+            }
+            if let values = try? itemURL.resourceValues(forKeys: [.isSymbolicLinkKey]), values.isSymbolicLink == true {
+                guard let dest = try? fm.destinationOfSymbolicLink(atPath: itemURL.path) else {
+                    return false
+                }
+                let lexicalTarget = URL(fileURLWithPath: dest, relativeTo: itemURL.deletingLastPathComponent())
+                    .standardizedFileURL
+                if lexicalTarget.path != rootResolved.path && !lexicalTarget.path.hasPrefix(rootPrefix) {
+                    return false
+                }
+                let resolvedTarget = URL(fileURLWithPath: dest, relativeTo: itemURL.deletingLastPathComponent())
+                    .resolvingSymlinksInPath()
+                    .standardizedFileURL
+                if resolvedTarget.path != rootResolved.path && !resolvedTarget.path.hasPrefix(rootPrefix) {
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
     public static func parseCodeSigning(dvOutput: String, drOutput: String) -> CodeSigningStatus {
         let lines = dvOutput.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         let authorities = lines.compactMap { line -> String? in

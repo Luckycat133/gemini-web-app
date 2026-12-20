@@ -179,6 +179,8 @@ extension ModuleManager {
                 }
 
                 let outputs = state.snapshotOutputs()
+                try? outHandle.close()
+                try? errHandle.close()
                 let out = String(decoding: outputs.out, as: UTF8.self)
                 let err = String(decoding: outputs.err, as: UTF8.self)
                 continuation.resume(returning: CommandOutput(exitCode: proc.terminationStatus, stdout: out, stderr: err))
