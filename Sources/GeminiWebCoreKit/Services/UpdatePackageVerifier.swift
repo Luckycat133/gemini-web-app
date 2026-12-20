@@ -98,8 +98,17 @@ public enum UpdatePackageVerifier {
     }
 
     public static func sha256Hex(of data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        let digest = SHA256.hash(data: data)
+        var hex = String()
+        hex.reserveCapacity(64)
+        for byte in digest {
+            hex.append(Self.hexDigits[Int(byte >> 4)])
+            hex.append(Self.hexDigits[Int(byte & 0x0f)])
+        }
+        return hex
     }
+
+    private static let hexDigits: [Character] = Array("0123456789abcdef")
 
     public static func verifySHA256(data: Data, expectedHex: String) -> Bool {
         let normalized = expectedHex.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -130,8 +139,11 @@ public enum UpdatePackageVerifier {
         return true
     }
 
-    public static func verifyExtractedDirectoryContainment(rootDirectory: URL) -> Bool {
-        let fm = FileManager.default
+    public static func verifyExtractedDirectoryContainment(
+        rootDirectory: URL,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        let fm = fileManager
         let rootResolved = URL(fileURLWithPath: rootDirectory.path).resolvingSymlinksInPath().standardizedFileURL
         let rootPrefix = rootResolved.path.hasSuffix("/") ? rootResolved.path : rootResolved.path + "/"
 
@@ -199,8 +211,8 @@ public enum UpdatePackageVerifier {
         return bid == expectedBundleID
     }
 
-    public static func findAppBundle(in directory: URL) -> URL? {
-        let fm = FileManager.default
+    public static func findAppBundle(in directory: URL, fileManager: FileManager = .default) -> URL? {
+        let fm = fileManager
         let direct = directory.appendingPathComponent("Gemini Web Studio.app")
         if fm.fileExists(atPath: direct.path) { return direct }
         guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }
