@@ -127,6 +127,45 @@ final class Round1SecurityHardeningTests: XCTestCase {
         XCTAssertEqual(entries.count, 1)
         XCTAssertLessThan(entries[0].rawLine.utf8.count, 1200)
     }
+
+    func testSecureFileIORejectsAncestorSymlinkAndOversizedRead() throws {
+        let realTargetDir = tempDir.appendingPathComponent("real-dir")
+        try FileManager.default.createDirectory(at: realTargetDir, withIntermediateDirectories: true)
+        let symlinkParent = tempDir.appendingPathComponent("link-parent")
+        try FileManager.default.createSymbolicLink(at: symlinkParent, withDestinationURL: realTargetDir)
+        let targetFile = symlinkParent.appendingPathComponent("secret.json")
+
+        XCTAssertThrowsError(try SecureFileIO.writeAtomicPrivateFile(Data("{}".utf8), to: targetFile)) { error in
+            guard case SecureFileIOError.symlinkRefused = error else {
+                XCTFail("Expected symlinkRefused for ancestor symlink, got \(error)")
+                return
+            }
+        }
+
+        let largeFile = tempDir.appendingPathComponent("large.bin")
+        try Data(repeating: 0x42, count: 2048).write(to: largeFile)
+        XCTAssertThrowsError(try SecureFileIO.readRegularFileNoFollow(largeFile, maxBytes: 1024)) { error in
+            guard case SecureFileIOError.fileTooLarge = error else {
+                XCTFail("Expected fileTooLarge, got \(error)")
+                return
+            }
+        }
+
+        let symlinkFile = tempDir.appendingPathComponent("link-file.json")
+        try FileManager.default.createSymbolicLink(at: symlinkFile, withDestinationURL: largeFile)
+        XCTAssertThrowsError(try SecureFileIO.readRegularFileNoFollow(symlinkFile)) { error in
+            guard case SecureFileIOError.symlinkRefused = error else {
+                XCTFail("Expected symlinkRefused for symlinked file read, got \(error)")
+                return
+            }
+        }
+        XCTAssertThrowsError(try SecureFileIO.writeAtomicPrivateFile(Data("{}".utf8), to: symlinkFile)) { error in
+            guard case SecureFileIOError.symlinkRefused = error else {
+                XCTFail("Expected symlinkRefused for symlinked file write, got \(error)")
+                return
+            }
+        }
+    }
 }
 
 private final class StubURLProtocol: URLProtocol, @unchecked Sendable {

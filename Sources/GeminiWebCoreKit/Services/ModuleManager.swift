@@ -165,8 +165,30 @@ public struct ModuleManager: Sendable {
                 throw ModuleManagerError.binaryNotFound(kind, bin.path)
             }
             try writeLaunchAgentPlist(for: kind, to: plist)
-            _ = await runCommand("/bin/launchctl", ["bootout", domainTarget])
-            try await bootstrapWithRetry(plistPath: plist.path)
+            let bootout = await runCommand("/bin/launchctl", ["bootout", domainTarget])
+            if bootout.exitCode != 0 {
+                let stderr = bootout.stderr
+                let isBenignMissing = stderr.contains("Could not find service")
+                    || stderr.contains("No such process")
+                    || stderr.contains("No such file or directory")
+                let isTransientIO = stderr.contains("Input/output error")
+                if !isBenignMissing && !isTransientIO {
+                    throw ModuleManagerError.commandFailed("Failed to unload \(kind.displayName): \(stderr)")
+                }
+                if isTransientIO {
+                    do {
+                        try await bootstrapWithRetry(plistPath: plist.path)
+                    } catch {
+                        throw ModuleManagerError.commandFailed(
+                            "Failed to unload \(kind.displayName) (Input/output error) and bootstrap failed: \(error.localizedDescription)"
+                        )
+                    }
+                } else {
+                    try await bootstrapWithRetry(plistPath: plist.path)
+                }
+            } else {
+                try await bootstrapWithRetry(plistPath: plist.path)
+            }
             if kind == .approve {
                 try await reconcileGatewayApprovalFlag()
             }

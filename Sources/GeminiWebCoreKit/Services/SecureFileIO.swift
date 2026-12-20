@@ -199,6 +199,43 @@ enum SecureFileIO {
         if isSymlinkLstat(at: fileURL) {
             throw SecureFileIOError.symlinkRefused(fileURL)
         }
+        var existingDestStat = stat()
+        if lstat(fileURL.path, &existingDestStat) == 0 {
+            let destType = existingDestStat.st_mode & S_IFMT
+            if destType == S_IFLNK {
+                throw SecureFileIOError.symlinkRefused(fileURL)
+            }
+            if destType != S_IFREG {
+                throw SecureFileIOError.notRegularFile(fileURL)
+            }
+        }
+
+        if let symlinkURL = findSymlinkInAncestorsOrTarget(fileURL: fileURL, directoryURL: dir) {
+            throw SecureFileIOError.symlinkRefused(symlinkURL)
+        }
+
+        // Open existing regular destination (if any) with O_NOFOLLOW to verify inode/type immediately before rename.
+        let existingFd = open(fileURL.path, O_RDONLY | O_NOFOLLOW)
+        if existingFd >= 0 {
+            var postOpenStat = stat()
+            let fstatOk = fstat(existingFd, &postOpenStat) == 0
+            close(existingFd)
+            if !fstatOk {
+                throw SecureFileIOError.posixFailure("fstat(dest)", errno)
+            }
+            let postType = postOpenStat.st_mode & S_IFMT
+            if postType == S_IFLNK {
+                throw SecureFileIOError.symlinkRefused(fileURL)
+            }
+            if postType != S_IFREG {
+                throw SecureFileIOError.notRegularFile(fileURL)
+            }
+            if existingDestStat.st_ino != 0 && postOpenStat.st_ino != existingDestStat.st_ino {
+                throw SecureFileIOError.symlinkRefused(fileURL)
+            }
+        } else if errno == ELOOP {
+            throw SecureFileIOError.symlinkRefused(fileURL)
+        }
 
         if rename(tmpURL.path, fileURL.path) != 0 {
             throw SecureFileIOError.posixFailure("rename", errno)

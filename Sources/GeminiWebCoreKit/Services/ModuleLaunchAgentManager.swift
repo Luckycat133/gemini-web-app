@@ -74,8 +74,11 @@ extension ModuleManager {
 
     func plistProgramArguments(for kind: ModuleKind) -> [String]? {
         guard let plist = plistURL(for: kind),
-              let data = try? Data(contentsOf: plist),
-              let dict = (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: Any],
+              FileManager.default.fileExists(atPath: plist.path)
+        else { return nil }
+        guard let data = try? SecureFileIO.readRegularFileNoFollow(plist),
+              let rawObj = try? PropertyListSerialization.propertyList(from: data, format: nil),
+              let dict = rawObj as? [String: Any],
               let args = dict["ProgramArguments"] as? [String],
               !args.isEmpty
         else {
@@ -108,12 +111,13 @@ extension ModuleManager {
 
         var existingPlistDict: [String: Any]?
         var existingEnv: [String: String] = [:]
-        if let existingData = try? Data(contentsOf: url) {
+        if FileManager.default.fileExists(atPath: url.path) {
+            let existingData = try SecureFileIO.readRegularFileNoFollow(url)
             let backup = url.appendingPathExtension("bak")
             if !FileManager.default.fileExists(atPath: backup.path) {
-                try existingData.write(to: backup, options: [.atomic])
+                try SecureFileIO.writeAtomicPrivateFile(existingData, to: backup)
             }
-            if let existingPlist = try? PropertyListSerialization.propertyList(from: existingData, format: nil) as? [String: Any] {
+            if let existingPlist = try PropertyListSerialization.propertyList(from: existingData, format: nil) as? [String: Any] {
                 existingPlistDict = existingPlist
                 if let env = existingPlist["EnvironmentVariables"] as? [String: String] {
                     existingEnv = env
@@ -188,7 +192,7 @@ extension ModuleManager {
         }
 
         let data = try PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
-        try data.write(to: url, options: [.atomic])
+        try SecureFileIO.writeAtomicPrivateFile(data, to: url)
     }
 
     func bootstrapWithRetry(
@@ -219,21 +223,19 @@ extension ModuleManager {
         else { return }
         let apiStatus = await status(for: .api)
         let approverInstalled = plistURL(for: .approve).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
-        if let existingData = try? Data(contentsOf: apiPlist),
-           var existingDict = (try? PropertyListSerialization.propertyList(from: existingData, format: nil)) as? [String: Any] {
-            let backup = apiPlist.appendingPathExtension("bak")
-            if !FileManager.default.fileExists(atPath: backup.path) {
-                try existingData.write(to: backup, options: [.atomic])
-            }
-            var env = (existingDict["EnvironmentVariables"] as? [String: String]) ?? [:]
-            env["GEMINI_TASK_MAC_APP_APPROVALS"] = approverInstalled ? "false" : "true"
-            existingDict["EnvironmentVariables"] = env
-            let updatedData = try PropertyListSerialization.data(fromPropertyList: existingDict, format: .xml, options: 0)
-            try updatedData.write(to: apiPlist, options: [.atomic])
-        } else {
-            guard FileManager.default.isExecutableFile(atPath: binaryURL(for: .api).path) else { return }
-            try writeLaunchAgentPlist(for: .api, to: apiPlist)
+        let existingData = try SecureFileIO.readRegularFileNoFollow(apiPlist)
+        guard var existingDict = try PropertyListSerialization.propertyList(from: existingData, format: nil) as? [String: Any] else {
+            throw ModuleManagerError.commandFailed("Invalid plist dictionary in \(apiPlist.lastPathComponent)")
         }
+        let backup = apiPlist.appendingPathExtension("bak")
+        if !FileManager.default.fileExists(atPath: backup.path) {
+            try SecureFileIO.writeAtomicPrivateFile(existingData, to: backup)
+        }
+        var env = (existingDict["EnvironmentVariables"] as? [String: String]) ?? [:]
+        env["GEMINI_TASK_MAC_APP_APPROVALS"] = approverInstalled ? "false" : "true"
+        existingDict["EnvironmentVariables"] = env
+        let updatedData = try PropertyListSerialization.data(fromPropertyList: existingDict, format: .xml, options: 0)
+        try SecureFileIO.writeAtomicPrivateFile(updatedData, to: apiPlist)
         if apiStatus.state == .running, let apiLabel = ModuleKind.api.launchAgentLabel {
             let target = "gui/\(uid)/\(apiLabel)"
             _ = await runCommand("/bin/launchctl", ["bootout", target])

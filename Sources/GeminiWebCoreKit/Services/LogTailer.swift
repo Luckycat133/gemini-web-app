@@ -40,7 +40,8 @@ public struct LogTailer: Sendable {
         let readOffset = fileSize > UInt64(maxTailBytes) ? (fileSize - UInt64(maxTailBytes)) : 0
         try? handle.seek(toOffset: readOffset)
         let data = (try? handle.readToEnd()) ?? Data()
-        let text = String(decoding: data, as: UTF8.self)
+        let boundedData = data.count > maxTailBytes ? Data(data.suffix(maxTailBytes)) : data
+        let text = String(decoding: boundedData, as: UTF8.self)
 
         var lines = text.split(whereSeparator: \.isNewline).map(String.init)
         if readOffset > 0 && !lines.isEmpty {
@@ -50,9 +51,10 @@ public struct LogTailer: Sendable {
             lines = Array(lines.suffix(maxLines))
         }
 
+        let maxLineScalars = maxLineBytes * 2
         return lines.enumerated().map { idx, raw in
             let bounded: String
-            if raw.utf8.count > maxLineBytes {
+            if raw.count > maxLineScalars || raw.utf8.count > maxLineBytes {
                 var truncated = String.UnicodeScalarView()
                 var usedBytes = 0
                 for scalar in raw.unicodeScalars {
