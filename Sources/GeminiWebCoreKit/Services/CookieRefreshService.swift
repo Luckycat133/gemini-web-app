@@ -118,7 +118,7 @@ public struct CookieRefreshService: Sendable {
         proc.executableURL = cliURL
         proc.arguments = ["refresh-cookies"]
         var env = environmentOverride ?? ProcessInfo.processInfo.environment
-        let homePath = FileManager.default.homeDirectoryForCurrentUser.path
+        let homePath = env["HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path
         let defaultPath = "\(homePath)/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
         env["PATH"] = env["PATH"].map { "\($0):\(defaultPath)" } ?? defaultPath
         proc.environment = env

@@ -42,7 +42,7 @@ public struct LaunchAtLoginService: LaunchAtLoginControlling, Sendable {
         self.registerAction = {
             try Self.writeLaunchAgentPlist(to: plistURL, appBundleURL: resolvedAppURL)
             // Ensure legacy SMAppService entry does not double-launch alongside LaunchAgent.
-            if Self.defaultIsAppBundle(), SMAppService.mainApp.status == .enabled {
+            if isAppBundleProvider(), SMAppService.mainApp.status == .enabled {
                 try? SMAppService.mainApp.unregister()
             }
             _ = launchctl(["enable", "gui/\(uid)/\(Self.launchAgentLabel)"])
@@ -52,7 +52,7 @@ public struct LaunchAtLoginService: LaunchAtLoginControlling, Sendable {
             if FileManager.default.fileExists(atPath: plistURL.path) {
                 try FileManager.default.removeItem(at: plistURL)
             }
-            if Self.defaultIsAppBundle(), SMAppService.mainApp.status == .enabled {
+            if isAppBundleProvider(), SMAppService.mainApp.status == .enabled {
                 try? SMAppService.mainApp.unregister()
             }
         }

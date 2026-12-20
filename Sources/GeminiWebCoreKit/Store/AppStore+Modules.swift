@@ -65,12 +65,46 @@ extension AppStore {
     }
 
     public func refreshLogs() async {
+        while isRefreshingLogs {
+            pendingLogsRefresh = true
+            let completed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                logsRefreshWaiters.append(continuation)
+            }
+            if completed || Task.isCancelled {
+                return
+            }
+        }
+        isRefreshingLogs = true
+        defer {
+            isRefreshingLogs = false
+            if !logsRefreshWaiters.isEmpty {
+                let remaining = logsRefreshWaiters
+                logsRefreshWaiters.removeAll()
+                for waiter in remaining {
+                    waiter.resume(returning: false)
+                }
+            }
+        }
+
         let tailer = logTailer
-        let (gw, ap) = await Task.detached(priority: .utility) {
-            (tailer.tail(source: .gateway, maxLines: 200), tailer.tail(source: .approver, maxLines: 200))
-        }.value
-        gatewayLogs = gw
-        approverLogs = ap
+        while true {
+            pendingLogsRefresh = false
+            let cycleWaiters = logsRefreshWaiters
+            logsRefreshWaiters.removeAll()
+
+            let (gw, ap) = await Task.detached(priority: .utility) {
+                (tailer.tail(source: .gateway, maxLines: 200), tailer.tail(source: .approver, maxLines: 200))
+            }.value
+            gatewayLogs = gw
+            approverLogs = ap
+
+            for waiter in cycleWaiters {
+                waiter.resume(returning: true)
+            }
+            if !pendingLogsRefresh || Task.isCancelled {
+                break
+            }
+        }
     }
 
     public func performModuleAction(_ kind: ModuleKind, action: ModuleAction) async {
