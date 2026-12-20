@@ -102,9 +102,10 @@ public enum ApproverHostService {
 
     public static func runApproverHostSync(
         arguments: [String] = CommandLine.arguments,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> Int32 {
-        guard let binaryURL = resolveApproverBinary(homeDirectory: homeDirectory) else {
+        guard let binaryURL = resolveApproverBinary(homeDirectory: homeDirectory, environment: environment) else {
             fputs("ApproverHostService: gemini-auto-approve binary not found.\n", stderr)
             return 127
         }
@@ -127,8 +128,7 @@ public enum ApproverHostService {
         let sigtermSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global(qos: .userInitiated))
         let sigintSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global(qos: .userInitiated))
 
-        signal(SIGTERM, SIG_IGN)
-        signal(SIGINT, SIG_IGN)
+        SignalHandlerGuard.shared.acquire()
 
         sigtermSource.setEventHandler { signalState.forwardSignal(SIGTERM) }
         sigintSource.setEventHandler { signalState.forwardSignal(SIGINT) }
@@ -138,14 +138,14 @@ public enum ApproverHostService {
         defer {
             sigtermSource.cancel()
             sigintSource.cancel()
-            signal(SIGTERM, SIG_DFL)
-            signal(SIGINT, SIG_DFL)
+            SignalHandlerGuard.shared.release()
         }
 
         do {
             try proc.run()
         } catch {
             fputs("ApproverHostService: failed to launch gemini-auto-approve: \(error.localizedDescription)\n", stderr)
+            signalState.markExited()
             return 1
         }
 
@@ -154,24 +154,75 @@ public enum ApproverHostService {
         return proc.terminationStatus
     }
 
+    private final class SignalHandlerGuard: @unchecked Sendable {
+        static let shared = SignalHandlerGuard()
+        private let lock = NSLock()
+        private var activeCount = 0
+        private var previousTermHandler: (@convention(c) (Int32) -> Void)?
+        private var previousIntHandler: (@convention(c) (Int32) -> Void)?
+
+        func acquire() {
+            lock.lock()
+            defer { lock.unlock() }
+            if activeCount == 0 {
+                previousTermHandler = signal(SIGTERM, SIG_IGN)
+                previousIntHandler = signal(SIGINT, SIG_IGN)
+            }
+            activeCount += 1
+        }
+
+        func release() {
+            lock.lock()
+            defer { lock.unlock() }
+            guard activeCount > 0 else { return }
+            activeCount -= 1
+            if activeCount == 0 {
+                if let prevTerm = previousTermHandler {
+                    _ = signal(SIGTERM, prevTerm)
+                }
+                if let prevInt = previousIntHandler {
+                    _ = signal(SIGINT, prevInt)
+                }
+                previousTermHandler = nil
+                previousIntHandler = nil
+            }
+        }
+    }
+
     private final class SignalForwardingState: @unchecked Sendable {
         private let lock = NSLock()
         private weak var process: Process?
+        private var pid: pid_t?
         private var exited = false
 
-        init(process: Process) { self.process = process }
+        init(process: Process) {
+            self.process = process
+            let candidatePID = process.processIdentifier
+            self.pid = candidatePID > 0 ? candidatePID : nil
+        }
 
         func forwardSignal(_ sig: Int32) {
             lock.lock()
             defer { lock.unlock() }
-            guard !exited, let proc = process, proc.isRunning else { return }
-            let pid = proc.processIdentifier
-            if pid > 0 { kill(pid, sig) }
+            guard !exited, let proc = process, proc.isRunning else {
+                pid = nil
+                return
+            }
+            let currentPID = proc.processIdentifier
+            guard currentPID > 0 else { return }
+            if let trackedPID = pid, trackedPID != currentPID {
+                pid = nil
+                return
+            }
+            pid = currentPID
+            kill(currentPID, sig)
         }
 
         func markExited() {
             lock.lock()
             exited = true
+            pid = nil
+            process = nil
             lock.unlock()
         }
     }
