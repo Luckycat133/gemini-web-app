@@ -35,7 +35,12 @@ curl -fSL "$ZIP_URL" -o "$TMP_DIR/$ZIP_NAME"
 curl -fsSL "$SUM_URL" -o "$TMP_DIR/SHA256SUMS.txt"
 
 echo "==> Verifying SHA-256 checksum..."
-(cd "$TMP_DIR" && grep -F "$ZIP_NAME" SHA256SUMS.txt | shasum -a 256 -c -)
+EXPECTED_LINE="$(awk -v name="$ZIP_NAME" '$1 ~ /^[0-9a-fA-F]{64}$/ && ($2 == name || $2 == "*" name) { print; exit }' "$TMP_DIR/SHA256SUMS.txt")"
+if [[ -z "$EXPECTED_LINE" ]]; then
+  echo "Error: No SHA-256 entry found for $ZIP_NAME in SHA256SUMS.txt." >&2
+  exit 1
+fi
+(cd "$TMP_DIR" && printf '%s\n' "$EXPECTED_LINE" | shasum -a 256 -c -)
 
 echo "==> Extracting $APP_NAME..."
 ditto -x -k "$TMP_DIR/$ZIP_NAME" "$TMP_DIR/extracted"

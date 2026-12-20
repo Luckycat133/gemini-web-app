@@ -54,4 +54,88 @@ final class ApproverConfigStoreTests: XCTestCase {
         XCTAssertEqual(rawObj["custom_flag"] as? Bool, true)
         XCTAssertEqual((rawObj["nested"] as? [String: Any])?["k"] as? String, "v")
     }
+
+    func testSaveRefusesSymlinkTarget() throws {
+        let outsideTarget = tempDir.appendingPathComponent("outside.json")
+        let originalContent = "{\"sentinel\": true}\n"
+        try Data(originalContent.utf8).write(to: outsideTarget)
+
+        let symlinkURL = tempDir.appendingPathComponent("config.json")
+        try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: outsideTarget)
+
+        let store = ApproverConfigStore(configURL: symlinkURL)
+        var cfg = ApproverConfig()
+        cfg.backend = "cua"
+
+        XCTAssertThrowsError(try store.save(cfg)) { error in
+            guard case ApproverConfigStoreError.symlinkRefused = error else {
+                XCTFail("Expected ApproverConfigStoreError.symlinkRefused, got \(error)")
+                return
+            }
+        }
+
+        let afterData = try Data(contentsOf: outsideTarget)
+        XCTAssertEqual(String(data: afterData, encoding: .utf8), originalContent)
+    }
+
+    func testSaveRefusesSymlinkAncestorDirectory() throws {
+        let realDir = tempDir.appendingPathComponent("real-dir", isDirectory: true)
+        try FileManager.default.createDirectory(at: realDir, withIntermediateDirectories: true)
+
+        let symlinkDir = tempDir.appendingPathComponent("link-dir", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: symlinkDir, withDestinationURL: realDir)
+
+        let configURL = symlinkDir.appendingPathComponent("config.json")
+        let store = ApproverConfigStore(configURL: configURL)
+
+        XCTAssertThrowsError(try store.save(ApproverConfig())) { error in
+            guard case ApproverConfigStoreError.symlinkRefused = error else {
+                XCTFail("Expected ApproverConfigStoreError.symlinkRefused, got \(error)")
+                return
+            }
+        }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: configURL.path))
+    }
+
+    func testCorruptJSONDoesNotOverwriteOrDestroyExistingFile() throws {
+        let url = tempDir.appendingPathComponent("config.json")
+        let corruptContent = "{not valid json!!!"
+        try Data(corruptContent.utf8).write(to: url)
+
+        let store = ApproverConfigStore(configURL: url)
+        let loaded = store.load()
+        XCTAssertEqual(loaded.backend, "auto")
+
+        var updated = ApproverConfig()
+        updated.backend = "cua"
+        XCTAssertThrowsError(try store.save(updated)) { error in
+            guard case ApproverConfigStoreError.corruptConfig = error else {
+                XCTFail("Expected ApproverConfigStoreError.corruptConfig, got \(error)")
+                return
+            }
+        }
+
+        let afterData = try Data(contentsOf: url)
+        XCTAssertEqual(String(data: afterData, encoding: .utf8), corruptContent)
+    }
+
+    func testSaveFailsWhenParentDirectoryIsNotWritable() throws {
+        let lockedDir = tempDir.appendingPathComponent("locked", isDirectory: true)
+        try FileManager.default.createDirectory(at: lockedDir, withIntermediateDirectories: true)
+
+        let configURL = lockedDir.appendingPathComponent("config.json")
+        let store = ApproverConfigStore(configURL: configURL)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: lockedDir.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: lockedDir.path)
+        }
+
+        // Root bypasses POSIX mode 0555; skip assertion if running as uid 0.
+        if geteuid() != 0 {
+            XCTAssertThrowsError(try store.save(ApproverConfig()))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: configURL.path))
+        }
+    }
 }

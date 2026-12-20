@@ -46,26 +46,60 @@ extension ModuleManager {
                     private let lock = NSLock()
                     private var _finished = false
                     private var _sigkillWork: DispatchWorkItem?
+                    private var _timeoutWork: DispatchWorkItem?
+                    private var _processGroupID: pid_t = 0
+                    private var _pgidRegistered = false
                     private var _outClosed = false
                     private var _errClosed = false
                     private var _outData = Data()
                     private var _errData = Data()
 
-                    func beginTimeout(isRunning: () -> Bool, killItem: DispatchWorkItem) -> Bool {
+                    func registerProcessGroup(_ pgid: pid_t) {
+                        lock.lock()
+                        _processGroupID = pgid
+                        _pgidRegistered = pgid > 0
+                        lock.unlock()
+                    }
+
+                    func setTimeoutWork(_ work: DispatchWorkItem) {
+                        lock.lock()
+                        let shouldCancel = _finished
+                        if !shouldCancel {
+                            _timeoutWork = work
+                        }
+                        lock.unlock()
+                        if shouldCancel {
+                            work.cancel()
+                        }
+                    }
+
+                    func beginTimeout(isRunning: () -> Bool, killItem: DispatchWorkItem?) -> (allowed: Bool, pgid: pid_t) {
                         lock.lock()
                         defer { lock.unlock() }
-                        guard !_finished, isRunning() else { return false }
-                        _sigkillWork = killItem
-                        return true
+                        guard !_finished, _pgidRegistered, isRunning() else { return (false, 0) }
+                        if let killItem {
+                            _sigkillWork = killItem
+                        }
+                        return (true, _processGroupID)
+                    }
+
+                    func activeProcessGroupForKill(isRunning: () -> Bool) -> pid_t {
+                        lock.lock()
+                        defer { lock.unlock() }
+                        guard !_finished, _pgidRegistered, isRunning() else { return 0 }
+                        return _processGroupID
                     }
 
                     func markFinished() {
                         lock.lock()
                         _finished = true
-                        let item = _sigkillWork
+                        let killItem = _sigkillWork
+                        let timeoutItem = _timeoutWork
                         _sigkillWork = nil
+                        _timeoutWork = nil
                         lock.unlock()
-                        item?.cancel()
+                        killItem?.cancel()
+                        timeoutItem?.cancel()
                     }
 
                     var isFinished: Bool {
@@ -114,12 +148,18 @@ extension ModuleManager {
                 let timeoutWork = DispatchWorkItem {
                     let childPID = proc.processIdentifier
                     let killItem = DispatchWorkItem {
-                        if !state.isFinished && proc.isRunning && childPID > 0 {
-                            kill(childPID, SIGKILL)
+                        guard !state.isFinished, childPID > 0 else { return }
+                        let pgid = state.activeProcessGroupForKill(isRunning: { proc.isRunning })
+                        if pgid > 0 {
+                            _ = kill(-pgid, SIGKILL)
                         }
                     }
-                    guard state.beginTimeout(isRunning: { proc.isRunning }, killItem: killItem) else {
+                    let timeoutCheck = state.beginTimeout(isRunning: { proc.isRunning }, killItem: killItem)
+                    guard timeoutCheck.allowed else {
                         return
+                    }
+                    if timeoutCheck.pgid > 0 {
+                        _ = kill(-timeoutCheck.pgid, SIGTERM)
                     }
                     proc.terminate()
                     killQueue.asyncAfter(deadline: .now() + max(0.1, killGraceSeconds), execute: killItem)
@@ -128,10 +168,17 @@ extension ModuleManager {
                 do {
                     try proc.run()
                 } catch {
+                    state.markFinished()
                     continuation.resume(returning: CommandOutput(exitCode: -1, stdout: "", stderr: error.localizedDescription))
                     return
                 }
 
+                let pid = proc.processIdentifier
+                if pid > 0 {
+                    _ = setpgid(pid, pid)
+                    state.registerProcessGroup(pid)
+                }
+                state.setTimeoutWork(timeoutWork)
                 killQueue.asyncAfter(deadline: .now() + max(0.1, timeoutSeconds), execute: timeoutWork)
 
                 let group = DispatchGroup()
