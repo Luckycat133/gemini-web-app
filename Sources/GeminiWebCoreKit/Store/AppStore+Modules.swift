@@ -2,22 +2,28 @@ import Foundation
 
 @MainActor
 extension AppStore {
-    public func refreshModulesAndPermissions() async {
-        while isRefreshingModules {
-            pendingModulesRefresh = true
+    private func runCoalescedRefresh(
+        isRunning: KeyPath<AppStore, Bool>,
+        setRunning: ReferenceWritableKeyPath<AppStore, Bool>,
+        setPending: ReferenceWritableKeyPath<AppStore, Bool>,
+        waitersKeyPath: ReferenceWritableKeyPath<AppStore, [CheckedContinuation<Bool, Never>]>,
+        body: @escaping () async -> Void
+    ) async {
+        while self[keyPath: isRunning] {
+            self[keyPath: setPending] = true
             let completed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-                modulesRefreshWaiters.append(continuation)
+                self[keyPath: waitersKeyPath].append(continuation)
             }
             if completed || Task.isCancelled {
                 return
             }
         }
-        isRefreshingModules = true
+        self[keyPath: setRunning] = true
         defer {
-            isRefreshingModules = false
-            if !modulesRefreshWaiters.isEmpty {
-                let remaining = modulesRefreshWaiters
-                modulesRefreshWaiters.removeAll()
+            self[keyPath: setRunning] = false
+            let remaining = self[keyPath: waitersKeyPath]
+            if !remaining.isEmpty {
+                self[keyPath: waitersKeyPath].removeAll()
                 for waiter in remaining {
                     waiter.resume(returning: false)
                 }
@@ -25,18 +31,29 @@ extension AppStore {
         }
 
         while true {
-            pendingModulesRefresh = false
-            let cycleWaiters = modulesRefreshWaiters
-            modulesRefreshWaiters.removeAll()
+            self[keyPath: setPending] = false
+            let cycleWaiters = self[keyPath: waitersKeyPath]
+            self[keyPath: waitersKeyPath].removeAll()
 
-            await performModulesAndPermissionsOnce()
+            await body()
 
             for waiter in cycleWaiters {
                 waiter.resume(returning: true)
             }
-            if !pendingModulesRefresh || Task.isCancelled {
+            if !self[keyPath: setPending] || Task.isCancelled {
                 break
             }
+        }
+    }
+
+    public func refreshModulesAndPermissions() async {
+        await runCoalescedRefresh(
+            isRunning: \.isRefreshingModules,
+            setRunning: \.isRefreshingModules,
+            setPending: \.pendingModulesRefresh,
+            waitersKeyPath: \.modulesRefreshWaiters
+        ) {
+            await self.performModulesAndPermissionsOnce()
         }
     }
 

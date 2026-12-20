@@ -606,16 +606,20 @@ public final class UpdateService: @unchecked Sendable {
                 }
                 onProgress?("Verifying SHA-256 digest…", 0.48)
                 let (sumData, sumCode) = try await fetcher(checksumURL, 20)
-                if (200..<300).contains(sumCode),
-                   sumData.count <= 1_048_576,
-                   let sumText = String(data: sumData, encoding: .utf8),
-                   let expected = Self.parseSHA256Sums(sumText, filename: assetName) {
-                    guard UpdatePackageVerifier.verifySHA256(data: zipData, expectedHex: expected) else {
-                        return UpdateApplyResult(
-                            ok: false,
-                            message: "SHA-256 verification failed for \(assetName). Aborting update for safety."
-                        )
-                    }
+                guard (200..<300).contains(sumCode),
+                      sumData.count <= 1_048_576,
+                      let sumText = String(data: sumData, encoding: .utf8),
+                      let expected = Self.parseSHA256Sums(sumText, filename: assetName) else {
+                    return UpdateApplyResult(
+                        ok: false,
+                        message: "Unable to fetch or parse SHA-256 checksum for \(assetName). Aborting update for safety."
+                    )
+                }
+                guard UpdatePackageVerifier.verifySHA256(data: zipData, expectedHex: expected) else {
+                    return UpdateApplyResult(
+                        ok: false,
+                        message: "SHA-256 verification failed for \(assetName). Aborting update for safety."
+                    )
                 }
             }
 
@@ -672,8 +676,21 @@ public final class UpdateService: @unchecked Sendable {
                 return UpdateApplyResult(ok: false, message: "Staging copy failed: \(copyRes.stderr)")
             }
 
-            try? fm.removeItem(atPath: destPath)
-            try fm.moveItem(atPath: stagingPath, toPath: destPath)
+            let backupPath = (destDir as NSString).appendingPathComponent(".Gemini Web Studio.backup.app")
+            try? fm.removeItem(atPath: backupPath)
+            let hadExistingDest = fm.fileExists(atPath: destPath)
+            if hadExistingDest {
+                try fm.moveItem(atPath: destPath, toPath: backupPath)
+            }
+            do {
+                try fm.moveItem(atPath: stagingPath, toPath: destPath)
+                try? fm.removeItem(atPath: backupPath)
+            } catch {
+                if hadExistingDest {
+                    try? fm.moveItem(atPath: backupPath, toPath: destPath)
+                }
+                throw error
+            }
             onProgress?("Updated to \(versionLabel) — relaunching…", 1.0)
 
             return UpdateApplyResult(
@@ -750,18 +767,6 @@ public final class UpdateService: @unchecked Sendable {
         )
     }
 
-    private func findAppBundle(in directory: URL) -> URL? {
-        let fm = FileManager.default
-        let direct = directory.appendingPathComponent("Gemini Web Studio.app")
-        if fm.fileExists(atPath: direct.path) { return direct }
-        guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }
-        for item in items {
-            if item.pathExtension == "app" { return item }
-            let nested = item.appendingPathComponent("Gemini Web Studio.app")
-            if fm.fileExists(atPath: nested.path) { return nested }
-        }
-        return nil
-    }
 
     public func resolvedInstallDestination() -> String {
         let userApps = "\(NSHomeDirectory())/Applications/Gemini Web Studio.app"

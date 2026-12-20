@@ -429,13 +429,10 @@ public struct CookieRefreshService: Sendable {
             return "Cookie refresh CLI failed (output redacted for privacy)"
         }
 
-        let rawAssignmentPatterns = [
-            #"(?i)\b[a-z0-9_.-]{2,}\s*=\s*[A-Za-z0-9_\-./+=%]{24,}"#, // raw long cookie/token assignment
-        ]
-        for candidate in candidates {
-            for pattern in rawAssignmentPatterns {
-                if let regex = try? NSRegularExpression(pattern: pattern),
-                   regex.firstMatch(in: candidate, range: NSRange(candidate.startIndex..., in: candidate)) != nil {
+        let rawAssignmentPattern = #"(?i)\b[a-z0-9_.-]{2,}\s*=\s*[A-Za-z0-9_\-./+=%]{24,}"# // raw long cookie/token assignment
+        if let regex = try? NSRegularExpression(pattern: rawAssignmentPattern) {
+            for candidate in candidates {
+                if regex.firstMatch(in: candidate, range: NSRange(candidate.startIndex..., in: candidate)) != nil {
                     return "Cookie refresh CLI failed (output redacted for privacy)"
                 }
             }

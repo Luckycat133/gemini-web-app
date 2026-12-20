@@ -2,17 +2,32 @@ import Foundation
 
 @MainActor
 extension AppStore {
+    private func setTelemetryError(_ message: String, requiresSettings: Bool = true) {
+        lastError = message
+        lastErrorWasTelemetry = true
+        lastErrorRequiresSettings = requiresSettings
+    }
+
+    private func clearTelemetryErrorIfNeeded() {
+        if lastErrorWasTelemetry {
+            lastError = nil
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+        }
+    }
+
+    private func handleInvalidGatewayURL(lang: ResolvedStudioLanguage) {
+        clearTelemetryState()
+        setTelemetryError(lang.text(
+            zh: "网关地址无效（必须以 http:// 或 https:// 开头）：\(gatewayBaseURL)",
+            en: "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
+        ))
+    }
+
     public func refreshHealthOnly() async {
         let gen = connectionGeneration
         guard let client = makeClient() else {
-            let lang = currentLanguage()
-            clearTelemetryState()
-            lastError = lang.text(
-                zh: "网关地址无效（必须以 http:// 或 https:// 开头）：\(gatewayBaseURL)",
-                en: "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
-            )
-            lastErrorWasTelemetry = true
-            lastErrorRequiresSettings = true
+            handleInvalidGatewayURL(lang: currentLanguage())
             return
         }
         do {
