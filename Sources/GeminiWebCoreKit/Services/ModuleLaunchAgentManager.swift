@@ -265,7 +265,16 @@ extension ModuleManager {
         if apiStatus.state == .running, let apiLabel = ModuleKind.api.launchAgentLabel {
             let target = "gui/\(uid)/\(apiLabel)"
             _ = await runCommand("/bin/launchctl", ["bootout", target])
-            try await bootstrapWithRetry(plistPath: apiPlist.path)
+            do {
+                try await bootstrapWithRetry(plistPath: apiPlist.path)
+            } catch {
+                if FileManager.default.fileExists(atPath: backup.path),
+                   let backupData = try? SecureFileIO.readRegularFileNoFollow(backup) {
+                    try? SecureFileIO.writeAtomicPrivateFile(backupData, to: apiPlist)
+                    _ = await runCommand("/bin/launchctl", ["bootstrap", "gui/\(uid)", apiPlist.path])
+                }
+                throw error
+            }
         }
     }
 
