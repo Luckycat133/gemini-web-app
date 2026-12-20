@@ -24,6 +24,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Static isolation & script permission checks
+        run: |
+          if grep -rn 'import SwiftUI' Sources/GeminiWebCoreKit; then
+            echo "GeminiWebCoreKit must not import SwiftUI" >&2
+            exit 1
+          fi
+          for script in scripts/*.sh; do
+            [ -e "$script" ] || continue
+            test -x "$script" || { echo "Expected $script to be executable" >&2; exit 1; }
+          done
+
       - name: Run Swift tests
         run: swift test
 
