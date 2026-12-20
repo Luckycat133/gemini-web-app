@@ -9,6 +9,7 @@ public struct CookieRefreshService: Sendable {
     private let timeoutSeconds: TimeInterval
     private let killGraceSeconds: TimeInterval
     private let environmentOverride: [String: String]?
+    private let chromeWakeHandler: (@Sendable () -> Bool)?
 
     public init(
         cliURL: URL? = nil,
@@ -17,7 +18,8 @@ public struct CookieRefreshService: Sendable {
         freshnessSeconds: TimeInterval = 50 * 60,
         timeoutSeconds: TimeInterval = 90,
         killGraceSeconds: TimeInterval = 3,
-        environment: [String: String]? = nil
+        environment: [String: String]? = nil,
+        chromeWakeHandler: (@Sendable () -> Bool)? = nil
     ) {
         let home = FileManager.default.homeDirectoryForCurrentUser
         let env = environment ?? ProcessInfo.processInfo.environment
@@ -33,6 +35,13 @@ public struct CookieRefreshService: Sendable {
         self.timeoutSeconds = max(0.1, timeoutSeconds)
         self.killGraceSeconds = max(0.1, killGraceSeconds)
         self.environmentOverride = environment
+        if let chromeWakeHandler {
+            self.chromeWakeHandler = chromeWakeHandler
+        } else if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            self.chromeWakeHandler = nil
+        } else {
+            self.chromeWakeHandler = Self.defaultWakeChromeForStaleCookies
+        }
     }
 
     public static func resolveCookieCacheURL(
@@ -91,11 +100,24 @@ public struct CookieRefreshService: Sendable {
     }
 
     public func runOnceSync(mode: String = "once") -> CookieRefreshStatus {
+        var status = executeCLIRefresh(mode: mode)
+        if !status.ok,
+           let err = status.error,
+           err.contains("BROWSER_COOKIE_AUTH_REJECTED"),
+           let wake = chromeWakeHandler,
+           wake() {
+            status = executeCLIRefresh(mode: mode)
+        }
+        writeReceipt(status)
+        return status
+    }
+
+    private func executeCLIRefresh(mode: String) -> CookieRefreshStatus {
         let nowISO = ISO8601DateFormatter().string(from: Date())
         let pid = Int(ProcessInfo.processInfo.processIdentifier)
 
         guard FileManager.default.isExecutableFile(atPath: cliURL.path) else {
-            let status = CookieRefreshStatus(
+            return CookieRefreshStatus(
                 checkedAt: nowISO,
                 mode: mode,
                 ok: false,
@@ -103,8 +125,6 @@ public struct CookieRefreshService: Sendable {
                 verified: false,
                 error: "gemini-web-cli not found at \(cliURL.path)"
             )
-            writeReceipt(status)
-            return status
         }
 
         let startedAt = Date()
@@ -269,7 +289,7 @@ public struct CookieRefreshService: Sendable {
             _ = state.markFinished()
             outPipe.fileHandleForReading.readabilityHandler = nil
             errPipe.fileHandleForReading.readabilityHandler = nil
-            let status = CookieRefreshStatus(
+            return CookieRefreshStatus(
                 checkedAt: nowISO,
                 mode: mode,
                 ok: false,
@@ -277,8 +297,6 @@ public struct CookieRefreshService: Sendable {
                 verified: false,
                 error: error.localizedDescription
             )
-            writeReceipt(status)
-            return status
         }
 
         let outputs = state.snapshotOutputs()
@@ -329,7 +347,7 @@ public struct CookieRefreshService: Sendable {
             sanitizedErr = "exit \(proc.terminationStatus)"
         }
 
-        let status = CookieRefreshStatus(
+        return CookieRefreshStatus(
             checkedAt: ISO8601DateFormatter().string(from: Date()),
             mode: mode,
             ok: ok,
@@ -337,8 +355,85 @@ public struct CookieRefreshService: Sendable {
             verified: ok && cacheUpdated,
             error: sanitizedErr
         )
-        writeReceipt(status)
-        return status
+    }
+
+    /// When Chrome is closed or hasn't visited gemini.google.com recently, Google's DBSC rotation
+    /// rejects the stale __Secure-1PSIDTS on disk. Silently wake Chrome in background (-g) to
+    /// refresh Default/Cookies, then quit Chrome if we launched it.
+    private static func defaultWakeChromeForStaleCookies() -> Bool {
+        let chromeCookies = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Google/Chrome/Default/Cookies")
+        guard let preAttrs = try? FileManager.default.attributesOfItem(atPath: chromeCookies.path),
+              let preMtime = preAttrs[.modificationDate] as? Date
+        else {
+            return false
+        }
+        // If Chrome already flushed cookies in the last 45s, waking again won't help.
+        if Date().timeIntervalSince(preMtime) < 45 {
+            return false
+        }
+
+        let wasRunning: Bool = {
+            let check = Process()
+            check.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+            check.arguments = ["-x", "Google Chrome"]
+            check.standardOutput = FileHandle.nullDevice
+            check.standardError = FileHandle.nullDevice
+            do {
+                try check.run()
+                check.waitUntilExit()
+                return check.terminationStatus == 0
+            } catch {
+                return true
+            }
+        }()
+
+        let opener = Process()
+        opener.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        opener.arguments = ["-g", "-a", "Google Chrome", "https://gemini.google.com/app"]
+        opener.standardOutput = FileHandle.nullDevice
+        opener.standardError = FileHandle.nullDevice
+        do {
+            try opener.run()
+            opener.waitUntilExit()
+            guard opener.terminationStatus == 0 else { return false }
+        } catch {
+            return false
+        }
+
+        var flushed = false
+        let deadline = Date().addingTimeInterval(wasRunning ? 35 : 14)
+        while Date() < deadline {
+            Thread.sleep(forTimeInterval: 1.0)
+            if let attrs = try? FileManager.default.attributesOfItem(atPath: chromeCookies.path),
+               let mtime = attrs[.modificationDate] as? Date,
+               mtime > preMtime {
+                flushed = true
+                break
+            }
+        }
+
+        if !wasRunning {
+            let quit = Process()
+            quit.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            quit.arguments = ["-e", "tell application \"Google Chrome\" to quit"]
+            quit.standardOutput = FileHandle.nullDevice
+            quit.standardError = FileHandle.nullDevice
+            try? quit.run()
+            quit.waitUntilExit()
+            // Quitting flushes Chrome's in-memory SQLite cookie store immediately.
+            let flushDeadline = Date().addingTimeInterval(5)
+            while !flushed && Date() < flushDeadline {
+                Thread.sleep(forTimeInterval: 0.5)
+                if let attrs = try? FileManager.default.attributesOfItem(atPath: chromeCookies.path),
+                   let mtime = attrs[.modificationDate] as? Date,
+                   mtime > preMtime {
+                    flushed = true
+                    break
+                }
+            }
+        }
+        return flushed
     }
 
     private static func parseStructuredStdout(_ outText: String) -> (cachePath: String?, errorMessage: String?) {
