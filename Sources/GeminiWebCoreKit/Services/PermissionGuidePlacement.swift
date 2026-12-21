@@ -160,4 +160,39 @@ public enum PermissionGuidePlacement {
         let y = min(max(rawY, visible.minY + 12), visible.maxY - height - 12)
         return CGRect(x: x, y: y, width: width, height: height)
     }
+
+    /// Side-docked placement beside System Settings (right preferred, then left, then below) so
+    /// the companion never covers System Settings' bottom `+` / `–` privacy controls.
+    public static func sideDockedFrame(
+        settings: CGRect?,
+        visible: CGRect,
+        size: CGSize,
+        gap: CGFloat = 14
+    ) -> (frame: CGRect, dockSide: String) {
+        let width = min(size.width, max(1, visible.width - 24))
+        let height = min(size.height, max(1, visible.height - 24))
+        guard let settings else {
+            let x = min(max(visible.midX - width / 2, visible.minX + 12), visible.maxX - width - 12)
+            let y = min(max(visible.minY + 24, visible.minY + 12), visible.maxY - height - 12)
+            return (CGRect(x: x, y: y, width: width, height: height), "bottom")
+        }
+
+        let rightX = settings.maxX + gap
+        let leftX = settings.minX - gap - width
+        let alignedY = min(max(settings.maxY - height, visible.minY + 12), visible.maxY - height - 12)
+
+        if rightX + width <= visible.maxX - 12 {
+            return (CGRect(x: rightX, y: alignedY, width: width, height: height), "right")
+        }
+        if leftX >= visible.minX + 12 {
+            return (CGRect(x: leftX, y: alignedY, width: width, height: height), "left")
+        }
+        // Fallback below System Settings if horizontal space is tight
+        let belowY = settings.minY - gap - height
+        let centeredX = min(max(settings.midX - width / 2, visible.minX + 12), visible.maxX - width - 12)
+        if belowY >= visible.minY + 12 {
+            return (CGRect(x: centeredX, y: belowY, width: width, height: height), "bottom")
+        }
+        return (frame(settings: settings, visible: visible, size: CGSize(width: width, height: height)), "bottom")
+    }
 }
