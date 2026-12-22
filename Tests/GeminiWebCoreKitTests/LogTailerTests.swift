@@ -248,4 +248,15 @@ final class LogTailerTests: XCTestCase {
         XCTAssertEqual(psRejected.level, .warning)
         XCTAssertEqual(psRejected.category, "process_session")
     }
+
+    func testTailBoundsOversizedLine() throws {
+        let logURL = tempDir.appendingPathComponent("huge.log")
+        let oversized = String(repeating: "X", count: 10_000)
+        try oversized.write(to: logURL, atomically: true, encoding: .utf8)
+
+        let tailer = LogTailer(gatewayLogURL: logURL, approverLogURL: logURL, maxTailBytes: 65_536, maxLineBytes: 1024)
+        let entries = tailer.tail(source: .gateway, maxLines: 10)
+        XCTAssertEqual(entries.count, 1)
+        XCTAssertLessThan(entries[0].rawLine.utf8.count, 1200)
+    }
 }

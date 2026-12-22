@@ -138,4 +138,31 @@ final class ApproverConfigStoreTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: configURL.path))
         }
     }
+
+    func testApproverConfigStoreSetsRestrictivePermissionsAndRejectsSymlink() throws {
+        let configURL = tempDir.appendingPathComponent("nested/config.json")
+        let store = ApproverConfigStore(configURL: configURL)
+        try store.save(ApproverConfig())
+
+        let dirAttrs = try FileManager.default.attributesOfItem(atPath: configURL.deletingLastPathComponent().path)
+        let dirMode = (dirAttrs[.posixPermissions] as? NSNumber)?.intValue
+        XCTAssertEqual(dirMode, 0o700)
+
+        let fileAttrs = try FileManager.default.attributesOfItem(atPath: configURL.path)
+        let fileMode = (fileAttrs[.posixPermissions] as? NSNumber)?.intValue
+        XCTAssertEqual(fileMode, 0o600)
+
+        let targetURL = tempDir.appendingPathComponent("outside.json")
+        try "{}".write(to: targetURL, atomically: true, encoding: .utf8)
+        let linkURL = tempDir.appendingPathComponent("symlink-config.json")
+        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: targetURL)
+
+        let linkStore = ApproverConfigStore(configURL: linkURL)
+        XCTAssertThrowsError(try linkStore.save(ApproverConfig())) { error in
+            guard case ApproverConfigStoreError.symlinkRefused = error else {
+                XCTFail("Expected symlinkRefused, got \(error)")
+                return
+            }
+        }
+    }
 }
