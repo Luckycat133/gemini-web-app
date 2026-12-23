@@ -138,7 +138,7 @@ public struct ProcessResult: Sendable, Equatable {
     }
 }
 
-public final class UpdateService: @unchecked Sendable {
+public final class UpdateService: Sendable {
     public typealias CommandRunner = @Sendable (String, [String], String?, TimeInterval) async -> ProcessResult
     public typealias DataFetcher = @Sendable (URL, TimeInterval) async throws -> (Data, Int)
     public typealias ProgressHandler = @Sendable (String, Double?) -> Void
@@ -188,101 +188,20 @@ public final class UpdateService: @unchecked Sendable {
         workingDirectory: String?,
         timeoutSeconds: TimeInterval
     ) async -> ProcessResult {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let proc = Process()
-                proc.executableURL = URL(fileURLWithPath: executable)
-                proc.arguments = arguments
-                var env = ProcessInfo.processInfo.environment
-                let home = NSHomeDirectory()
-                let basePath = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
-                env["PATH"] = "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:\(basePath)"
-                env["GIT_TERMINAL_PROMPT"] = "0"
-                proc.environment = env
-                if let wd = workingDirectory, !wd.isEmpty {
-                    proc.currentDirectoryURL = URL(fileURLWithPath: wd)
-                }
-                let outPipe = Pipe()
-                let errPipe = Pipe()
-                proc.standardOutput = outPipe
-                proc.standardError = errPipe
-
-                final class Buffer: @unchecked Sendable {
-                    let lock = NSLock()
-                    var out = Data()
-                    var err = Data()
-                    var timedOut = false
-                }
-                let buf = Buffer()
-
-                outPipe.fileHandleForReading.readabilityHandler = { handle in
-                    let chunk = handle.availableData
-                    if chunk.isEmpty {
-                        handle.readabilityHandler = nil
-                    } else {
-                        buf.lock.lock()
-                        buf.out.append(chunk)
-                        buf.lock.unlock()
-                    }
-                }
-                errPipe.fileHandleForReading.readabilityHandler = { handle in
-                    let chunk = handle.availableData
-                    if chunk.isEmpty {
-                        handle.readabilityHandler = nil
-                    } else {
-                        buf.lock.lock()
-                        buf.err.append(chunk)
-                        buf.lock.unlock()
-                    }
-                }
-
-                let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-                timer.schedule(deadline: .now() + max(1.0, timeoutSeconds))
-                timer.setEventHandler {
-                    buf.lock.lock()
-                    buf.timedOut = true
-                    buf.lock.unlock()
-                    if proc.isRunning {
-                        proc.terminate()
-                        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.0) {
-                            if proc.isRunning {
-                                kill(proc.processIdentifier, SIGKILL)
-                            }
-                        }
-                    }
-                }
-
-                do {
-                    try proc.run()
-                    timer.resume()
-                    proc.waitUntilExit()
-                    timer.cancel()
-                } catch {
-                    timer.cancel()
-                    outPipe.fileHandleForReading.readabilityHandler = nil
-                    errPipe.fileHandleForReading.readabilityHandler = nil
-                    continuation.resume(returning: ProcessResult(exitCode: 127, stdout: "", stderr: error.localizedDescription))
-                    return
-                }
-
-                outPipe.fileHandleForReading.readabilityHandler = nil
-                errPipe.fileHandleForReading.readabilityHandler = nil
-                let tailOut = (try? outPipe.fileHandleForReading.readToEnd()) ?? Data()
-                let tailErr = (try? errPipe.fileHandleForReading.readToEnd()) ?? Data()
-                try? outPipe.fileHandleForReading.close()
-                try? errPipe.fileHandleForReading.close()
-                buf.lock.lock()
-                buf.out.append(tailOut)
-                buf.err.append(tailErr)
-                let stdout = String(data: buf.out, encoding: .utf8) ?? ""
-                let stderr = String(data: buf.err, encoding: .utf8) ?? ""
-                let timedOut = buf.timedOut
-                buf.lock.unlock()
-
-                let code: Int32 = timedOut ? 124 : proc.terminationStatus
-                continuation.resume(returning: ProcessResult(exitCode: code, stdout: stdout, stderr: stderr))
-            }
-        }
+        let env = BoundedProcessRunner.defaultAugmentedEnvironment(
+            extra: ["GIT_TERMINAL_PROMPT": "0"]
+        )
+        let exec = await BoundedProcessRunner.run(
+            executable: executable,
+            arguments: arguments,
+            workingDirectory: workingDirectory,
+            environment: env,
+            timeoutSeconds: max(1.0, timeoutSeconds),
+            killGraceSeconds: 2.0,
+            launchFailureExitCode: 127,
+            timeoutExitCode: 124
+        )
+        return ProcessResult(exitCode: exec.exitCode, stdout: exec.stdout, stderr: exec.stderr)
     }
 
     // MARK: - Pure Parsers (Unit-Tested)
@@ -748,19 +667,6 @@ public final class UpdateService: @unchecked Sendable {
             message: "Rebuilt and installed ~/Applications/Gemini Web Studio.app. Relaunching…",
             shouldRelaunch: true
         )
-    }
-
-    private func findAppBundle(in directory: URL) -> URL? {
-        let fm = FileManager.default
-        let direct = directory.appendingPathComponent("Gemini Web Studio.app")
-        if fm.fileExists(atPath: direct.path) { return direct }
-        guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }
-        for item in items {
-            if item.pathExtension == "app" { return item }
-            let nested = item.appendingPathComponent("Gemini Web Studio.app")
-            if fm.fileExists(atPath: nested.path) { return nested }
-        }
-        return nil
     }
 
     public func resolvedInstallDestination() -> String {

@@ -1,3 +1,4 @@
+import os
 import Darwin
 import Foundation
 
@@ -123,7 +124,7 @@ public enum ApproverHostService {
         proc.standardOutput = FileHandle.standardOutput
         proc.standardError = FileHandle.standardError
 
-        let signalState = SignalForwardingState(process: proc)
+        let signalState = SignalForwardingState()
         let sigtermSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global(qos: .userInitiated))
         let sigintSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global(qos: .userInitiated))
 
@@ -144,6 +145,7 @@ public enum ApproverHostService {
 
         do {
             try proc.run()
+            signalState.registerLaunched(pid: proc.processIdentifier)
         } catch {
             fputs("ApproverHostService: failed to launch gemini-auto-approve: \(error.localizedDescription)\n", stderr)
             return 1
@@ -154,25 +156,37 @@ public enum ApproverHostService {
         return proc.terminationStatus
     }
 
-    private final class SignalForwardingState: @unchecked Sendable {
-        private let lock = NSLock()
-        private weak var process: Process?
-        private var exited = false
+    private struct SignalForwardingState: Sendable {
+        private struct Target: Sendable {
+            var pid: pid_t = 0
+            var exited = false
+        }
 
-        init(process: Process) { self.process = process }
+        private let state = OSAllocatedUnfairLock(initialState: Target())
+
+        func registerLaunched(pid: pid_t) {
+            state.withLock { target in
+                if !target.exited {
+                    target.pid = pid
+                }
+            }
+        }
 
         func forwardSignal(_ sig: Int32) {
-            lock.lock()
-            defer { lock.unlock() }
-            guard !exited, let proc = process, proc.isRunning else { return }
-            let pid = proc.processIdentifier
-            if pid > 0 { kill(pid, sig) }
+            let pid = state.withLock { target -> pid_t in
+                guard !target.exited, target.pid > 0 else { return 0 }
+                return target.pid
+            }
+            if pid > 0 {
+                kill(pid, sig)
+            }
         }
 
         func markExited() {
-            lock.lock()
-            exited = true
-            lock.unlock()
+            state.withLock { target in
+                target.exited = true
+                target.pid = 0
+            }
         }
     }
 }
