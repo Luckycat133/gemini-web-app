@@ -99,4 +99,36 @@ struct LANSharingAndTierTests {
         #expect(store.connectEndpointSummary.models == ClientConnectService.defaultModels)
         #expect(store.effectiveConnectModel == "gemini-4-carbon")
     }
+
+    @Test
+    @MainActor
+    func sanitizedDiagnosticsReportRedactsCustomHostAndNeverLeaksAPIKey() throws {
+        let store = AppStore(userDefaults: UserDefaults(suiteName: "diag-test-\(UUID().uuidString)")!)
+        store.apiKey = "super-secret-api-key-999"
+        store.gatewayBaseURL = "http://my-private-mac.local:18090"
+        let json = """
+        {
+          "status":"ok","service":"gemini-web-api","version":"0.1.37","account_tier":"pro",
+          "client_initialized":true,"auth_status":"ready","auth_reason":null,
+          "web_task_approvals_enabled":true,"task_approval_watcher_running":true,"task_prefer_conversation_allow":true,
+          "mac_app_approvals_enabled":false,"chat_only":true,"automatic_transport_fallback":false,"temporary_chat":true,
+          "process_session_models":["auto","helium","neon"],"process_session_max_prompt_bytes":700000,
+          "process_session_cooldowns":{},"auth_required":false,"prompt_cache_ttl_seconds":3600,
+          "sticky_sessions":0,"sticky_chats":0,"sticky_hits":0,"sticky_misses":0,
+          "concurrency":{"max":6,"active":1,"queued":0,"rejected":0}
+        }
+        """
+        store.health = try JSONDecoder().decode(GatewayHealth.self, from: Data(json.utf8))
+
+        let report = store.sanitizedDiagnosticsReport()
+        #expect(report.contains("Gemini Web Studio Diagnostics"))
+        #expect(report.contains("<custom-host>:18090"))
+        #expect(report.contains("version=0.1.37"))
+        #expect(report.contains("tier=pro"))
+        #expect(!report.contains("super-secret-api-key-999"))
+        #expect(!report.contains("my-private-mac.local"))
+
+        store.gatewayBaseURL = "http://127.0.0.1:18090"
+        #expect(store.sanitizedDiagnosticsReport().contains("`127.0.0.1:18090`"))
+    }
 }

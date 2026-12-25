@@ -146,6 +146,14 @@ Want to build a cross-platform frontend or terminal dashboard? See [`docs/CONTRO
 - **Security & Privacy:** Never paste browser cookies or `__Secure-*PSID` tokens in issues; see [`SECURITY.md`](SECURITY.md) for private disclosure and local-only security guarantees.
 - **Community Q&A:** Join [**GitHub Discussions**](https://github.com/Luckycat133/gemini-web-app/discussions) for setup help, ideas, and ecosystem client proposals.
 
+## Frequently Asked Questions (FAQ)
+
+- **How do I connect Claude Code, Codex, OpenCode, or Zed to my Gemini Web subscription?** Install Gemini Web Studio via Homebrew (`brew install --cask luckycat133/tap/gemini-web-studio`), open the **Connect Apps** tab, and click **One-Click Configure** — Studio writes an isolated provider (auto `.bak` backup) without overwriting your GPT or official API defaults.
+- **Does Gemini Web Studio support Intel Macs as well as Apple Silicon?** Yes. Starting with `v0.4.5`, Releases and Homebrew Cask distribute a macOS Universal (`arm64` + `x86_64`) binary for macOS 14+ (Sonoma and newer).
+- **Which Gemini subscription tiers are supported?** Verified `Free`, `Plus`, `Pro`, and `Ultra` accounts are detected automatically via `/health` (`account_tier`), and unavailable Gemini 4 models are filtered automatically.
+- **Can I share one Mac's gateway with other Macs, Windows PCs, or phones on my LAN?** Yes — enable **LAN Multi-Device Sharing** in the **Connect Apps** tab to bind `0.0.0.0`, auto-generate a 32-hex Bearer API key, and keep browser cookie refreshes exclusively on the host Mac.
+- **Is this affiliated with Google?** No. It is an unofficial, local-only community project with zero telemetry. Use the official Gemini or Vertex AI API for production or ToS-compliant workloads.
+
 ## License
 
 Licensed under the GNU Affero General Public License v3.0 only ([`AGPL-3.0-only`](LICENSE)).

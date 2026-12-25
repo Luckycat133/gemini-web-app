@@ -4,6 +4,7 @@ public enum ConnectClientID: String, CaseIterable, Identifiable, Sendable, Codab
     case codex
     case claudeCode
     case openCode
+    case zed
     case aiIDEs
     case genericOpenAI
 
@@ -11,7 +12,7 @@ public enum ConnectClientID: String, CaseIterable, Identifiable, Sendable, Codab
 
     public var supportsOneClick: Bool {
         switch self {
-        case .codex, .claudeCode, .openCode:
+        case .codex, .claudeCode, .openCode, .zed:
             return true
         case .aiIDEs, .genericOpenAI:
             return false
@@ -23,7 +24,8 @@ public enum ConnectClientID: String, CaseIterable, Identifiable, Sendable, Codab
         case .codex: return "Codex"
         case .claudeCode: return "Claude Code"
         case .openCode: return "OpenCode"
-        case .aiIDEs: return "Grok Build / Zed / Devin Desktop"
+        case .zed: return "Zed"
+        case .aiIDEs: return "Grok Build / Devin Desktop"
         case .genericOpenAI: return "OpenAI / Anthropic Apps"
         }
     }

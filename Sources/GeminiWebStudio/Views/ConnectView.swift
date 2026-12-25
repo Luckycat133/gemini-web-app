@@ -21,8 +21,8 @@ struct ConnectView: View {
                 GeminiPageHeader(
                     title: lang.text(zh: "接入应用", en: "Connect Apps"),
                     subtitle: lang.text(
-                        zh: "复制本机接口参数，或一键写入 Codex、Claude Code、OpenCode 配置。",
-                        en: "Copy local gateway endpoints or one-click configure Codex, Claude Code, and OpenCode."
+                        zh: "复制本机接口参数，或一键写入 Codex、Claude Code、OpenCode、Zed 配置。",
+                        en: "Copy local gateway endpoints or one-click configure Codex, Claude Code, OpenCode, and Zed."
                     )
                 )
 
@@ -209,8 +209,8 @@ struct ConnectView: View {
         SectionCard(
             title: lang.text(zh: "客户端快捷接入", en: "Client Setup"),
             subtitle: lang.text(
-                zh: "Codex 与 OpenCode 仅添加隔离 Provider，Claude Code 写入 env（首次修改自动备份 .bak）。",
-                en: "Codex and OpenCode add an isolated provider while Claude Code sets env (auto .bak backup on first edit)."
+                zh: "Codex、OpenCode 与 Zed 仅添加隔离 Provider，Claude Code 写入 env（首次修改自动备份 .bak）。",
+                en: "Codex, OpenCode, and Zed add an isolated provider while Claude Code sets env (auto .bak backup on first edit)."
             ),
             trailing: {
                 Button(lang.text(zh: "前往服务模块", en: "Open Modules"), action: openModules)

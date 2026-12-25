@@ -83,6 +83,8 @@ public struct ClientConnectService: Sendable {
             return homeDirectory.appendingPathComponent(".claude/settings.json")
         case .openCode:
             return homeDirectory.appendingPathComponent(".config/opencode/opencode.json")
+        case .zed:
+            return homeDirectory.appendingPathComponent(".config/zed/settings.json")
         case .aiIDEs, .genericOpenAI:
             return nil
         }
@@ -103,6 +105,7 @@ public struct ClientConnectService: Sendable {
             detectCodex(root: root, apiKey: apiKey, model: model),
             detectClaudeCode(root: root, key: key, model: model),
             detectOpenCode(root: root, key: key, model: model),
+            detectZed(root: root, model: model),
             aiIDEsGuide(root: root, key: key, model: model),
             genericOpenAIGuide(root: root, key: key, model: model),
         ]
@@ -143,6 +146,8 @@ public struct ClientConnectService: Sendable {
             return try configureClaudeCode(root: root, key: key)
         case .openCode:
             return try configureOpenCode(root: root, key: key)
+        case .zed:
+            return try configureZed(root: root)
         case .aiIDEs, .genericOpenAI:
             throw ClientConnectError.unsupportedOneClick(client)
         }
@@ -157,6 +162,8 @@ public struct ClientConnectService: Sendable {
             return try removeClaudeCode(matchingGatewayRoot: normalizedRoot)
         case .openCode:
             return try removeOpenCode()
+        case .zed:
+            return try removeZed()
         case .aiIDEs, .genericOpenAI:
             throw ClientConnectError.unsupportedOneClick(client)
         }
@@ -480,6 +487,115 @@ public struct ClientConnectService: Sendable {
         return "Removed gemini-web provider from OpenCode config."
     }
 
+    // MARK: - Zed (~/.config/zed/settings.json)
+
+    private static let zedProviderKey = "Gemini Web Studio"
+
+    private func zedProviderDict(root: String) -> [String: Any] {
+        [
+            "api_url": "\(root)/v1",
+            "available_models": [
+                ["name": "gemini-4-neon", "display_name": "Gemini 4 Neon", "max_tokens": 1_048_576],
+                ["name": "gemini-4-helium", "display_name": "Gemini 4 Helium", "max_tokens": 1_048_576],
+                ["name": "gemini-4-carbon", "display_name": "Gemini 4 Carbon", "max_tokens": 1_048_576],
+                ["name": "gemini-4-auto", "display_name": "Gemini 4 Auto", "max_tokens": 1_048_576],
+            ],
+        ]
+    }
+
+    private func zedSnippet(root: String) -> String {
+        """
+        {
+          "language_models": {
+            "openai_compatible": {
+              "Gemini Web Studio": {
+                "api_url": "\(Self.escapeJSON("\(root)/v1"))",
+                "available_models": [
+                  { "name": "gemini-4-neon", "display_name": "Gemini 4 Neon", "max_tokens": 1048576 },
+                  { "name": "gemini-4-helium", "display_name": "Gemini 4 Helium", "max_tokens": 1048576 },
+                  { "name": "gemini-4-carbon", "display_name": "Gemini 4 Carbon", "max_tokens": 1048576 },
+                  { "name": "gemini-4-auto", "display_name": "Gemini 4 Auto", "max_tokens": 1048576 }
+                ]
+              }
+            }
+          }
+        }
+        """
+    }
+
+    private func detectZed(root: String, model: String) -> ConnectClientStatus {
+        let url = configFileURL(for: .zed)!
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        var configured = false
+        var matchesGateway = false
+
+        if exists,
+           let json = try? readJSONObject(from: url, allowJSONC: true),
+           let lms = json["language_models"] as? [String: Any],
+           let compat = lms["openai_compatible"] as? [String: Any],
+           let entry = compat[Self.zedProviderKey] as? [String: Any]
+        {
+            configured = true
+            if let apiURL = entry["api_url"] as? String {
+                matchesGateway = (normalizedBaseURL(apiURL) == root)
+            }
+        }
+
+        return ConnectClientStatus(
+            id: .zed,
+            name: "Zed",
+            configPath: url.path,
+            supportsOneClick: true,
+            configFileExists: exists,
+            isConfigured: configured,
+            matchesCurrentGateway: matchesGateway,
+            launchCommand: nil,
+            snippet: zedSnippet(root: root),
+            snippetTitle: "~/.config/zed/settings.json"
+        )
+    }
+
+    private func configureZed(root: String) throws -> String {
+        let url = configFileURL(for: .zed)!
+        try ensureParentDir(for: url)
+
+        var rootObj: [String: Any] = [:]
+        if FileManager.default.fileExists(atPath: url.path) {
+            rootObj = try readJSONObject(from: url, allowJSONC: true)
+            try createBackupOnce(for: url)
+        }
+
+        var lms = (rootObj["language_models"] as? [String: Any]) ?? [:]
+        var compat = (lms["openai_compatible"] as? [String: Any]) ?? [:]
+        compat[Self.zedProviderKey] = zedProviderDict(root: root)
+        lms["openai_compatible"] = compat
+        rootObj["language_models"] = lms
+
+        try writeJSONAtomically(rootObj, to: url)
+        return "Configured Zed OpenAI-compatible provider in \(url.path)."
+    }
+
+    private func removeZed() throws -> String {
+        let url = configFileURL(for: .zed)!
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return "No Zed settings found at \(url.path)."
+        }
+        var rootObj = try readJSONObject(from: url, allowJSONC: true)
+        guard var lms = rootObj["language_models"] as? [String: Any],
+              var compat = lms["openai_compatible"] as? [String: Any],
+              compat[Self.zedProviderKey] != nil
+        else {
+            return "No Gemini Web Studio provider found in Zed settings."
+        }
+
+        try createBackupOnce(for: url)
+        compat.removeValue(forKey: Self.zedProviderKey)
+        lms["openai_compatible"] = compat
+        rootObj["language_models"] = lms
+        try writeJSONAtomically(rootObj, to: url)
+        return "Removed Gemini Web Studio provider from Zed settings."
+    }
+
     // MARK: - Guided Manual Apps (AI IDEs & Generic OpenAI/Responses/Anthropic Apps)
 
     private func aiIDEsGuide(root: String, key: String, model: String) -> ConnectClientStatus {
@@ -487,13 +603,10 @@ public struct ClientConnectService: Sendable {
         Base URL (OpenAI / Responses): \(root)/v1
         API Key: \(key)
         Model: \(model)
-
-        Zed (~/.config/zed/settings.json -> language_models.openai_compatible):
-        "api_url": "\(Self.escapeJSON("\(root)/v1"))"
         """
         return ConnectClientStatus(
             id: .aiIDEs,
-            name: "Grok Build / Zed / Devin Desktop",
+            name: "Grok Build / Devin Desktop",
             configPath: nil,
             supportsOneClick: false,
             configFileExists: false,

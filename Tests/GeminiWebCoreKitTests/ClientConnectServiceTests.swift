@@ -130,10 +130,51 @@ struct ClientConnectServiceTests {
         let clients = svc.detectAll(baseURL: "http://127.0.0.1:18090", selectedModel: "gemini-4-neon")
         let ideGuide = try #require(clients.first(where: { $0.id == .aiIDEs }))
         #expect(ideGuide.name.contains("Grok Build"))
-        #expect(ideGuide.name.contains("Zed"))
         #expect(ideGuide.name.contains("Devin Desktop"))
         #expect(ideGuide.snippet.contains("http://127.0.0.1:18090/v1"))
         #expect(clients.allSatisfy { !$0.name.localizedCaseInsensitiveContains("cursor") })
+        let zed = try #require(clients.first(where: { $0.id == .zed }))
+        #expect(zed.supportsOneClick == true)
+    }
+
+    @Test
+    func zedConfigurePreservesJSONCSettingsAndRemovesCleanly() throws {
+        let home = try makeTempHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let zedDir = home.appendingPathComponent(".config/zed", isDirectory: true)
+        try FileManager.default.createDirectory(at: zedDir, withIntermediateDirectories: true)
+        let settingsURL = zedDir.appendingPathComponent("settings.json")
+        let initial = """
+        {
+          // Zed user theme
+          "theme": "One Dark",
+          "language_models": {
+            "openai_compatible": {
+              "OtherProvider": { "api_url": "https://other.example/v1" },
+            },
+          },
+        }
+        """
+        try initial.write(to: settingsURL, atomically: true, encoding: .utf8)
+
+        let svc = ClientConnectService(homeDirectory: home)
+        _ = try svc.configure(client: .zed, baseURL: "http://127.0.0.1:18090", selectedModel: "gemini-4-neon")
+        #expect(FileManager.default.fileExists(atPath: settingsURL.appendingPathExtension("bak").path))
+
+        let detected = svc.detectAll(baseURL: "http://127.0.0.1:18090")
+        let zedStatus = try #require(detected.first(where: { $0.id == .zed }))
+        #expect(zedStatus.isConfigured == true)
+        #expect(zedStatus.matchesCurrentGateway == true)
+
+        _ = try svc.remove(client: .zed)
+        let afterData = try Data(contentsOf: settingsURL)
+        let afterObj = try #require(JSONSerialization.jsonObject(with: afterData) as? [String: Any])
+        #expect(afterObj["theme"] as? String == "One Dark")
+        let lms = try #require(afterObj["language_models"] as? [String: Any])
+        let compat = try #require(lms["openai_compatible"] as? [String: Any])
+        #expect(compat["OtherProvider"] != nil)
+        #expect(compat["Gemini Web Studio"] == nil)
     }
 
     @Test

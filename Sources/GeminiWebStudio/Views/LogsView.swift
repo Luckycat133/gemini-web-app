@@ -32,6 +32,7 @@ struct ServiceLogsView: View {
     @State private var frozenGatewayLogs: [ParsedLogEntry] = []
     @State private var frozenApproverLogs: [ParsedLogEntry] = []
     @State private var copiedLogID: Int?
+    @State private var copiedDiagnostics: Bool = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) private var lang
 
@@ -69,6 +70,24 @@ struct ServiceLogsView: View {
                                     : lang.text(zh: "仅筛选警告、拒绝重试与错误日志", en: "Filter to warnings, refusal retries, and errors")
                             )
                         }
+
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(store.sanitizedDiagnosticsReport(), forType: .string)
+                            copiedDiagnostics = true
+                            Task {
+                                try? await Task.sleep(for: .seconds(1.5))
+                                copiedDiagnostics = false
+                            }
+                        } label: {
+                            Label(
+                                copiedDiagnostics
+                                    ? lang.text(zh: "已复制", en: "Copied")
+                                    : lang.text(zh: "复制诊断", en: "Copy Diagnostics"),
+                                systemImage: copiedDiagnostics ? "checkmark" : "stethoscope"
+                            )
+                        }
+                        .buttonStyle(.geminiTonalCompact)
 
                         Button {
                             store.revealLogFile(source.logSource)

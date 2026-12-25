@@ -135,4 +135,40 @@ extension AppStore {
             lastErrorWasTelemetry = false
         }
     }
+
+    public func sanitizedDiagnosticsReport() -> String {
+        let osVer = ProcessInfo.processInfo.operatingSystemVersionString
+        #if arch(arm64)
+        let arch = "arm64"
+        #elseif arch(x86_64)
+        let arch = "x86_64"
+        #else
+        let arch = "unknown"
+        #endif
+        let appVer = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        let hostPort: String = {
+            guard let url = URL(string: gatewayBaseURL), let host = url.host else { return "invalid" }
+            let port = url.port.map { ":\($0)" } ?? ""
+            return ClientConnectService.isLoopbackGatewayURL(gatewayBaseURL) ? "\(host)\(port)" : "<custom-host>\(port)"
+        }()
+        let gwVer = health?.version ?? "offline"
+        let tier = health?.accountTier ?? "unknown"
+        let authStatus = health?.authStatus ?? "unknown"
+        let active = health?.concurrency.active ?? 0
+        let queued = health?.concurrency.queued ?? 0
+        let maxConc = health?.concurrency.max ?? 0
+        let approverVer = health?.macAppApproverVersion ?? "unknown"
+        let axGranted = permissions?.accessibilityTrusted ?? false
+        let fdaGranted = permissions?.chromeCookiesReadable ?? false
+
+        return """
+        ### Gemini Web Studio Diagnostics (Sanitized)
+        - **macOS**: \(osVer) (`\(arch)`)
+        - **Studio**: v\(appVer)
+        - **Gateway**: `\(hostPort)` | online=\(isGatewayOnline) | version=\(gwVer) | tier=\(tier) | auth=\(authStatus)
+        - **Concurrency**: active=\(active), queued=\(queued), max=\(maxConc) | lan_sharing=\(lanSharingEnabled)
+        - **Approver**: version=\(approverVer) | studio_host=\(isApproverUsingStudioHost)
+        - **Permissions**: accessibility=\(axGranted), full_disk_access=\(fdaGranted)
+        """
+    }
 }
