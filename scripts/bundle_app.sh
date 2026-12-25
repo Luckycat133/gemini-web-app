@@ -11,6 +11,14 @@ BUILD_NUMBER="${STUDIO_BUILD_NUMBER:-8}"
 CONFIG="release"
 INSTALL_TO_USER_APPS="false"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-auto}"
+TMP_ICON_DIR=""
+
+cleanup_bundle_temp() {
+  if [[ -n "${TMP_ICON_DIR:-}" && -d "$TMP_ICON_DIR" ]]; then
+    rm -rf "$TMP_ICON_DIR"
+  fi
+}
+trap cleanup_bundle_temp EXIT
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -344,8 +352,6 @@ ${ICON_KEY}
     <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
-    <key>StudioSourceRepoPath</key>
-    <string>${ROOT_DIR}</string>
     <key>StudioBuildCommit</key>
     <string>${BUILD_COMMIT}</string>
     <key>StudioRemoteURL</key>

@@ -116,4 +116,19 @@ final class PermissionGuidePlacementTests: XCTestCase {
             .readyToDrop
         )
     }
+
+    func testPlacementEdgeCases() {
+        XCTAssertEqual(PermissionGuidePlacement.stage(for: .fullDiskAccess, settingsWindowTitle: nil), .readyToDrop)
+        XCTAssertEqual(
+            PermissionGuidePlacement.stage(for: .fullDiskAccess, settingsWindowTitle: "Privacy & Security"),
+            .navigateToSubpane
+        )
+        XCTAssertEqual(
+            PermissionGuidePlacement.stage(for: .fullDiskAccess, settingsWindowTitle: "Full Disk Access"),
+            .readyToDrop
+        )
+        XCTAssertEqual(PermissionGuidePlacement.needsOrdering(guide: 1, above: 99, frontToBack: [1, 2]), false)
+        XCTAssertEqual(PermissionGuidePlacement.needsOrdering(guide: 1, above: 2, frontToBack: [1, 2]), false)
+        XCTAssertEqual(PermissionGuidePlacement.needsOrdering(guide: 2, above: 1, frontToBack: [1, 2]), true)
+    }
 }

@@ -504,6 +504,14 @@ public final class UpdateService: Sendable {
         defer { try? fm.removeItem(at: tmpRoot) }
 
         do {
+            guard Self.isAllowedUpdateAssetURL(assetURL) else {
+                return UpdateApplyResult(ok: false, message: "Refusing untrusted update asset URL scheme.")
+            }
+            if let checksumURL {
+                guard Self.isAllowedUpdateAssetURL(checksumURL) else {
+                    return UpdateApplyResult(ok: false, message: "Refusing untrusted checksum URL scheme.")
+                }
+            }
             try fm.createDirectory(at: tmpRoot, withIntermediateDirectories: true)
             onProgress?("Downloading \(assetName)…", 0.20)
             let (zipData, code) = try await fetcher(assetURL, 120)
@@ -511,30 +519,28 @@ public final class UpdateService: Sendable {
                 return UpdateApplyResult(ok: false, message: "Download failed for \(assetName) (HTTP \(code)).")
             }
 
-            guard Self.isAllowedUpdateAssetURL(assetURL) else {
-                return UpdateApplyResult(ok: false, message: "Refusing untrusted update asset URL scheme.")
-            }
             let maxArchiveBytes = 512 * 1024 * 1024
             if zipData.count > maxArchiveBytes {
                 return UpdateApplyResult(ok: false, message: "Downloaded archive exceeds maximum allowed size.")
             }
 
             if let checksumURL {
-                guard Self.isAllowedUpdateAssetURL(checksumURL) else {
-                    return UpdateApplyResult(ok: false, message: "Refusing untrusted checksum URL scheme.")
-                }
                 onProgress?("Verifying SHA-256 digest…", 0.48)
                 let (sumData, sumCode) = try await fetcher(checksumURL, 20)
-                if (200..<300).contains(sumCode),
-                   sumData.count <= 1_048_576,
-                   let sumText = String(data: sumData, encoding: .utf8),
-                   let expected = Self.parseSHA256Sums(sumText, filename: assetName) {
-                    guard UpdatePackageVerifier.verifySHA256(data: zipData, expectedHex: expected) else {
-                        return UpdateApplyResult(
-                            ok: false,
-                            message: "SHA-256 verification failed for \(assetName). Aborting update for safety."
-                        )
-                    }
+                guard (200..<300).contains(sumCode),
+                      sumData.count <= 1_048_576,
+                      let sumText = String(data: sumData, encoding: .utf8),
+                      let expected = Self.parseSHA256Sums(sumText, filename: assetName) else {
+                    return UpdateApplyResult(
+                        ok: false,
+                        message: "Unable to fetch or parse SHA-256 checksum for \(assetName). Aborting update for safety."
+                    )
+                }
+                guard UpdatePackageVerifier.verifySHA256(data: zipData, expectedHex: expected) else {
+                    return UpdateApplyResult(
+                        ok: false,
+                        message: "SHA-256 verification failed for \(assetName). Aborting update for safety."
+                    )
                 }
             }
 
@@ -591,8 +597,21 @@ public final class UpdateService: Sendable {
                 return UpdateApplyResult(ok: false, message: "Staging copy failed: \(copyRes.stderr)")
             }
 
-            try? fm.removeItem(atPath: destPath)
-            try fm.moveItem(atPath: stagingPath, toPath: destPath)
+            let backupPath = (destDir as NSString).appendingPathComponent(".Gemini Web Studio.backup.app")
+            try? fm.removeItem(atPath: backupPath)
+            let hadExistingDest = fm.fileExists(atPath: destPath)
+            if hadExistingDest {
+                try fm.moveItem(atPath: destPath, toPath: backupPath)
+            }
+            do {
+                try fm.moveItem(atPath: stagingPath, toPath: destPath)
+                try? fm.removeItem(atPath: backupPath)
+            } catch {
+                if hadExistingDest {
+                    try? fm.moveItem(atPath: backupPath, toPath: destPath)
+                }
+                throw error
+            }
             onProgress?("Updated to \(versionLabel) — relaunching…", 1.0)
 
             return UpdateApplyResult(

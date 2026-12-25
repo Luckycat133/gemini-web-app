@@ -104,9 +104,14 @@ public struct LaunchAtLoginService: LaunchAtLoginControlling, Sendable {
     }
 
     public static func writeLaunchAgentPlist(to url: URL, appBundleURL: URL) throws {
+        let dir = url.deletingLastPathComponent()
+        if let symlinkURL = SecureFileIO.findSymlinkInAncestorsOrTarget(fileURL: url, directoryURL: dir) {
+            throw SecureFileIOError.symlinkRefused(symlinkURL)
+        }
         try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
+            at: dir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
         )
         let dict: [String: Any] = [
             "Label": launchAgentLabel,
@@ -117,7 +122,7 @@ public struct LaunchAtLoginService: LaunchAtLoginControlling, Sendable {
             "KeepAlive": false,
         ]
         let data = try PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
-        try data.write(to: url, options: [.atomic])
+        try SecureFileIO.writeAtomicPrivateFile(data, to: url)
     }
 
     private static func defaultRunLaunchctl(_ arguments: [String]) -> Int32 {

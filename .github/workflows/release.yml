@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag (e.g. v0.2.0)'
+        description: 'Release tag (e.g. v0.4.3)'
         required: true
 
 permissions:
@@ -23,6 +23,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Static isolation & script permission checks
+        run: |
+          if grep -rn 'import SwiftUI' Sources/GeminiWebCoreKit; then
+            echo "GeminiWebCoreKit must not import SwiftUI" >&2
+            exit 1
+          fi
+          for script in scripts/*.sh; do
+            [ -e "$script" ] || continue
+            test -x "$script" || { echo "Expected $script to be executable" >&2; exit 1; }
+          done
 
       - name: Run Swift tests
         run: swift test
@@ -40,7 +51,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          test -s dist/SHA256SUMS.txt
+          (cd dist && shasum -a 256 -c SHA256SUMS.txt)
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            if [ "${ALLOW_RELEASE_CLOBBER:-false}" != "true" ]; then
+              echo "Release $RELEASE_TAG already exists; set ALLOW_RELEASE_CLOBBER=true to overwrite assets." >&2
+              exit 1
+            fi
             gh release upload "$RELEASE_TAG" dist/*.zip dist/*.dmg dist/SHA256SUMS.txt --clobber
           else
             gh release create "$RELEASE_TAG" dist/*.zip dist/*.dmg dist/SHA256SUMS.txt \

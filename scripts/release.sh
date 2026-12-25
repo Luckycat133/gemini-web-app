@@ -57,9 +57,16 @@ rm -f "$ZIP_PATH" "$DMG_PATH" "$SUMS_PATH"
 echo "==> Packaging $ZIP_NAME..."
 ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$ZIP_PATH"
 
+DMG_STAGE=""
+cleanup_release_stage() {
+  if [[ -n "$DMG_STAGE" && -d "$DMG_STAGE" ]]; then
+    rm -rf "$DMG_STAGE"
+  fi
+}
+trap cleanup_release_stage EXIT
+
 echo "==> Packaging $DMG_NAME..."
 DMG_STAGE="$(mktemp -d)"
-trap 'rm -rf "$DMG_STAGE"' EXIT
 cp -R "$APP_PATH" "$DMG_STAGE/"
 ln -s /Applications "$DMG_STAGE/Applications"
 hdiutil create -volname "Gemini Web Studio ${TAG}" -srcfolder "$DMG_STAGE" -ov -format UDZO "$DMG_PATH" >/dev/null

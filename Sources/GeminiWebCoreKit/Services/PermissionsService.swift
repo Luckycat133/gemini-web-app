@@ -38,15 +38,15 @@ public struct PermissionsService: Sendable {
     }
 
     public func isChromeCookiesReadable() -> Bool {
-        // Test openability without reading or logging any cookie bytes.
-        let fd = open(chromeCookiesURL.path, O_RDONLY)
+        // Test openability without reading or logging any cookie bytes or following symlinks.
+        let fd = open(chromeCookiesURL.path, O_RDONLY | O_NOFOLLOW)
         if fd >= 0 {
             close(fd)
             return true
         }
         let safariBookmarks = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Safari/Bookmarks.plist")
-        let safariFd = open(safariBookmarks.path, O_RDONLY)
+        let safariFd = open(safariBookmarks.path, O_RDONLY | O_NOFOLLOW)
         if safariFd >= 0 {
             close(safariFd)
             return true

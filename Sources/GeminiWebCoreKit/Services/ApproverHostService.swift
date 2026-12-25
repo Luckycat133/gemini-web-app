@@ -103,9 +103,10 @@ public enum ApproverHostService {
 
     public static func runApproverHostSync(
         arguments: [String] = CommandLine.arguments,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> Int32 {
-        guard let binaryURL = resolveApproverBinary(homeDirectory: homeDirectory) else {
+        guard let binaryURL = resolveApproverBinary(homeDirectory: homeDirectory, environment: environment) else {
             fputs("ApproverHostService: gemini-auto-approve binary not found.\n", stderr)
             return 127
         }
@@ -128,8 +129,7 @@ public enum ApproverHostService {
         let sigtermSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global(qos: .userInitiated))
         let sigintSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global(qos: .userInitiated))
 
-        signal(SIGTERM, SIG_IGN)
-        signal(SIGINT, SIG_IGN)
+        SignalHandlerGuard.shared.acquire()
 
         sigtermSource.setEventHandler { signalState.forwardSignal(SIGTERM) }
         sigintSource.setEventHandler { signalState.forwardSignal(SIGINT) }
@@ -139,8 +139,7 @@ public enum ApproverHostService {
         defer {
             sigtermSource.cancel()
             sigintSource.cancel()
-            signal(SIGTERM, SIG_DFL)
-            signal(SIGINT, SIG_DFL)
+            SignalHandlerGuard.shared.release()
         }
 
         do {
@@ -148,6 +147,7 @@ public enum ApproverHostService {
             signalState.registerLaunched(pid: proc.processIdentifier)
         } catch {
             fputs("ApproverHostService: failed to launch gemini-auto-approve: \(error.localizedDescription)\n", stderr)
+            signalState.markExited()
             return 1
         }
 

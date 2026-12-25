@@ -63,7 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Updated `modelColor` to match both `"helium"` and legacy `"hydrogen"` to `palette.blue`.
   - Updated the `RequestsView` (`LogsView`) model filter dropdown from `hydrogen` to `helium` while keeping backward-compatible matching for older `"hydrogen"` telemetry records.
   - Updated `QueueSchedulerView` concurrency helper copy (`helium & auto share open slots` / `helium 与 auto 共享开放槽位`).
-  - Updated `Round1PolishTests` and `GatewayClientTests` fixtures to `gemini-4-helium` / `helium`, and bumped `scripts/bundle_app.sh` to `0.4.1` (build `6`).
+  - Updated domain test suites (`GatewayClientTests`, `AppStoreTests`, etc.) fixtures to `gemini-4-helium` / `helium`, and bumped `scripts/bundle_app.sh` to `0.4.1` (build `6`).
 
 ## [0.4.0] - 2026-12-19
 

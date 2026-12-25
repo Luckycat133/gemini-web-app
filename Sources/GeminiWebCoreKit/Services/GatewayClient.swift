@@ -284,6 +284,19 @@ public final class GatewayClient: Sendable {
         guard let payload else { return [] }
         var buckets: [QuotaBucket] = []
 
+        func extractQuotaBucketFields(from item: [String: Any], defaultLabel: String? = nil) -> (label: String, remaining: Int?, limit: Int?, resetAt: String?, usagePercentage: Double?) {
+            let label = (item["label"] as? String)
+                ?? (item["name"] as? String)
+                ?? (item["model"] as? String)
+                ?? defaultLabel
+                ?? "Quota"
+            let remaining = Self.parseInt(item["remaining_credits"]) ?? Self.parseInt(item["remaining"])
+            let limit = Self.parseInt(item["total_credits"]) ?? Self.parseInt(item["limit"]) ?? Self.parseInt(item["max"])
+            let resetAt = (item["reset_at"] as? String) ?? (item["resets_at"] as? String) ?? (item["reset"] as? String)
+            let usagePct = Self.parseDouble(item["usage_percentage"])
+            return (label, remaining, limit, resetAt, usagePct)
+        }
+
         // Live gemini-web-core 0.1.11+ schema: data.current_5h, data.weekly, data.ai_credits_remaining
         let windowSpecs: [(key: String, defaultLabel: String)] = [
             ("current_5h", "5h Window"),
@@ -291,19 +304,15 @@ public final class GatewayClient: Sendable {
         ]
         for spec in windowSpecs {
             if let item = payload[spec.key] as? [String: Any] {
-                let label = (item["label"] as? String) ?? spec.defaultLabel
-                let remaining = Self.parseInt(item["remaining_credits"]) ?? Self.parseInt(item["remaining"])
-                let limit = Self.parseInt(item["total_credits"]) ?? Self.parseInt(item["limit"]) ?? Self.parseInt(item["max"])
-                let resetAt = (item["reset_at"] as? String) ?? (item["resets_at"] as? String) ?? (item["reset"] as? String)
-                let usagePct = Self.parseDouble(item["usage_percentage"])
-                if remaining != nil || limit != nil || usagePct != nil || resetAt != nil {
+                let fields = extractQuotaBucketFields(from: item, defaultLabel: spec.defaultLabel)
+                if fields.remaining != nil || fields.limit != nil || fields.usagePercentage != nil || fields.resetAt != nil {
                     buckets.append(QuotaBucket(
                         id: spec.key,
-                        label: label,
-                        remaining: remaining,
-                        limit: limit,
-                        resetAt: resetAt,
-                        usagePercentage: usagePct
+                        label: fields.label,
+                        remaining: fields.remaining,
+                        limit: fields.limit,
+                        resetAt: fields.resetAt,
+                        usagePercentage: fields.usagePercentage
                     ))
                 }
             }
@@ -313,37 +322,27 @@ public final class GatewayClient: Sendable {
         if buckets.isEmpty {
             if let rawList = (payload["quotas"] as? [[String: Any]]) ?? (payload["buckets"] as? [[String: Any]]) {
                 for (idx, item) in rawList.enumerated() {
-                    let label = (item["label"] as? String)
-                        ?? (item["name"] as? String)
-                        ?? (item["model"] as? String)
-                        ?? "Quota \(idx + 1)"
-                    let remaining = Self.parseInt(item["remaining"]) ?? Self.parseInt(item["remaining_credits"])
-                    let limit = Self.parseInt(item["limit"]) ?? Self.parseInt(item["total_credits"]) ?? Self.parseInt(item["max"])
-                    let resetAt = (item["reset_at"] as? String) ?? (item["resets_at"] as? String) ?? (item["reset"] as? String)
-                    let usagePct = Self.parseDouble(item["usage_percentage"])
+                    let fields = extractQuotaBucketFields(from: item, defaultLabel: "Quota \(idx + 1)")
                     buckets.append(QuotaBucket(
-                        id: "\(label)-\(idx)",
-                        label: label,
-                        remaining: remaining,
-                        limit: limit,
-                        resetAt: resetAt,
-                        usagePercentage: usagePct
+                        id: "\(fields.label)-\(idx)",
+                        label: fields.label,
+                        remaining: fields.remaining,
+                        limit: fields.limit,
+                        resetAt: fields.resetAt,
+                        usagePercentage: fields.usagePercentage
                     ))
                 }
             } else if let rawMap = (payload["quotas"] as? [String: Any]) ?? (payload["models"] as? [String: Any]) {
                 for (key, value) in rawMap.sorted(by: { $0.key < $1.key }) {
                     if let item = value as? [String: Any] {
-                        let remaining = Self.parseInt(item["remaining"]) ?? Self.parseInt(item["remaining_credits"])
-                        let limit = Self.parseInt(item["limit"]) ?? Self.parseInt(item["total_credits"]) ?? Self.parseInt(item["max"])
-                        let resetAt = (item["reset_at"] as? String) ?? (item["resets_at"] as? String)
-                        let usagePct = Self.parseDouble(item["usage_percentage"])
+                        let fields = extractQuotaBucketFields(from: item, defaultLabel: key)
                         buckets.append(QuotaBucket(
                             id: key,
                             label: key,
-                            remaining: remaining,
-                            limit: limit,
-                            resetAt: resetAt,
-                            usagePercentage: usagePct
+                            remaining: fields.remaining,
+                            limit: fields.limit,
+                            resetAt: fields.resetAt,
+                            usagePercentage: fields.usagePercentage
                         ))
                     }
                 }

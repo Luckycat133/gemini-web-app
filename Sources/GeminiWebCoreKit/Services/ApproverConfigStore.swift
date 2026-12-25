@@ -2,11 +2,14 @@ import Foundation
 
 public enum ApproverConfigStoreError: Error, LocalizedError, Sendable {
     case symlinkRefused(URL)
+    case corruptConfig(URL, String)
 
     public var errorDescription: String? {
         switch self {
         case .symlinkRefused(let url):
             return "Refusing to write config through symlink at \(url.path)"
+        case .corruptConfig(let url, let reason):
+            return "Refusing to overwrite unreadable or corrupt config at \(url.path): \(reason)"
         }
     }
 }
@@ -53,8 +56,19 @@ public struct ApproverConfigStore: Sendable {
 
     public func save(_ config: ApproverConfig) throws {
         var merged: [String: Any] = [:]
-        if let existingData = try? SecureFileIO.readRegularFileNoFollow(configURL),
-           let existing = try? JSONSerialization.jsonObject(with: existingData) as? [String: Any] {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: configURL.path) || SecureFileIO.isSymlinkLstat(at: configURL) {
+            let existingData: Data
+            do {
+                existingData = try SecureFileIO.readRegularFileNoFollow(configURL)
+            } catch SecureFileIOError.symlinkRefused(let symlinkURL) {
+                throw ApproverConfigStoreError.symlinkRefused(symlinkURL)
+            } catch {
+                throw ApproverConfigStoreError.corruptConfig(configURL, error.localizedDescription)
+            }
+            guard let existing = try? JSONSerialization.jsonObject(with: existingData) as? [String: Any] else {
+                throw ApproverConfigStoreError.corruptConfig(configURL, "invalid JSON object")
+            }
             merged = existing
         }
 
