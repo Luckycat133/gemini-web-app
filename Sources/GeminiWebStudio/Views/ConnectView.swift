@@ -7,6 +7,7 @@ struct ConnectView: View {
     let openModules: () -> Void
 
     @State private var copiedKey: String?
+    @State private var copyResetTask: Task<Void, Never>?
     @State private var expandedClient: ConnectClientID?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) private var lang
@@ -39,6 +40,9 @@ struct ConnectView: View {
             Task { await store.refreshClientConnections() }
         }
         .onChange(of: store.gatewayBaseURL) { _, _ in
+            Task { await store.refreshClientConnections() }
+        }
+        .onChange(of: store.apiKey) { _, _ in
             Task { await store.refreshClientConnections() }
         }
     }
@@ -149,8 +153,8 @@ struct ConnectView: View {
         SectionCard(
             title: lang.text(zh: "客户端快捷接入", en: "Client Setup"),
             subtitle: lang.text(
-                zh: "一键写入仅更新对应 Provider（首次修改自动备份 .bak），不影响默认配置。",
-                en: "One-click setup updates only the gemini-web provider (auto .bak backup) without altering defaults."
+                zh: "Codex 与 OpenCode 仅添加隔离 Provider，Claude Code 写入 env（首次修改自动备份 .bak）。",
+                en: "Codex and OpenCode add an isolated provider while Claude Code sets env (auto .bak backup on first edit)."
             ),
             trailing: {
                 Button(lang.text(zh: "前往服务模块", en: "Open Modules"), action: openModules)
@@ -292,7 +296,10 @@ struct ConnectView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         copiedKey = key
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+        copyResetTask?.cancel()
+        copyResetTask = Task {
+            try? await Task.sleep(for: .seconds(1.6))
+            guard !Task.isCancelled else { return }
             if copiedKey == key {
                 copiedKey = nil
             }

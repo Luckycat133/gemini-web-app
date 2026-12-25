@@ -317,7 +317,7 @@ extension StudioLocalizationCatalog {
         "Hide": "隠す",
         "Not Configured": "未設定",
         "One-Click Configure": "ワンクリック設定",
-        "One-click setup updates only the gemini-web provider (auto .bak backup) without altering defaults.": "ワンクリック設定は gemini-web プロバイダーのみを更新（初回は .bak 自動バックアップ）し、デフォルト設定を変更しません。",
+        "Codex and OpenCode add an isolated provider while Claude Code sets env (auto .bak backup on first edit).": "Codex と OpenCode は分離されたプロバイダーを追加し、Claude Code は env を設定します（初回編集時に .bak 自動バックアップ）。",
         "Preview": "表示",
         "Remove": "設定を削除",
         "URL Mismatch": "URL 不一致",

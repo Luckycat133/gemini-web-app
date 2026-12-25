@@ -49,6 +49,12 @@ public struct ClientConnectService: Sendable {
         return trimmed.isEmpty ? "local" : trimmed
     }
 
+    private func explicitCustomAPIKey(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != "local" else { return nil }
+        return trimmed
+    }
+
     public func endpointSummary(
         baseURL: String,
         apiKey: String = "",
@@ -94,7 +100,7 @@ public struct ClientConnectService: Sendable {
             : selectedModel.trimmingCharacters(in: .whitespacesAndNewlines)
 
         return [
-            detectCodex(root: root, model: model),
+            detectCodex(root: root, apiKey: apiKey, model: model),
             detectClaudeCode(root: root, key: key, model: model),
             detectOpenCode(root: root, key: key, model: model),
             aiIDEsGuide(root: root, key: key, model: model),
@@ -109,11 +115,12 @@ public struct ClientConnectService: Sendable {
     ) -> String {
         let root = normalizedBaseURL(baseURL)
         let key = effectiveAPIKey(apiKey)
+        let payload = "{\"model\":\"\(Self.escapeJSON(model))\",\"input\":\"Reply with OK\"}"
         return """
-        curl -s \(root)/v1/responses \\
-          -H "Authorization: Bearer \(key)" \\
-          -H "Content-Type: application/json" \\
-          -d '{"model":"\(model)","input":"Reply with OK"}'
+        curl -s \(Self.shellQuote("\(root)/v1/responses")) \\
+          -H \(Self.shellQuote("Authorization: Bearer \(key)")) \\
+          -H 'Content-Type: application/json' \\
+          -d \(Self.shellQuote(payload))
         """
     }
 
@@ -131,7 +138,7 @@ public struct ClientConnectService: Sendable {
 
         switch client {
         case .codex:
-            return try configureCodex(root: root, model: model)
+            return try configureCodex(root: root, apiKey: apiKey, model: model)
         case .claudeCode:
             return try configureClaudeCode(root: root, key: key)
         case .openCode:
@@ -156,21 +163,30 @@ public struct ClientConnectService: Sendable {
 
     // MARK: - Codex (~/.codex/config.toml)
 
-    private func codexSnippet(root: String, model: String) -> String {
-        """
-        [model_providers.gemini-web]
-        name = "Gemini Web Studio"
-        base_url = "\(root)/v1"
-        wire_api = "responses"
-        requires_openai_auth = false
+    private func codexSnippet(root: String, apiKey: String, model: String) -> String {
+        let escapedURL = Self.escapeTOML("\(root)/v1")
+        let escapedModel = Self.escapeTOML(model)
+        var providerLines = [
+            "[model_providers.gemini-web]",
+            #"name = "Gemini Web Studio""#,
+            #"base_url = "\#(escapedURL)""#,
+            #"wire_api = "responses""#,
+            "requires_openai_auth = false",
+        ]
+        if let customKey = explicitCustomAPIKey(apiKey) {
+            let escapedKey = Self.escapeTOML(customKey)
+            providerLines.append(#"http_headers = { "Authorization" = "Bearer \#(escapedKey)" }"#)
+        }
+        return """
+        \(providerLines.joined(separator: "\n"))
 
         [profiles.gemini-web]
         model_provider = "gemini-web"
-        model = "\(model)"
+        model = "\(escapedModel)"
         """
     }
 
-    private func detectCodex(root: String, model: String) -> ConnectClientStatus {
+    private func detectCodex(root: String, apiKey: String, model: String) -> ConnectClientStatus {
         let url = configFileURL(for: .codex)!
         let exists = FileManager.default.fileExists(atPath: url.path)
         var configured = false
@@ -179,9 +195,11 @@ public struct ClientConnectService: Sendable {
         if exists, let text = try? String(contentsOf: url, encoding: .utf8) {
             if let body = Self.extractTOMLSectionBody(from: text, table: "model_providers", key: "gemini-web") {
                 configured = true
-                let expectedV1 = "\(root)/v1"
-                let hasURL = body.contains("\"\(expectedV1)\"") || body.contains("\"\(root)\"")
-                let hasResponses = body.contains("\"responses\"") || body.contains("\"chat\"")
+                let kvs = Self.parseTOMLKeyValues(from: body)
+                let configuredURL = kvs["base_url"]
+                let configuredWire = kvs["wire_api"]
+                let hasURL = configuredURL.map { normalizedBaseURL($0) == root } ?? false
+                let hasResponses = configuredWire == "responses" || configuredWire == "chat"
                 matchesGateway = hasURL && hasResponses
             }
         }
@@ -195,25 +213,34 @@ public struct ClientConnectService: Sendable {
             isConfigured: configured,
             matchesCurrentGateway: matchesGateway,
             launchCommand: "codex -p gemini-web",
-            snippet: codexSnippet(root: root, model: model),
+            snippet: codexSnippet(root: root, apiKey: apiKey, model: model),
             snippetTitle: "~/.codex/config.toml"
         )
     }
 
-    private func configureCodex(root: String, model: String) throws -> String {
+    private func configureCodex(root: String, apiKey: String, model: String) throws -> String {
         let url = configFileURL(for: .codex)!
         try ensureParentDir(for: url)
 
-        let existing = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        let existing: String
         if FileManager.default.fileExists(atPath: url.path) {
+            do {
+                existing = try String(contentsOf: url, encoding: .utf8)
+            } catch {
+                throw ClientConnectError.fileOperationFailed(
+                    "Unable to read existing Codex config as UTF-8 (\(url.path)): \(error.localizedDescription)"
+                )
+            }
             try createBackupOnce(for: url)
+        } else {
+            existing = ""
         }
 
         var updated = Self.removeTOMLSection(from: existing, table: "model_providers", key: "gemini-web")
         updated = Self.removeTOMLSection(from: updated, table: "profiles", key: "gemini-web")
         updated = updated.trimmingCharacters(in: .newlines)
 
-        let block = codexSnippet(root: root, model: model)
+        let block = codexSnippet(root: root, apiKey: apiKey, model: model)
         let finalContent = updated.isEmpty ? "\(block)\n" : "\(updated)\n\n\(block)\n"
         try writeAtomically(finalContent, to: url)
         return "Configured Codex provider & profile in \(url.path) (run: codex -p gemini-web)."
@@ -221,10 +248,16 @@ public struct ClientConnectService: Sendable {
 
     private func removeCodex() throws -> String {
         let url = configFileURL(for: .codex)!
-        guard FileManager.default.fileExists(atPath: url.path),
-              let existing = try? String(contentsOf: url, encoding: .utf8)
-        else {
+        guard FileManager.default.fileExists(atPath: url.path) else {
             return "No Codex config found at \(url.path)."
+        }
+        let existing: String
+        do {
+            existing = try String(contentsOf: url, encoding: .utf8)
+        } catch {
+            throw ClientConnectError.fileOperationFailed(
+                "Unable to read existing Codex config as UTF-8 (\(url.path)): \(error.localizedDescription)"
+            )
         }
 
         let hadProvider = Self.extractTOMLSectionBody(from: existing, table: "model_providers", key: "gemini-web") != nil
@@ -248,8 +281,8 @@ public struct ClientConnectService: Sendable {
         """
         {
           "env": {
-            "ANTHROPIC_BASE_URL": "\(root)",
-            "ANTHROPIC_API_KEY": "\(key)"
+            "ANTHROPIC_BASE_URL": "\(Self.escapeJSON(root))",
+            "ANTHROPIC_API_KEY": "\(Self.escapeJSON(key))"
           }
         }
         """
@@ -262,19 +295,19 @@ public struct ClientConnectService: Sendable {
         var matchesGateway = false
 
         if exists,
-           let data = try? Data(contentsOf: url),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let json = try? readJSONObject(from: url, allowJSONC: false),
            let env = json["env"] as? [String: Any],
            let configuredURL = env["ANTHROPIC_BASE_URL"] as? String,
            !configuredURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         {
             let normConfigured = normalizedBaseURL(configuredURL)
-            if normConfigured == root || configuredURL.contains("127.0.0.1:18090") || configuredURL.contains("localhost:18090") {
+            if normConfigured == root || Self.isLoopbackGatewayURL(configuredURL) {
                 configured = true
                 matchesGateway = (normConfigured == root)
             }
         }
 
+        let launchCmd = "ANTHROPIC_BASE_URL=\(Self.shellQuote(root)) ANTHROPIC_API_KEY=\(Self.shellQuote(key)) claude --model \(Self.shellQuote(model))"
         return ConnectClientStatus(
             id: .claudeCode,
             name: "Claude Code",
@@ -283,7 +316,7 @@ public struct ClientConnectService: Sendable {
             configFileExists: exists,
             isConfigured: configured,
             matchesCurrentGateway: matchesGateway,
-            launchCommand: "ANTHROPIC_BASE_URL=\(root) ANTHROPIC_API_KEY=\(key) claude --model \(model)",
+            launchCommand: launchCmd,
             snippet: claudeSnippet(root: root, key: key),
             snippetTitle: "~/.claude/settings.json"
         )
@@ -295,11 +328,7 @@ public struct ClientConnectService: Sendable {
 
         var rootObj: [String: Any] = [:]
         if FileManager.default.fileExists(atPath: url.path) {
-            let data = try Data(contentsOf: url)
-            guard let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                throw ClientConnectError.invalidJSON(url.path)
-            }
-            rootObj = parsed
+            rootObj = try readJSONObject(from: url, allowJSONC: false)
             try createBackupOnce(for: url)
         }
 
@@ -317,12 +346,10 @@ public struct ClientConnectService: Sendable {
         guard FileManager.default.fileExists(atPath: url.path) else {
             return "No Claude Code settings found at \(url.path)."
         }
-        let data = try Data(contentsOf: url)
-        guard var rootObj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ClientConnectError.invalidJSON(url.path)
-        }
+        var rootObj = try readJSONObject(from: url, allowJSONC: false)
         guard var env = rootObj["env"] as? [String: Any],
-              env["ANTHROPIC_BASE_URL"] != nil || env["ANTHROPIC_API_KEY"] != nil
+              let configuredURL = env["ANTHROPIC_BASE_URL"] as? String,
+              Self.isLoopbackGatewayURL(configuredURL)
         else {
             return "No local gateway env entries found in Claude Code settings."
         }
@@ -366,8 +393,8 @@ public struct ClientConnectService: Sendable {
               "npm": "@ai-sdk/openai-compatible",
               "name": "Gemini Web Studio",
               "options": {
-                "baseURL": "\(root)/v1",
-                "apiKey": "\(key)"
+                "baseURL": "\(Self.escapeJSON("\(root)/v1"))",
+                "apiKey": "\(Self.escapeJSON(key))"
               },
               "models": {
                 "gemini-4-auto": { "name": "Gemini 4 Auto" },
@@ -388,8 +415,7 @@ public struct ClientConnectService: Sendable {
         var matchesGateway = false
 
         if exists,
-           let data = try? Data(contentsOf: url),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let json = try? readJSONObject(from: url, allowJSONC: true),
            let providers = json["provider"] as? [String: Any],
            let entry = providers["gemini-web"] as? [String: Any]
         {
@@ -409,7 +435,7 @@ public struct ClientConnectService: Sendable {
             configFileExists: exists,
             isConfigured: configured,
             matchesCurrentGateway: matchesGateway,
-            launchCommand: "opencode -m gemini-web/\(model)",
+            launchCommand: "opencode -m \(Self.shellQuote("gemini-web/\(model)"))",
             snippet: openCodeSnippet(root: root, key: key),
             snippetTitle: "~/.config/opencode/opencode.json"
         )
@@ -421,11 +447,7 @@ public struct ClientConnectService: Sendable {
 
         var rootObj: [String: Any] = [:]
         if FileManager.default.fileExists(atPath: url.path) {
-            let data = try Data(contentsOf: url)
-            guard let parsed = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                throw ClientConnectError.invalidJSON(url.path)
-            }
-            rootObj = parsed
+            rootObj = try readJSONObject(from: url, allowJSONC: true)
             try createBackupOnce(for: url)
         }
 
@@ -442,10 +464,7 @@ public struct ClientConnectService: Sendable {
         guard FileManager.default.fileExists(atPath: url.path) else {
             return "No OpenCode config found at \(url.path)."
         }
-        let data = try Data(contentsOf: url)
-        guard var rootObj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw ClientConnectError.invalidJSON(url.path)
-        }
+        var rootObj = try readJSONObject(from: url, allowJSONC: true)
         guard var providers = rootObj["provider"] as? [String: Any],
               providers["gemini-web"] != nil
         else {
@@ -468,7 +487,7 @@ public struct ClientConnectService: Sendable {
         Model: \(model)
 
         Zed (~/.config/zed/settings.json -> language_models.openai_compatible):
-        "api_url": "\(root)/v1"
+        "api_url": "\(Self.escapeJSON("\(root)/v1"))"
         """
         return ConnectClientStatus(
             id: .aiIDEs,
@@ -506,45 +525,241 @@ public struct ClientConnectService: Sendable {
         )
     }
 
-    // MARK: - TOML Section Helpers (Scoped, Non-Destructive)
+    // MARK: - TOML Section Helpers (Comment-, Quote-, Multiline-, and Subtable-Aware)
+
+    static func stripTOMLComment(_ line: String) -> String {
+        var inDouble = false
+        var inSingle = false
+        var escaped = false
+        var out = ""
+        for ch in line {
+            if escaped {
+                out.append(ch)
+                escaped = false
+                continue
+            }
+            if inDouble {
+                out.append(ch)
+                if ch == "\\" {
+                    escaped = true
+                } else if ch == "\"" {
+                    inDouble = false
+                }
+                continue
+            }
+            if inSingle {
+                out.append(ch)
+                if ch == "'" {
+                    inSingle = false
+                }
+                continue
+            }
+            if ch == "#" {
+                break
+            }
+            if ch == "\"" {
+                inDouble = true
+            } else if ch == "'" {
+                inSingle = true
+            }
+            out.append(ch)
+        }
+        return out
+    }
+
+    private static func splitTOMLDottedHeader(_ inner: String) -> [String] {
+        var parts: [String] = []
+        var current = ""
+        var inDouble = false
+        var inSingle = false
+        var escaped = false
+        for ch in inner {
+            if escaped {
+                current.append(ch)
+                escaped = false
+                continue
+            }
+            if inDouble {
+                if ch == "\\" {
+                    escaped = true
+                } else if ch == "\"" {
+                    inDouble = false
+                } else {
+                    current.append(ch)
+                }
+                continue
+            }
+            if inSingle {
+                if ch == "'" {
+                    inSingle = false
+                } else {
+                    current.append(ch)
+                }
+                continue
+            }
+            if ch == "\"" {
+                inDouble = true
+            } else if ch == "'" {
+                inSingle = true
+            } else if ch == "." {
+                parts.append(current.trimmingCharacters(in: .whitespaces))
+                current = ""
+            } else {
+                current.append(ch)
+            }
+        }
+        parts.append(current.trimmingCharacters(in: .whitespaces))
+        return parts
+    }
 
     static func matchesTOMLSectionHeader(_ line: String, table: String, key: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        guard trimmed.hasPrefix("["), trimmed.hasSuffix("]"), !trimmed.hasPrefix("[[") else {
+        let stripped = stripTOMLComment(line).trimmingCharacters(in: .whitespaces)
+        guard stripped.hasPrefix("["), stripped.hasSuffix("]"), !stripped.hasPrefix("[[") else {
             return false
         }
-        let inner = String(trimmed.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
-        let parts = inner.split(separator: ".", omittingEmptySubsequences: false).map { part in
-            var s = part.trimmingCharacters(in: .whitespaces)
-            if (s.hasPrefix("\"") && s.hasSuffix("\"")) || (s.hasPrefix("'") && s.hasSuffix("'")) {
-                s = String(s.dropFirst().dropLast())
-            }
-            return s
-        }
-        return parts.count == 2 && parts[0] == table && parts[1] == key
+        let inner = String(stripped.dropFirst().dropLast()).trimmingCharacters(in: .whitespaces)
+        let parts = splitTOMLDottedHeader(inner)
+        return parts.count >= 2 && parts[0] == table && parts[1] == key
     }
 
     static func isAnyTOMLHeader(_ line: String) -> Bool {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-        return trimmed.hasPrefix("[") && trimmed.hasSuffix("]")
+        let stripped = stripTOMLComment(line).trimmingCharacters(in: .whitespaces)
+        if stripped.hasPrefix("[[") && stripped.hasSuffix("]]") && stripped.count > 4 {
+            return true
+        }
+        guard stripped.hasPrefix("["), stripped.hasSuffix("]"), stripped.count > 2 else {
+            return false
+        }
+        // Reject array literals like `["a", "b"]` by checking no unquoted comma exists
+        let inner = String(stripped.dropFirst().dropLast())
+        var inDouble = false
+        var inSingle = false
+        var escaped = false
+        for ch in inner {
+            if escaped { escaped = false; continue }
+            if inDouble {
+                if ch == "\\" { escaped = true }
+                else if ch == "\"" { inDouble = false }
+            } else if inSingle {
+                if ch == "'" { inSingle = false }
+            } else if ch == "\"" {
+                inDouble = true
+            } else if ch == "'" {
+                inSingle = true
+            } else if ch == "," || ch == "=" {
+                return false
+            }
+        }
+        return !inDouble && !inSingle
+    }
+
+    private struct TOMLLexState {
+        var multilineDouble = false
+        var multilineSingle = false
+        var bracketDepth = 0
+
+        var isInsideMultilineConstruct: Bool {
+            multilineDouble || multilineSingle || bracketDepth > 0
+        }
+
+        mutating func consume(line: String) {
+            let chars = Array(line)
+            var i = 0
+            var inDouble = false
+            var inSingle = false
+            while i < chars.count {
+                if multilineDouble {
+                    if chars[i] == "\\" {
+                        i += 2
+                        continue
+                    }
+                    if i + 2 < chars.count && chars[i] == "\"" && chars[i + 1] == "\"" && chars[i + 2] == "\"" {
+                        multilineDouble = false
+                        i += 3
+                        continue
+                    }
+                    i += 1
+                    continue
+                }
+                if multilineSingle {
+                    if i + 2 < chars.count && chars[i] == "'" && chars[i + 1] == "'" && chars[i + 2] == "'" {
+                        multilineSingle = false
+                        i += 3
+                        continue
+                    }
+                    i += 1
+                    continue
+                }
+                if inDouble {
+                    if chars[i] == "\\" {
+                        i += 2
+                        continue
+                    }
+                    if chars[i] == "\"" {
+                        inDouble = false
+                    }
+                    i += 1
+                    continue
+                }
+                if inSingle {
+                    if chars[i] == "'" {
+                        inSingle = false
+                    }
+                    i += 1
+                    continue
+                }
+                let ch = chars[i]
+                if ch == "#" {
+                    break
+                }
+                if i + 2 < chars.count && ch == "\"" && chars[i + 1] == "\"" && chars[i + 2] == "\"" {
+                    multilineDouble = true
+                    i += 3
+                    continue
+                }
+                if i + 2 < chars.count && ch == "'" && chars[i + 1] == "'" && chars[i + 2] == "'" {
+                    multilineSingle = true
+                    i += 3
+                    continue
+                }
+                if ch == "\"" {
+                    inDouble = true
+                } else if ch == "'" {
+                    inSingle = true
+                } else if ch == "[" {
+                    bracketDepth += 1
+                } else if ch == "]" {
+                    bracketDepth = max(0, bracketDepth - 1)
+                }
+                i += 1
+            }
+        }
     }
 
     static func extractTOMLSectionBody(from text: String, table: String, key: String) -> String? {
         let lines = text.components(separatedBy: .newlines)
         var inside = false
         var collected: [String] = []
+        var lex = TOMLLexState()
+
         for line in lines {
-            if isAnyTOMLHeader(line) {
+            let atTopLevel = !lex.isInsideMultilineConstruct
+            if atTopLevel && isAnyTOMLHeader(line) {
+                let stripped = stripTOMLComment(line).trimmingCharacters(in: .whitespaces)
+                let inner = stripped.hasPrefix("[[") ? "" : String(stripped.dropFirst().dropLast())
+                let parts = splitTOMLDottedHeader(inner)
+                let isExactTarget = !stripped.hasPrefix("[[") && parts.count == 2 && parts[0] == table && parts[1] == key
                 if inside {
                     break
                 }
-                if matchesTOMLSectionHeader(line, table: table, key: key) {
+                if isExactTarget {
                     inside = true
                     continue
                 }
             } else if inside {
                 collected.append(line)
             }
+            lex.consume(line: line)
         }
         return inside ? collected.joined(separator: "\n") : nil
     }
@@ -553,11 +768,13 @@ public struct ClientConnectService: Sendable {
         let lines = text.components(separatedBy: .newlines)
         var result: [String] = []
         var skipping = false
+        var lex = TOMLLexState()
+
         for line in lines {
-            if isAnyTOMLHeader(line) {
+            let atTopLevel = !lex.isInsideMultilineConstruct
+            if atTopLevel && isAnyTOMLHeader(line) {
                 if matchesTOMLSectionHeader(line, table: table, key: key) {
                     skipping = true
-                    // Drop one preceding blank line to avoid accumulating blank gaps
                     if let last = result.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
                         result.removeLast()
                     }
@@ -569,8 +786,179 @@ public struct ClientConnectService: Sendable {
             if !skipping {
                 result.append(line)
             }
+            lex.consume(line: line)
         }
         return result.joined(separator: "\n")
+    }
+
+    static func parseTOMLKeyValues(from body: String) -> [String: String] {
+        var out: [String: String] = [:]
+        for line in body.components(separatedBy: .newlines) {
+            let stripped = stripTOMLComment(line).trimmingCharacters(in: .whitespaces)
+            guard !stripped.isEmpty, let eqIdx = stripped.firstIndex(of: "=") else { continue }
+            let rawKey = stripped[..<eqIdx].trimmingCharacters(in: .whitespaces)
+            let rawVal = stripped[stripped.index(after: eqIdx)...].trimmingCharacters(in: .whitespaces)
+            guard !rawKey.isEmpty, !rawVal.isEmpty else { continue }
+            if rawVal.hasPrefix("\"") && rawVal.hasSuffix("\"") && rawVal.count >= 2 {
+                let inner = String(rawVal.dropFirst().dropLast())
+                    .replacingOccurrences(of: #"\""#, with: "\"")
+                    .replacingOccurrences(of: #"\\"#, with: "\\")
+                out[rawKey] = inner
+            } else if rawVal.hasPrefix("'") && rawVal.hasSuffix("'") && rawVal.count >= 2 {
+                out[rawKey] = String(rawVal.dropFirst().dropLast())
+            } else {
+                out[rawKey] = rawVal
+            }
+        }
+        return out
+    }
+
+    // MARK: - Escaping, Loopback Guard, and JSON/JSONC Helpers
+
+    static func isLoopbackGatewayURL(_ rawURL: String) -> Bool {
+        let trimmed = rawURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed), let host = url.host?.lowercased() else {
+            return false
+        }
+        return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+    }
+
+    static func escapeTOML(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+            .replacingOccurrences(of: "\r", with: "\\r")
+            .replacingOccurrences(of: "\t", with: "\\t")
+    }
+
+    static func escapeJSON(_ value: String) -> String {
+        escapeTOML(value)
+    }
+
+    static func shellQuote(_ value: String) -> String {
+        if value.range(of: #"^[A-Za-z0-9_./:@=-]+$"#, options: .regularExpression) != nil {
+            return value
+        }
+        return "'\(value.replacingOccurrences(of: "'", with: #"'\''"#))'"
+    }
+
+    static func stripJSONC(_ text: String) -> String {
+        let chars = Array(text)
+        var noComments: [Character] = []
+        var i = 0
+        var inString = false
+        var escaped = false
+
+        while i < chars.count {
+            let ch = chars[i]
+            if inString {
+                noComments.append(ch)
+                if escaped {
+                    escaped = false
+                } else if ch == "\\" {
+                    escaped = true
+                } else if ch == "\"" {
+                    inString = false
+                }
+                i += 1
+                continue
+            }
+            if ch == "\"" {
+                inString = true
+                noComments.append(ch)
+                i += 1
+                continue
+            }
+            if ch == "/" && i + 1 < chars.count && chars[i + 1] == "/" {
+                i += 2
+                while i < chars.count && chars[i] != "\n" {
+                    i += 1
+                }
+                continue
+            }
+            if ch == "/" && i + 1 < chars.count && chars[i + 1] == "*" {
+                i += 2
+                while i + 1 < chars.count && !(chars[i] == "*" && chars[i + 1] == "/") {
+                    i += 1
+                }
+                i += 2
+                continue
+            }
+            noComments.append(ch)
+            i += 1
+        }
+
+        // Remove trailing commas before `}` or `]` outside strings
+        var out: [Character] = []
+        inString = false
+        escaped = false
+        var j = 0
+        while j < noComments.count {
+            let ch = noComments[j]
+            if inString {
+                out.append(ch)
+                if escaped {
+                    escaped = false
+                } else if ch == "\\" {
+                    escaped = true
+                } else if ch == "\"" {
+                    inString = false
+                }
+                j += 1
+                continue
+            }
+            if ch == "\"" {
+                inString = true
+                out.append(ch)
+                j += 1
+                continue
+            }
+            if ch == "," {
+                var k = j + 1
+                while k < noComments.count && noComments[k].isWhitespace {
+                    k += 1
+                }
+                if k < noComments.count && (noComments[k] == "}" || noComments[k] == "]") {
+                    j += 1
+                    continue
+                }
+            }
+            out.append(ch)
+            j += 1
+        }
+        return String(out)
+    }
+
+    private func readJSONObject(from url: URL, allowJSONC: Bool) throws -> [String: Any] {
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            throw ClientConnectError.fileOperationFailed(
+                "Unable to read config file (\(url.path)): \(error.localizedDescription)"
+            )
+        }
+        guard let text = String(data: data, encoding: .utf8) else {
+            throw ClientConnectError.invalidJSON(url.path)
+        }
+        if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return [:]
+        }
+        let cleaned = allowJSONC ? Self.stripJSONC(text) : text
+        guard let cleanedData = cleaned.data(using: .utf8) else {
+            throw ClientConnectError.invalidJSON(url.path)
+        }
+        do {
+            guard let parsed = try JSONSerialization.jsonObject(with: cleanedData) as? [String: Any] else {
+                throw ClientConnectError.invalidJSON(url.path)
+            }
+            return parsed
+        } catch let err as ClientConnectError {
+            throw err
+        } catch {
+            throw ClientConnectError.invalidJSON(url.path)
+        }
     }
 
     // MARK: - File IO Helpers

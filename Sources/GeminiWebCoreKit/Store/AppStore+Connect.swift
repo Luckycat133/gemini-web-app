@@ -3,10 +3,21 @@ import Foundation
 @MainActor
 extension AppStore {
     public var connectEndpointSummary: GatewayEndpointSummary {
-        clientConnectService.endpointSummary(
+        let liveModels: [String]
+        if let psModels = health?.processSessionModels, !psModels.isEmpty {
+            let mapped = psModels.map { raw -> String in
+                let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                return trimmed.hasPrefix("gemini-") ? trimmed : "gemini-4-\(trimmed)"
+            }
+            let preferredOrder = ClientConnectService.defaultModels
+            liveModels = preferredOrder.filter { mapped.contains($0) } + mapped.filter { !preferredOrder.contains($0) }
+        } else {
+            liveModels = []
+        }
+        return clientConnectService.endpointSummary(
             baseURL: gatewayBaseURL,
             apiKey: apiKey,
-            liveModels: []
+            liveModels: liveModels
         )
     }
 
@@ -19,6 +30,8 @@ extension AppStore {
     }
 
     public func refreshClientConnections() async {
+        connectRefreshGeneration &+= 1
+        let gen = connectRefreshGeneration
         let svc = clientConnectService
         let baseURL = gatewayBaseURL
         let key = apiKey
@@ -26,6 +39,7 @@ extension AppStore {
         let statuses = await Task.detached(priority: .utility) {
             svc.detectAll(baseURL: baseURL, apiKey: key, selectedModel: model)
         }.value
+        guard gen == connectRefreshGeneration else { return }
         clientConnections = statuses
     }
 

@@ -135,4 +135,117 @@ struct ClientConnectServiceTests {
         #expect(ideGuide.snippet.contains("http://127.0.0.1:18090/v1"))
         #expect(clients.allSatisfy { !$0.name.localizedCaseInsensitiveContains("cursor") })
     }
+
+    @Test
+    func tomlSectionParserHandlesTrailingCommentsMultilineArraysAndSubtables() throws {
+        let toml = """
+        [projects."/repo"] # keep this section
+        trust_level = "trusted"
+
+        [model_providers.gemini-web]
+        base_url = "http://127.0.0.1:18090/v1"
+        wire_api = "responses"
+        tags = [
+          "a",
+          "b"
+        ]
+
+        [model_providers.gemini-web.http_headers]
+        Authorization = "Bearer secret"
+
+        [profiles.gemini-web]
+        model = "gemini-4-neon"
+        """
+
+        #expect(ClientConnectService.matchesTOMLSectionHeader(#"[projects."/repo"] # keep this section"#, table: "model_providers", key: "gemini-web") == false)
+        #expect(ClientConnectService.matchesTOMLSectionHeader("[model_providers.gemini-web.http_headers]", table: "model_providers", key: "gemini-web") == true)
+
+        let body = try #require(ClientConnectService.extractTOMLSectionBody(from: toml, table: "model_providers", key: "gemini-web"))
+        #expect(body.contains(#"base_url = "http://127.0.0.1:18090/v1""#))
+
+        let removed = ClientConnectService.removeTOMLSection(from: toml, table: "model_providers", key: "gemini-web")
+        #expect(removed.contains(#"[projects."/repo"]"#))
+        #expect(!removed.contains("[model_providers.gemini-web]"))
+        #expect(!removed.contains("[model_providers.gemini-web.http_headers]"))
+    }
+
+    @Test
+    func codexRejectsInvalidUTF8AndEmitsAuthHeaderForNonLocalKey() throws {
+        let home = try makeTempHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let codexDir = home.appendingPathComponent(".codex", isDirectory: true)
+        try FileManager.default.createDirectory(at: codexDir, withIntermediateDirectories: true)
+        let configURL = codexDir.appendingPathComponent("config.toml")
+        try Data([0xFF, 0xFE, 0x00]).write(to: configURL)
+
+        let svc = ClientConnectService(homeDirectory: home)
+        #expect(throws: ClientConnectError.self) {
+            _ = try svc.configure(client: .codex, baseURL: "http://127.0.0.1:18090", apiKey: "gw-secret", selectedModel: "gemini-4-neon")
+        }
+
+        let validURL = codexDir.appendingPathComponent("config.toml")
+        try "".write(to: validURL, atomically: true, encoding: .utf8)
+        _ = try svc.configure(client: .codex, baseURL: "http://127.0.0.1:18090", apiKey: "gw-secret", selectedModel: "gemini-4-neon")
+        let content = try String(contentsOf: validURL, encoding: .utf8)
+        #expect(content.contains(#"http_headers = { "Authorization" = "Bearer gw-secret" }"#))
+    }
+
+    @Test
+    func claudeCodeLoopbackGuardPreservesThirdPartyProxyOnRemove() throws {
+        let home = try makeTempHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let claudeDir = home.appendingPathComponent(".claude", isDirectory: true)
+        try FileManager.default.createDirectory(at: claudeDir, withIntermediateDirectories: true)
+        let settingsURL = claudeDir.appendingPathComponent("settings.json")
+        let remoteObj: [String: Any] = [
+            "env": [
+                "ANTHROPIC_BASE_URL": "https://api.example.com",
+                "ANTHROPIC_API_KEY": "sk-remote-secret",
+            ],
+        ]
+        try JSONSerialization.data(withJSONObject: remoteObj).write(to: settingsURL)
+
+        let svc = ClientConnectService(homeDirectory: home)
+        _ = try svc.remove(client: .claudeCode)
+
+        let afterData = try Data(contentsOf: settingsURL)
+        let afterObj = try #require(JSONSerialization.jsonObject(with: afterData) as? [String: Any])
+        let env = try #require(afterObj["env"] as? [String: Any])
+        #expect(env["ANTHROPIC_BASE_URL"] as? String == "https://api.example.com")
+        #expect(env["ANTHROPIC_API_KEY"] as? String == "sk-remote-secret")
+    }
+
+    @Test
+    func openCodeParsesJSONCAndEndpointSummaryUsesLiveModels() throws {
+        let home = try makeTempHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let opencodeDir = home.appendingPathComponent(".config/opencode", isDirectory: true)
+        try FileManager.default.createDirectory(at: opencodeDir, withIntermediateDirectories: true)
+        let opencodeURL = opencodeDir.appendingPathComponent("opencode.json")
+        let jsonc = """
+        {
+          // comment
+          "provider": {
+            "gemini-web": {
+              "options": {
+                "baseURL": "http://127.0.0.1:18090/v1",
+              },
+            },
+          },
+        }
+        """
+        try jsonc.write(to: opencodeURL, atomically: true, encoding: .utf8)
+
+        let svc = ClientConnectService(homeDirectory: home)
+        let detected = svc.detectAll(baseURL: "http://127.0.0.1:18090")
+        let status = try #require(detected.first(where: { $0.id == .openCode }))
+        #expect(status.isConfigured == true)
+        #expect(status.matchesCurrentGateway == true)
+
+        let summary = svc.endpointSummary(baseURL: "http://127.0.0.1:18090", liveModels: ["custom-model-a"])
+        #expect(summary.models == ["custom-model-a"])
+    }
 }

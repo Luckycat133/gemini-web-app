@@ -84,6 +84,7 @@ public final class AppStore {
     var pendingModulesRefresh: Bool = false
     var modulesRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
     var connectionGeneration: UInt64 = 0
+    var connectRefreshGeneration: UInt64 = 0
     var approverConfigVersion: UInt64 = 0
     var lastErrorWasTelemetry: Bool = false
 
