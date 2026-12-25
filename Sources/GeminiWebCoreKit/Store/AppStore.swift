@@ -41,6 +41,9 @@ public final class AppStore {
     public var quota: QuotaSummary?
     public var modules: [ModuleStatus] = []
     public var mcpClients: [MCPClientRegistration] = []
+    public var clientConnections: [ConnectClientStatus] = []
+    public var mutatingConnectClients: Set<ConnectClientID> = []
+    public var selectedConnectModel: String = "gemini-4-neon"
     public var approverConfig: ApproverConfig = ApproverConfig()
     public var isApproverUsingStudioHost: Bool = false
     public var permissions: PermissionsSnapshot?
@@ -62,6 +65,7 @@ public final class AppStore {
     public var lastUpdatedAt: Date?
 
     let moduleManager: ModuleManager
+    let clientConnectService: ClientConnectService
     let approverStore: ApproverConfigStore
     let cookieService: CookieRefreshService
     let permissionsService: PermissionsService
@@ -110,6 +114,7 @@ public final class AppStore {
 
     public init(
         moduleManager: ModuleManager = ModuleManager(),
+        clientConnectService: ClientConnectService = ClientConnectService(),
         approverStore: ApproverConfigStore = ApproverConfigStore(),
         cookieService: CookieRefreshService = CookieRefreshService(),
         permissionsService: PermissionsService = PermissionsService(),
@@ -129,6 +134,7 @@ public final class AppStore {
             self.gatewayBaseURL = "http://127.0.0.1:18090"
         }
         self.moduleManager = moduleManager
+        self.clientConnectService = clientConnectService
         self.approverStore = approverStore
         self.cookieService = cookieService
         self.permissionsService = permissionsService

@@ -5,6 +5,15 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.5] - 2026-12-25
+
+### Added
+- **Dedicated Connect Apps Hub (`ConnectView`, `ClientConnectService`, `ClientConnectModels`, `AppStore+Connect`)**:
+  - Added a top-level **Connect** (`接入应用`) sidebar destination with copy-ready OpenAI/Responses (`/v1`), Anthropic root, API Key, and Gemini 4 default model controls plus a one-click `curl` `/v1/responses` test command.
+  - Added live config detection, atomic one-click auto-configuration (with automatic `.bak` backup), preview, and clean removal for **Codex** (`~/.codex/config.toml` `[model_providers.gemini-web]` + `[profiles.gemini-web]`), **Claude Code** (`~/.claude/settings.json`), and **OpenCode** (`~/.config/opencode/opencode.json`).
+  - Added manual field cards for **Cursor** and generic OpenAI / Responses / Anthropic apps (Cherry Studio, Chatbox, Open WebUI, Continue) plus quick MCP registration status.
+  - Localized all new strings across all 6 Studio languages (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`) and added unit tests in `ClientConnectServiceTests`.
+
 ## [0.4.4] - 2026-12-20
 
 ### Added

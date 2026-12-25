@@ -3,6 +3,7 @@ import SwiftUI
 
 enum SidebarDestination: String, CaseIterable, Identifiable {
     case overview
+    case connect
     case queue
     case requests
     case modules
@@ -12,12 +13,13 @@ enum SidebarDestination: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    static let primaryItems: [SidebarDestination] = [.overview, .queue, .requests]
+    static let primaryItems: [SidebarDestination] = [.overview, .connect, .queue, .requests]
     static let serviceItems: [SidebarDestination] = [.modules, .logs, .access]
 
     func title(in lang: ResolvedStudioLanguage) -> String {
         switch self {
         case .overview: return lang.text(zh: "概览", en: "Overview")
+        case .connect: return lang.text(zh: "接入应用", en: "Connect")
         case .queue: return lang.text(zh: "实时队列", en: "Queue")
         case .requests: return lang.text(zh: "请求记录", en: "Requests")
         case .modules: return lang.text(zh: "服务模块", en: "Modules")
@@ -30,6 +32,7 @@ enum SidebarDestination: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .overview: return "sparkles.rectangle.stack"
+        case .connect: return "cable.connector"
         case .queue: return "slider.horizontal.3"
         case .requests: return "arrow.left.arrow.right.circle"
         case .modules: return "shippingbox"
@@ -132,7 +135,12 @@ struct ContentView: View {
         }
         .onChange(of: selection) { _, newSelection in
             store.setViewingLogs(newSelection == .logs)
-            if newSelection == .modules || newSelection == .access || newSelection == .settings {
+            if newSelection == .connect {
+                Task {
+                    await store.refreshClientConnections()
+                    await store.refreshModulesAndPermissions()
+                }
+            } else if newSelection == .modules || newSelection == .access || newSelection == .settings {
                 Task { await store.refreshModulesAndPermissions() }
             }
         }
@@ -539,6 +547,12 @@ struct ContentView: View {
             OverviewView(store: store, navigateTo: { dest in
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                     selection = dest
+                }
+            })
+        case .connect:
+            ConnectView(store: store, openModules: {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    selection = .modules
                 }
             })
         case .queue:
