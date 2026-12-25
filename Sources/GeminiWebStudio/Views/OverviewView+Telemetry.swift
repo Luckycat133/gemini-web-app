@@ -105,6 +105,12 @@ extension OverviewView {
                                     tone: counters.requestsFailed == 0 ? .positive : .warning
                                 )
                                 Spacer()
+                                if let ttft = counters.avgTtftMs, ttft > 0 {
+                                    Text("TTFT \(Formatters.duration(ms: ttft))")
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .monospacedDigit()
+                                        .foregroundStyle(palette.blue)
+                                }
                                 Text(
                                     lang.text(
                                         zh: "均值 \(Formatters.duration(ms: counters.avgLatencyMs))",

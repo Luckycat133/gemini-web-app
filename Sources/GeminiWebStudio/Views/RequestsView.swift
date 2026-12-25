@@ -274,11 +274,19 @@ struct RequestsView: View {
                                             .font(.system(size: 13.5, weight: .medium))
                                             .foregroundStyle(palette.textPrimary)
                                             .monospacedDigit()
-                                        if req.waitMs > 0 {
-                                            Text(lang.text(zh: "等待 \(Formatters.duration(ms: req.waitMs))", en: "wait \(Formatters.duration(ms: req.waitMs))"))
-                                                .font(.system(size: 11))
-                                                .foregroundStyle(palette.textTertiary)
-                                                .monospacedDigit()
+                                        HStack(spacing: 6) {
+                                            if let ttft = req.ttftMs, ttft > 0 {
+                                                Text("TTFT \(Formatters.duration(ms: ttft))")
+                                                    .font(.system(size: 11, weight: .medium))
+                                                    .foregroundStyle(palette.blue)
+                                                    .monospacedDigit()
+                                            }
+                                            if req.waitMs > 0 {
+                                                Text(lang.text(zh: "等待 \(Formatters.duration(ms: req.waitMs))", en: "wait \(Formatters.duration(ms: req.waitMs))"))
+                                                    .font(.system(size: 11))
+                                                    .foregroundStyle(palette.textTertiary)
+                                                    .monospacedDigit()
+                                            }
                                         }
                                     }
 
@@ -298,6 +306,9 @@ struct RequestsView: View {
                                         detailField(lang.text(zh: "请求 ID", en: "Request ID"), req.id, palette: palette)
                                         detailField(lang.text(zh: "传输方式", en: "Transport"), req.transport, palette: palette)
                                         detailField(lang.text(zh: "思考深度", en: "Thinking"), req.thinkingLevel, palette: palette)
+                                        if let ttft = req.ttftMs, ttft > 0 {
+                                            detailField("TTFT", Formatters.duration(ms: ttft), palette: palette)
+                                        }
                                         detailField(
                                             lang.text(zh: "Token 用量", en: "Tokens"),
                                             lang.text(

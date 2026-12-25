@@ -308,7 +308,13 @@ struct MenuBarView: View {
             kpiCell(
                 label: lang.text(zh: "平均延迟", en: "Avg Latency"),
                 value: latencyVal,
-                sub: store.stats.map { Formatters.uptime($0.uptimeSeconds) },
+                sub: {
+                    if let ttft = store.stats?.totals.avgTtftMs, ttft > 0 {
+                        return "TTFT \(Formatters.duration(ms: ttft))"
+                    }
+                    return store.stats.map { Formatters.uptime($0.uptimeSeconds) }
+                }(),
+                subAccent: (store.stats?.totals.avgTtftMs ?? 0) > 0 ? palette.blue : nil,
                 palette: palette
             )
         }

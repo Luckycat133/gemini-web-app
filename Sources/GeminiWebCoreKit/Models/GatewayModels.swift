@@ -239,6 +239,7 @@ public struct UsageCounters: Codable, Sendable, Equatable {
     public let cachedTokensEst: Int
     public let totalElapsedMs: Int
     public let avgLatencyMs: Int
+    public let avgTtftMs: Int?
     public let toolAmnesiaRetries: Int?
     public let cannedRefusalRetries: Int?
 
@@ -254,6 +255,7 @@ public struct UsageCounters: Codable, Sendable, Equatable {
         case cachedTokensEst = "cached_tokens_est"
         case totalElapsedMs = "total_elapsed_ms"
         case avgLatencyMs = "avg_latency_ms"
+        case avgTtftMs = "avg_ttft_ms"
         case toolAmnesiaRetries = "tool_amnesia_retries"
         case cannedRefusalRetries = "canned_refusal_retries"
     }
@@ -320,6 +322,7 @@ public struct GatewayRequestRecord: Codable, Sendable, Equatable, Identifiable {
     public let cachedTokensEst: Int
     public let waitMs: Int
     public let elapsedMs: Int
+    public let ttftMs: Int?
     public let status: String
     public let errorType: String?
     public let errorCode: String?
@@ -337,6 +340,7 @@ public struct GatewayRequestRecord: Codable, Sendable, Equatable, Identifiable {
         case cachedTokensEst = "cached_tokens_est"
         case waitMs = "wait_ms"
         case elapsedMs = "elapsed_ms"
+        case ttftMs = "ttft_ms"
         case errorType = "error_type"
         case errorCode = "error_code"
         case retryCount = "retry_count"
