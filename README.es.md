@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
-**Usa tu suscripción de Gemini Web dentro de Claude Code, Cursor y Codex — en local sobre `127.0.0.1` y sin facturación de API oficial.**
+**Usa tu suscripción de Gemini Web dentro de Claude Code, Codex, OpenCode y Grok Build — en local sobre `127.0.0.1` y sin facturación de API oficial.**
 
 **Gemini Web Studio** (`gemini-web-app`) es un centro de control nativo de macOS 14+ en SwiftUI con aplicación de barra de menús, diseñado siguiendo la estética de `Gemini.app` (GM3v13 Claro y Oscuro). En una sola ventana ligera gestiona tu puerta de enlace local compatible con Anthropic y OpenAI (`gemini-web-gateway`), el servidor MCP (`gemini-web-mcp`) y el aprobador automático nativo de macOS (`gemini-auto-approver`), con ajuste de concurrencia y cola en vivo, caché de sesión fija, actualización de cookies de Chrome en un clic, guía de permisos de macOS en dos pasos, detección automática de 6 idiomas y actualizaciones en caliente verificadas con SHA-256.
 
@@ -29,7 +29,7 @@ bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl 
 
 Tras instalarla, utiliza las **actualizaciones en caliente verificadas con SHA-256** desde **Ajustes y actualizaciones**.
 
-## Conecta Claude Code / Cursor / Codex en 10 segundos
+## Conecta Claude Code / Codex / OpenCode en 10 segundos
 
 Con `gemini-web-gateway` en ejecución desde Studio en `http://127.0.0.1:18090`:
 
@@ -38,7 +38,7 @@ Con `gemini-web-gateway` en ejecución desde Studio en `http://127.0.0.1:18090`:
 ANTHROPIC_BASE_URL=http://127.0.0.1:18090 ANTHROPIC_API_KEY=local claude
 ```
 
-También puedes conectar cualquier cliente compatible con OpenAI (Cursor, Codex, Continue, Open WebUI) a `http://127.0.0.1:18090/v1`, o registrar `gemini-web-mcp` desde **Módulos** para usar Deep Research, generación/edición de imágenes Nano Banana 3 y búsqueda web directamente en tu IDE.
+También puedes conectar cualquier cliente compatible con OpenAI (Codex, OpenCode, Grok Build, Zed, Devin Desktop, Open WebUI) a `http://127.0.0.1:18090/v1`, o registrar `gemini-web-mcp` desde **Módulos** para usar Deep Research, generación/edición de imágenes Nano Banana 3 y búsqueda web directamente en tu IDE.
 
 ## Funciones principales
 

@@ -20,7 +20,7 @@ extension StudioLocalizationCatalog {
         "Active Model Cooldowns": "モデルクールダウン中",
         "Ad-hoc Signed (Permissions Reset on Update)": "アドホック署名（更新時に権限がリセットされます）",
         "Ad-hoc signed — configure a local persistent certificate in Settings & Updates.": "アドホック署名です —「設定とアップデート」でローカル永続証明書を設定してください。",
-        "Add this block to your MCP client configuration (Claude Code, Claude Desktop, Antigravity, or Cursor):": "以下のブロックを MCP クライアント設定（Claude Code、Claude Desktop、Antigravity、Cursor）に追加してください：",
+        "Add this block to your MCP client configuration (Claude Code, Claude Desktop, Antigravity, Grok Build, or Devin Desktop):": "以下のブロックを MCP クライアント設定（Claude Code、Claude Desktop、Antigravity、Grok Build、Devin Desktop）に追加してください：",
         "All Granted": "すべて許可済み",
         "All Levels": "すべて",
         "All Models": "全モデル",

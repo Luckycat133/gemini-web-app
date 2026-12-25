@@ -303,8 +303,8 @@ struct ModulesView: View {
                 .foregroundStyle(palette.textPrimary)
             Text(
                 lang.text(
-                    zh: "将以下片段添加到你的 MCP 客户端配置中（Claude Code、Claude Desktop、Antigravity 或 Cursor）：",
-                    en: "Add this block to your MCP client configuration (Claude Code, Claude Desktop, Antigravity, or Cursor):"
+                    zh: "将以下片段添加到你的 MCP 客户端配置中（Claude Code、Claude Desktop、Antigravity、Grok Build 或 Devin Desktop）：",
+                    en: "Add this block to your MCP client configuration (Claude Code, Claude Desktop, Antigravity, Grok Build, or Devin Desktop):"
                 )
             )
             .font(.system(size: 13))

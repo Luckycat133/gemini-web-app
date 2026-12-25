@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
-**在 Claude Code、Cursor 與 Codex 中直接使用您的 Gemini Web 訂閱 —— 純本機 `127.0.0.1` 執行，零官方 API 計費。**
+**在 Claude Code、Codex、OpenCode 與 Grok Build 中直接使用您的 Gemini Web 訂閱 —— 純本機 `127.0.0.1` 執行，零官方 API 計費。**
 
 **Gemini Web Studio**（`gemini-web-app`）是一款基於原生 macOS 14+ SwiftUI 打造的桌面控制中心與選單列應用程式，介面風格比照 Google 原生 macOS `Gemini.app`（GM3v13 淺色 / 深色設計語言）。在單一輕量視窗中統一管理本機 Anthropic + OpenAI 相容閘道（`gemini-web-gateway`）、MCP 服務（`gemini-web-mcp`）與原生 macOS 自動核准器（`gemini-auto-approver`）—— 支援即時並行/佇列排程、工作階段黏性快取、一鍵重新整理 Chrome Cookie、macOS 兩步驟權限引導、6 國語言自動跟隨系統，以及 SHA-256 驗證熱更新。
 
@@ -29,7 +29,7 @@ bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl 
 
 安裝完成後，即可在 **設定與更新** 頁面使用內建的 **一鍵 SHA-256 驗證熱更新**。
 
-## 10 秒接入 Claude Code / Cursor / Codex
+## 10 秒接入 Claude Code / Codex / OpenCode
 
 在 Studio 中啟動本機 `gemini-web-gateway`（預設監聽 `http://127.0.0.1:18090`）後：
 
@@ -38,7 +38,7 @@ bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl 
 ANTHROPIC_BASE_URL=http://127.0.0.1:18090 ANTHROPIC_API_KEY=local claude
 ```
 
-您也可以將任意 OpenAI 相容用戶端（Cursor、Codex、Continue、Open WebUI）連線至 `http://127.0.0.1:18090/v1`，或在 **服務模組** 頁面一鍵註冊 `gemini-web-mcp`，直接在 IDE 中呼叫 Deep Research、Nano Banana 3 影像生成/編輯與網頁搜尋。
+您也可以將任意 OpenAI 相容用戶端（Codex、OpenCode、Grok Build、Zed、Devin Desktop、Open WebUI）連線至 `http://127.0.0.1:18090/v1`，或在 **服務模組** 頁面一鍵註冊 `gemini-web-mcp`，直接在 IDE 中呼叫 Deep Research、Nano Banana 3 影像生成/編輯與網頁搜尋。
 
 ## 核心特色
 

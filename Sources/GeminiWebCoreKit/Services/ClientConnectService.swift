@@ -18,7 +18,7 @@ public enum ClientConnectError: LocalizedError, Sendable {
 }
 
 /// Detects, generates copy-ready snippets for, and safely auto-configures external AI clients
-/// (Codex, Claude Code, OpenCode, Cursor, and generic OpenAI/Responses/Anthropic apps).
+/// (Codex, Claude Code, OpenCode, Grok Build / Zed / Devin Desktop, and generic OpenAI/Responses/Anthropic apps).
 public struct ClientConnectService: Sendable {
     public static let defaultModels: [String] = [
         "gemini-4-auto",
@@ -77,7 +77,7 @@ public struct ClientConnectService: Sendable {
             return homeDirectory.appendingPathComponent(".claude/settings.json")
         case .openCode:
             return homeDirectory.appendingPathComponent(".config/opencode/opencode.json")
-        case .cursor, .genericOpenAI:
+        case .aiIDEs, .genericOpenAI:
             return nil
         }
     }
@@ -97,7 +97,7 @@ public struct ClientConnectService: Sendable {
             detectCodex(root: root, model: model),
             detectClaudeCode(root: root, key: key, model: model),
             detectOpenCode(root: root, key: key, model: model),
-            cursorGuide(root: root, key: key, model: model),
+            aiIDEsGuide(root: root, key: key, model: model),
             genericOpenAIGuide(root: root, key: key, model: model),
         ]
     }
@@ -136,7 +136,7 @@ public struct ClientConnectService: Sendable {
             return try configureClaudeCode(root: root, key: key)
         case .openCode:
             return try configureOpenCode(root: root, key: key)
-        case .cursor, .genericOpenAI:
+        case .aiIDEs, .genericOpenAI:
             throw ClientConnectError.unsupportedOneClick(client)
         }
     }
@@ -149,7 +149,7 @@ public struct ClientConnectService: Sendable {
             return try removeClaudeCode()
         case .openCode:
             return try removeOpenCode()
-        case .cursor, .genericOpenAI:
+        case .aiIDEs, .genericOpenAI:
             throw ClientConnectError.unsupportedOneClick(client)
         }
     }
@@ -459,17 +459,20 @@ public struct ClientConnectService: Sendable {
         return "Removed gemini-web provider from OpenCode config."
     }
 
-    // MARK: - Guided Manual Apps (Cursor & Generic OpenAI/Responses/Anthropic Apps)
+    // MARK: - Guided Manual Apps (AI IDEs & Generic OpenAI/Responses/Anthropic Apps)
 
-    private func cursorGuide(root: String, key: String, model: String) -> ConnectClientStatus {
+    private func aiIDEsGuide(root: String, key: String, model: String) -> ConnectClientStatus {
         let snippet = """
-        OpenAI API Key: \(key)
-        Override OpenAI Base URL: \(root)/v1
-        Custom Model: \(model)
+        Base URL (OpenAI / Responses): \(root)/v1
+        API Key: \(key)
+        Model: \(model)
+
+        Zed (~/.config/zed/settings.json -> language_models.openai_compatible):
+        "api_url": "\(root)/v1"
         """
         return ConnectClientStatus(
-            id: .cursor,
-            name: "Cursor",
+            id: .aiIDEs,
+            name: "Grok Build / Zed / Devin Desktop",
             configPath: nil,
             supportsOneClick: false,
             configFileExists: false,
@@ -477,7 +480,7 @@ public struct ClientConnectService: Sendable {
             matchesCurrentGateway: false,
             launchCommand: nil,
             snippet: snippet,
-            snippetTitle: "Cursor Settings -> Models"
+            snippetTitle: "AI IDE OpenAI-Compatible Provider Settings"
         )
     }
 

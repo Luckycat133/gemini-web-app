@@ -4,7 +4,7 @@ public enum ConnectClientID: String, CaseIterable, Identifiable, Sendable, Codab
     case codex
     case claudeCode
     case openCode
-    case cursor
+    case aiIDEs
     case genericOpenAI
 
     public var id: String { rawValue }
@@ -13,7 +13,7 @@ public enum ConnectClientID: String, CaseIterable, Identifiable, Sendable, Codab
         switch self {
         case .codex, .claudeCode, .openCode:
             return true
-        case .cursor, .genericOpenAI:
+        case .aiIDEs, .genericOpenAI:
             return false
         }
     }
@@ -23,7 +23,7 @@ public enum ConnectClientID: String, CaseIterable, Identifiable, Sendable, Codab
         case .codex: return "Codex"
         case .claudeCode: return "Claude Code"
         case .openCode: return "OpenCode"
-        case .cursor: return "Cursor"
+        case .aiIDEs: return "Grok Build / Zed / Devin Desktop"
         case .genericOpenAI: return "OpenAI / Anthropic Apps"
         }
     }

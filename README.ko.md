@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
-**보유 중인 Gemini Web 구독을 Claude Code, Cursor, Codex에서 바로 사용하세요 — `127.0.0.1` 로컬 실행, 공식 API 과금 없음.**
+**보유 중인 Gemini Web 구독을 Claude Code, Codex, OpenCode, Grok Build에서 바로 사용하세요 — `127.0.0.1` 로컬 실행, 공식 API 과금 없음.**
 
 **Gemini Web Studio**(`gemini-web-app`)는 Google의 네이티브 macOS `Gemini.app`(GM3v13 라이트/다크) 디자인 언어를 따르는 macOS 14+ 네이티브 SwiftUI 제어 허브 및 메뉴 막대 앱입니다. 가벼운 창 하나에서 로컬 Anthropic + OpenAI 호환 게이트웨이(`gemini-web-gateway`), MCP 서버(`gemini-web-mcp`), 네이티브 macOS 자동 승인기(`gemini-auto-approver`)를 통합 관리하며, 실시간 동시성/큐 제어, 고정 세션 캐시, 원클릭 Chrome 쿠키 새로고침, 2단계 macOS 권한 가이드, 6개 언어 시스템 자동 감지, SHA-256 검증 핫 업데이트를 제공합니다.
 
@@ -29,7 +29,7 @@ bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl 
 
 설치 후에는 **설정 및 업데이트**에서 내장 **원클릭 SHA-256 검증 핫 업데이트**를 이용할 수 있습니다.
 
-## 10초 만에 Claude Code / Cursor / Codex 연결
+## 10초 만에 Claude Code / Codex / OpenCode 연결
 
 Studio에서 로컬 `gemini-web-gateway`(`http://127.0.0.1:18090`)를 실행한 뒤:
 
@@ -38,7 +38,7 @@ Studio에서 로컬 `gemini-web-gateway`(`http://127.0.0.1:18090`)를 실행한 
 ANTHROPIC_BASE_URL=http://127.0.0.1:18090 ANTHROPIC_API_KEY=local claude
 ```
 
-OpenAI 호환 클라이언트(Cursor, Codex, Continue, Open WebUI)는 `http://127.0.0.1:18090/v1`에 연결하고, **모듈** 탭에서 `gemini-web-mcp`를 원클릭 등록해 IDE에서 Deep Research, Nano Banana 3 이미지 생성/편집, 웹 검색을 사용할 수 있습니다.
+OpenAI 호환 클라이언트(Codex, OpenCode, Grok Build, Zed, Devin Desktop, Open WebUI)는 `http://127.0.0.1:18090/v1`에 연결하고, **모듈** 탭에서 `gemini-web-mcp`를 원클릭 등록해 IDE에서 Deep Research, Nano Banana 3 이미지 생성/편집, 웹 검색을 사용할 수 있습니다.
 
 ## 주요 기능
 

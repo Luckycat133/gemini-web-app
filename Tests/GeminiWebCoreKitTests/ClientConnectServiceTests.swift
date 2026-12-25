@@ -120,4 +120,19 @@ struct ClientConnectServiceTests {
         let statusAfter = try #require(after.first(where: { $0.id == .openCode }))
         #expect(statusAfter.isConfigured == false)
     }
+
+    @Test
+    func detectAllUsesCurrentAIIDEsWithoutObsoleteCursor() throws {
+        let home = try makeTempHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let svc = ClientConnectService(homeDirectory: home)
+        let clients = svc.detectAll(baseURL: "http://127.0.0.1:18090", selectedModel: "gemini-4-neon")
+        let ideGuide = try #require(clients.first(where: { $0.id == .aiIDEs }))
+        #expect(ideGuide.name.contains("Grok Build"))
+        #expect(ideGuide.name.contains("Zed"))
+        #expect(ideGuide.name.contains("Devin Desktop"))
+        #expect(ideGuide.snippet.contains("http://127.0.0.1:18090/v1"))
+        #expect(clients.allSatisfy { !$0.name.localizedCaseInsensitiveContains("cursor") })
+    }
 }
