@@ -2,29 +2,33 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
-**お持ちの Gemini Web サブスクリプションを Claude Code・Codex・OpenCode・Grok Build からそのまま利用 —— `127.0.0.1` ローカル動作・公式 API 課金なし。**
+**お持ちの Gemini Web サブスクリプションを Codex・Claude Code・OpenCode・Zed・Grok Build からそのまま利用 —— `127.0.0.1` ローカル動作・公式 API 課金なし。**
 
-**Gemini Web Studio**（`gemini-web-app`）は、Google のネイティブ macOS `Gemini.app`（GM3v13 ライト／ダーク）に準拠した macOS 14+ 向け SwiftUI デスクトップ管理ハブ＆メニューバーアプリです。ローカルの Anthropic + OpenAI 互換ゲートウェイ（`gemini-web-gateway`）、MCP サーバー（`gemini-web-mcp`）、ネイティブ macOS 自動承認（`gemini-auto-approver`）を 1 つの軽量ウィンドウで一元管理し、リアルタイム同時実行／キュー調整、スティッキーキャッシュ、ワンクリック Chrome Cookie 更新、2 段階権限ガイド、6 言語自動対応、SHA-256 検証付きホット更新を提供します。
+**Gemini Web Studio**（`gemini-web-app`）は、Google のネイティブ macOS `Gemini.app`（GM3v13 ライト／ダーク）に準拠した macOS 14+ Universal（Apple Silicon + Intel）向け SwiftUI 管理ハブ＆メニューバーアプリです。ローカルの Anthropic + OpenAI / Responses 互換ゲートウェイ（`gemini-web-gateway`）、MCP サーバー（`gemini-web-mcp`）、ネイティブ macOS 自動承認を 1 つの軽量ウィンドウで一元管理し、ワンクリック IDE 設定、リアルタイム TTFT／同時実行調整、スティッキーキャッシュ、LAN 共有、ワンクリック Chrome Cookie 更新、2 段階権限ガイド、6 言語自動対応、SHA-256 検証付きホット更新を提供します。
 
 > [!NOTE]
 > **非公式・ローカル限定に関するお知らせ：** 本エコシステムは、ご自身のログイン済みブラウザセッションを通じて `127.0.0.1` 上でコンシューマー版 Gemini Web と連携します（テレメトリ送信なし）。Google とは無関係の非公式コミュニティプロジェクトであり、Google の利用規約（ToS）や上流の変更の影響を受ける可能性があります。本番環境や規約準拠が求められる用途には公式 Gemini / Vertex AI API をご利用ください。
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.4 ライト＆ダーク UI" src="docs/assets/studio-light.png">
-</picture>
+<p align="center">
+  <img alt="Gemini Web Studio 26 秒デモ" src="docs/assets/demo.webp" width="840">
+</p>
 
-| ライトモード（Gemini.app モノクローム） | ダークモード（GM3v13 オブシディアン + オーロラ） | ネイティブメニューバー |
-| :---: | :---: | :---: |
-| ![ライトモード](docs/assets/studio-light.png) | ![ダークモード](docs/assets/studio-dark.png) | <img alt="ネイティブメニューバー（ダーク）" src="docs/assets/studio-menubar-dark.png" width="240"> |
+| ライトモード（Gemini.app モノクローム） | ダークモード（GM3v13 オブシディアン + オーロラ） | ワンクリック接続（Codex・Claude・OpenCode・Zed） | ネイティブメニューバー |
+| :---: | :---: | :---: | :---: |
+| ![ライトモード](docs/assets/studio-light.png) | ![ダークモード](docs/assets/studio-dark.png) | ![ワンクリック接続](docs/assets/studio-connect-dark.png) | <img alt="ネイティブメニューバー（ダーク）" src="docs/assets/studio-menubar-dark.png" width="210"> |
 
-## 1 コマンドでインストールまたは更新（macOS Apple Silicon）
+## 1 コマンドでインストールまたは更新（macOS 14+ Universal：Apple Silicon & Intel）
 
-[**GitHub Releases（`.dmg` / `.zip` + `SHA256SUMS.txt`）**](https://github.com/Luckycat133/gemini-web-app/releases/latest) から直接ダウンロードするか、以下の 1 行コマンドで SHA-256 検証付きで `~/Applications` にインストール／更新できます：
+**Homebrew Cask** でインストール：
 
 ```bash
-bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl -fsSL https://api.github.com/repos/Luckycat133/gemini-web-app/releases/latest); Z=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+-macos-arm64\.zip" | head -n1); S=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+/SHA256SUMS\.txt" | head -n1); N=$(basename "$Z"); curl -fSL "$Z" -o "$T/$N" && curl -fsSL "$S" -o "$T/SHA256SUMS.txt"; (cd "$T" && grep -F "$N" SHA256SUMS.txt | shasum -a 256 -c -); ditto -x -k "$T/$N" "$T/app"; mkdir -p "$HOME/Applications"; rm -rf "$HOME/Applications/Gemini Web Studio.app" && mv "$T/app/Gemini Web Studio.app" "$HOME/Applications/"; open "$HOME/Applications/Gemini Web Studio.app"'
+brew install --cask luckycat133/tap/gemini-web-studio
+```
+
+または [**GitHub Releases（`.dmg` / `.zip` + `SHA256SUMS.txt`）**](https://github.com/Luckycat133/gemini-web-app/releases/latest) から直接ダウンロード、もしくは以下の 1 行コマンドで SHA-256 検証付きインストール／更新が可能です：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Luckycat133/gemini-web-app/main/scripts/install.sh | bash
 ```
 
 インストール後は、**設定とアップデート** から **ワンクリック SHA-256 検証付きホット更新** が利用できます。

@@ -254,7 +254,7 @@ struct ConnectView: View {
                         }
                     }
 
-                    Text(client.configPath ?? client.snippetTitle)
+                    Text(client.configPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? client.snippetTitle)
                         .font(.system(size: 11.5, design: .monospaced))
                         .foregroundStyle(palette.textTertiary)
                         .lineLimit(1)

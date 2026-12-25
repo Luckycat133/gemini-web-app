@@ -2,24 +2,39 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
-**在 Claude Code、Codex、OpenCode 与 Grok Build 中直接使用你的 Gemini Web 订阅 —— 纯本地 `127.0.0.1` 运行，零官方 API 计费。**
+**在 Codex、Claude Code、OpenCode、Zed 与 Grok Build 中直接使用你的 Gemini Web 订阅 —— 纯本地 `127.0.0.1` 运行，零官方 API 计费。**
 
-**Gemini Web Studio**（`gemini-web-app`）是一款基于原生 macOS 14+ SwiftUI 打造的桌面控制中心与菜单栏应用，界面严格对齐 Google 原生 macOS `Gemini.app`（GM3v13 浅色 / 深色设计语言）。在一个轻量窗口中统一管理本地 Anthropic + OpenAI 兼容网关（`gemini-web-gateway`）、MCP 服务（`gemini-web-mcp`）与原生 macOS 自动批准器（`gemini-auto-approver`）—— 支持实时并发/队列调度、会话粘性缓存、一键刷新 Chrome Cookie、macOS 两步权限引导与 SHA-256 校验热更新。
+**Gemini Web Studio**（`gemini-web-app`）是一款原生 macOS 14+ Universal（Apple Silicon + Intel 通用）SwiftUI 桌面控制中心与菜单栏应用，界面严格对齐 Google 原生 macOS `Gemini.app`（GM3v13 浅色 / 深色设计语言）。在一个轻量窗口中统一管理本地 Anthropic + OpenAI / Responses 兼容网关（`gemini-web-gateway`）、MCP 服务（`gemini-web-mcp`）与原生 macOS 自动批准器 —— 支持一键接入主流 IDE、实时首字延迟（TTFT）与并发调度、会话粘性缓存、局域网多设备共享、一键刷新 Chrome Cookie、macOS 两步权限引导与 SHA-256 校验热更新。
 
 > [!NOTE]
 > **非官方与纯本地声明：** 本生态仅在 `127.0.0.1` 本机通过你已登录的浏览器会话与消费者版 Gemini Web 界面交互，零遥测上传。本项目为非官方社区工程，与 Google 无关，可能受 Google 服务条款（ToS）或上游变更影响；生产或合规场景请使用官方 Gemini / Vertex AI API。
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.4 浅色与深色界面" src="docs/assets/studio-light.png">
-</picture>
+### 26 秒快节奏演示（一键接入 · 实时 TTFT 流式输出 · 并发调度与菜单栏）
 
-| 浅色模式（Gemini.app 极简留白） | 深色模式（GM3v13 黑曜石 + 极光） | 原生菜单栏弹出面板 |
-| :---: | :---: | :---: |
-| ![浅色模式](docs/assets/studio-light.png) | ![深色模式](docs/assets/studio-dark.png) | <img alt="原生菜单栏弹出面板（深色）" src="docs/assets/studio-menubar-dark.png" width="240"> |
+<p align="center">
+  <img alt="Gemini Web Studio 演示 — 一键接入 Codex/Claude Code/OpenCode/Zed、实时 TTFT 流式输出与菜单栏" src="docs/assets/demo.webp" width="840">
+</p>
 
-## 安装或升级（macOS Apple Silicon）
+<p align="center">
+  <sub>想看 1440×900 30fps 原画版？可直接从最新 Release 下载 <a href="https://github.com/Luckycat133/gemini-web-app/releases/latest/download/gemini-web-studio-demo.mp4"><code>gemini-web-studio-demo.mp4</code></a>。</sub>
+</p>
+
+| 浅色模式（Gemini.app 极简留白） | 深色模式（GM3v13 黑曜石 + 极光） | 一键接入中心（Codex · Claude · OpenCode · Zed） | 原生菜单栏 |
+| :---: | :---: | :---: | :---: |
+| ![浅色模式](docs/assets/studio-light.png) | ![深色模式](docs/assets/studio-dark.png) | ![一键接入](docs/assets/studio-connect-dark.png) | <img alt="原生菜单栏弹出面板（深色）" src="docs/assets/studio-menubar-dark.png" width="210"> |
+
+## 为什么选择 Gemini Web Studio？
+
+| 核心能力 | Gemini Web Studio（`v0.4.6`） | 裸跑反代脚本 | 官方按量 API |
+| --- | :---: | :---: | :---: |
+| **API 费用** | **$0（复用现有 Gemini Web 订阅）** | $0 | 按 Token 计费 |
+| **IDE 一键配置（`.bak` 自动备份）** | **Codex · Claude Code · OpenCode · Zed** | 手改 JSON / TOML | 手动填 Key |
+| **兼容协议** | **OpenAI `/v1/responses`、`/v1/chat/completions`、Anthropic `/v1/messages`、MCP** | 通常仅单协议 | 单一厂商 |
+| **实时 TTFT、并发队列与缓存面板** | **原生 macOS SwiftUI + 菜单栏** | 仅终端日志 | 云端后台 |
+| **自愈（拒答重试 / 工具调用结构恢复）** | **内置结构化兜底 + 自动重试** | 格式漂移即报错 | 原生 |
+| **macOS 架构支持** | **Universal（Apple Silicon + Intel）** | 仅命令行 | 无 |
+
+## 安装或升级（macOS 14+ Universal：Apple Silicon & Intel）
 
 通过 **Homebrew Cask** 一键安装：
 
@@ -27,35 +42,39 @@
 brew install --cask luckycat133/tap/gemini-web-studio
 ```
 
-或前往 [**GitHub Releases（`.dmg` / `.zip` + `SHA256SUMS.txt`）**](https://github.com/Luckycat133/gemini-web-app/releases/latest) 直接下载，或在终端中一行命令完成下载、SHA-256 校验并安装/升级至 `~/Applications`：
+或前往 [**GitHub Releases（`.dmg` / `.zip` + `SHA256SUMS.txt`）**](https://github.com/Luckycat133/gemini-web-app/releases/latest) 直接下载，或一行命令自动完成 SHA-256 校验与安装升级：
 
 ```bash
-bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl -fsSL https://api.github.com/repos/Luckycat133/gemini-web-app/releases/latest); Z=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+-macos-arm64\.zip" | head -n1); S=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+/SHA256SUMS\.txt" | head -n1); N=$(basename "$Z"); curl -fSL "$Z" -o "$T/$N" && curl -fsSL "$S" -o "$T/SHA256SUMS.txt"; (cd "$T" && grep -F "$N" SHA256SUMS.txt | shasum -a 256 -c -); ditto -x -k "$T/$N" "$T/app"; mkdir -p "$HOME/Applications"; rm -rf "$HOME/Applications/Gemini Web Studio.app" && mv "$T/app/Gemini Web Studio.app" "$HOME/Applications/"; open "$HOME/Applications/Gemini Web Studio.app"'
+curl -fsSL https://raw.githubusercontent.com/Luckycat133/gemini-web-app/main/scripts/install.sh | bash
 ```
 
 安装完成后，此后即可在 **设置与更新** 页面使用内置的 **一键 SHA-256 校验热更新**。
 
-## 10 秒接入 Claude Code / Codex / OpenCode
+## 10 秒接入 Codex / Claude Code / OpenCode / Zed
 
-在 Studio 中启动本地 `gemini-web-gateway`（默认监听 `http://127.0.0.1:18090`）后：
+在 Studio 中打开 **接入应用** 标签页点击 **一键配置**（首次修改自动备份 `.bak`，仅写入隔离 Provider，绝不覆盖你原有的 GPT 或官方 API 默认配置）。
+
+也可以手动通过环境变量接入：
 
 ```bash
-# 将 Claude Code 指向本地 Anthropic 兼容的 Gemini Web 网关
+# Claude Code（Anthropic Messages 协议）
 ANTHROPIC_BASE_URL=http://127.0.0.1:18090 ANTHROPIC_API_KEY=local claude
-```
 
-你也可以将任意 OpenAI 兼容客户端（Codex、OpenCode、Grok Build、Zed、Devin Desktop、Open WebUI）连接至 `http://127.0.0.1:18090/v1`，或在 **服务模块** 页面一键注册 `gemini-web-mcp`，直接在 IDE 中调用 Deep Research、Nano Banana 3 图像生成/编辑与网页搜索。
+# 任意 OpenAI / Responses 兼容客户端（Codex、OpenCode、Zed、Grok Build、Devin Desktop、Open WebUI）
+# Base URL: http://127.0.0.1:18090/v1  |  API Key: local
+```
 
 ## 核心特性
 
 | 模块 | 功能说明 |
 | --- | --- |
-| **概览与菜单栏** | 实时网关健康状态、一键连通性自检（RTT + 就绪模型数）、离线/鉴权过期快速恢复、本地化配额窗口、会话粘性缓存命中率、Token 估算，以及 **Gemini 4** 在线模型（`Auto`、`Helium` / `氦`、`Neon`、`Carbon`）按模型延迟统计。 |
-| **实时队列与并发调度** | 实时监控活跃/排队请求，通过 `PATCH /v1/gateway/config` 零重启调节 `max_concurrency`（`1..16`）、`max_queue` 与 `queue_timeout_seconds`（`helium` 与 `auto` 共享开放槽位；`neon` 与 `carbon` 运行在独立按模型通道）。 |
-| **请求记录与运行日志（独立分栏）** | 独立的 **请求记录** 遥测流（粘性命中、工具调用数、`helium` 筛选并向后兼容旧 `hydrogen` 记录、一键错误筛选、展开详情与快速跳转日志）与独立的 **运行日志** 实时追踪（`网关` / `批准器`，自动高亮网关错误、canned/tool-amnesia 拒绝重试与批准器告警），全程零提示词或 Cookie 日志。 |
-| **模块化生命周期（`api` / `mcp` / `approve`）** | 一键安装、升级（`uv tool`）、启停服务、注册 MCP 客户端（`Claude Code`、`Claude Desktop`、`Antigravity`、`Grok Build`、`Devin Desktop`），并可将后台自动批准器切换为 Studio 原生托管模式（`--run-approver`）。 |
-| **macOS 两步权限引导** | 在系统设置底部停靠磨砂 `NSVisualEffectView` 拖拽条，通过 `AXUIElement` 实时感知「隐私与安全」→「完全磁盘访问权限」两步页面跳转，拖拽开始即自动隐藏避免遮挡列表，启用后台无感 Chrome Cookie 刷新（`--once`）。 |
-| **原生 Gemini.app 设计与热更新** | GM3v13 浅色 / 深色色板（`#FFFFFF` / `#131314`、`#F5F5F7` / `#1E1F20`、深色极光背景、Liquid Glass 胶囊栏），支持 **自动 / 中文 / EN** 实时切换、开机自启动（`SMAppService`）与 SHA-256 校验 GitHub Releases 热更新。 |
+| **概览与菜单栏** | 实时网关健康状态、一键 **接入应用** 快捷入口、连通性自检（RTT + 就绪模型数）、本地化配额窗口、会话粘性缓存命中率、Token 估算与 **Gemini 4**（`Auto`、`Helium`、`Neon`、`Carbon`）按模型 **TTFT 与均值延迟** 统计。 |
+| **一键接入与局域网共享** | 自动检测并一键配置 **Codex**、**Claude Code**、**OpenCode** 与 **Zed**（自动 `.bak` 备份）；按订阅等级（`Free`/`Plus`/`Pro`/`Ultra`）自动过滤可用模型；支持一键开启 **局域网多设备共享**（`0.0.0.0` + 32 位随机密钥）。 |
+| **实时队列与并发调度** | 实时监控活跃/排队请求，通过 `PATCH /v1/gateway/config` 零重启调节 `max_concurrency`（`1..16`）、`max_queue` 与 `queue_timeout_seconds`。 |
+| **请求记录与运行日志（独立分栏）** | 独立的 **请求记录** 遥测流（实时 **TTFT**、粘性命中、工具调用数、一键错误筛选与展开详情）与独立的 **运行日志** 追踪（`网关` / `批准器`），内置 **一键复制脱敏诊断报告**（零密钥/Cookie 泄露）。 |
+| **模块化生命周期（`api` / `mcp` / `approve`）** | 一键安装、升级（`uv tool`）、启停服务、注册 MCP 客户端（`Claude Code`、`Claude Desktop`、`Antigravity`、`Grok Build`、`Devin Desktop`），支持 Studio 原生托管自动批准器（`--run-approver`）。 |
+| **macOS 两步权限引导** | 在系统设置底部停靠磨砂 `NSVisualEffectView` 拖拽条，通过 `AXUIElement` 实时感知「隐私与安全」→「完全磁盘访问权限」跳转，启用后台无感 Chrome Cookie 刷新（`--once`）。 |
+| **原生 Gemini.app 设计与 6 国语言** | GM3v13 浅色 / 深色色板，支持 **跟随系统 / 简体中文 / 繁體中文 / English / 日本語 / 한국어 / Español** 实时切换、开机自启动（`SMAppService`）与 SHA-256 校验热更新。 |
 
 ## 生态架构
 

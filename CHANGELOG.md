@@ -5,6 +5,15 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.6] - 2026-12-26
+
+### Added
+- **Zed One-Click Configuration (`ClientConnectService`, `ConnectView`)**: Added first-class JSONC-safe one-click configuration (`~/.config/zed/settings.json` `language_models.openai_compatible["Gemini Web Studio"]`) with automatic `.bak` backup and clean removal alongside Codex, Claude Code, and OpenCode.
+- **Real-Time TTFT Latency Visibility (`GatewayModels`, `OverviewView+Telemetry`, `RequestsView`, `MenuBarView`)**: Surfaces time-to-first-token (`TTFT`) chips across Overview per-model telemetry, Request History rows/details, and the native Menu Bar Popover while staying 100% compatible with older gateways.
+- **Overview Quick-Connect Shortcut & Privacy Tilde Paths (`OverviewView`, `ConnectView`)**: Added a direct **Connect Apps** button to the Overview hero capsule and abbreviated displayed config paths to `~/` so screen shares and screenshots never expose local usernames.
+- **One-Click Sanitized Diagnostics Export (`AppStore+Connect`, `LogsView`)**: Added **Copy Diagnostics** in Service Logs to export OS/arch, Studio/gateway/approver versions, tier, concurrency, and permission state with zero API keys, cookies, or custom hostnames.
+- **GEO & Visual Showcase (`llms.txt`, `docs/assets/demo.webp`, `README*.md`)**: Added root `llms.txt`, an animated walkthrough demo (`docs/assets/demo.webp` + full 1440×900 MP4 attached to releases), refreshed Light/Dark/Connect/Menu Bar screenshots, and Universal (Apple Silicon + Intel) install instructions.
+
 ## [0.4.5] - 2026-12-25
 
 ### Added
