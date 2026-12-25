@@ -21,11 +21,14 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "==> Checking latest release of $REPO..."
 RELEASE_JSON="$(curl -fsSL "https://api.github.com/repos/$REPO/releases/latest")"
-ZIP_URL="$(printf '%s' "$RELEASE_JSON" | grep -oE "https://github\.com/$REPO/releases/download/[^\"]+-macos-arm64\.zip" | head -n 1)"
+ZIP_URL="$(printf '%s' "$RELEASE_JSON" | grep -oE "https://github\.com/$REPO/releases/download/[^\"]+-macos-universal\.zip" | head -n 1 || true)"
+if [[ -z "$ZIP_URL" ]]; then
+  ZIP_URL="$(printf '%s' "$RELEASE_JSON" | grep -oE "https://github\.com/$REPO/releases/download/[^\"]+-macos-arm64\.zip" | head -n 1 || true)"
+fi
 SUM_URL="$(printf '%s' "$RELEASE_JSON" | grep -oE "https://github\.com/$REPO/releases/download/[^\"]+/SHA256SUMS\.txt" | head -n 1)"
 
 if [[ -z "$ZIP_URL" || -z "$SUM_URL" ]]; then
-  echo "Error: Could not resolve latest macOS arm64 release archive or SHA256SUMS.txt." >&2
+  echo "Error: Could not resolve latest macOS release archive or SHA256SUMS.txt." >&2
   exit 1
 fi
 

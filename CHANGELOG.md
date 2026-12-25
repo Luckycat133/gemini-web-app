@@ -12,7 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added a top-level **Connect** (`接入应用`) sidebar destination with copy-ready OpenAI/Responses (`/v1`), Anthropic root, API Key, and Gemini 4 default model controls plus a one-click `curl` `/v1/responses` test command.
   - Added live config detection, atomic one-click auto-configuration (with automatic `.bak` backup), preview, and clean removal for **Codex** (`~/.codex/config.toml` `[model_providers.gemini-web]` + `[profiles.gemini-web]`), **Claude Code** (`~/.claude/settings.json`), and **OpenCode** (`~/.config/opencode/opencode.json`).
   - Added guided setup rows for current AI IDEs (**Grok Build / Zed / Devin Desktop**) and generic OpenAI / Responses / Anthropic apps (Cherry Studio, Chatbox, Open WebUI, Continue), and updated MCP client auto-detection to **Claude Code, Claude Desktop, Antigravity, Grok Build, and Devin Desktop**.
-  - Localized all new strings across all 6 Studio languages (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`) and added unit tests in `ClientConnectServiceTests`.
+  - Added **Subscription-Tier Model Filtering** (`account_tier` from `/health` for Free / Plus / Pro / Ultra accounts) and **LAN Multi-Device Sharing** (`LANSharingService`: toggle `0.0.0.0`, auto-generate 32-hex API key, display LAN endpoint with host-Mac cookie guidance).
+  - Added **macOS Universal (`arm64` + `x86_64`)** release packaging (`scripts/bundle_app.sh --universal`, `scripts/release.sh`, `scripts/install.sh`) supporting both Apple Silicon and Intel Macs.
+  - Localized all new strings across all 6 Studio languages (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`) and added unit tests in `ClientConnectServiceTests` and `LANSharingAndTierTests`.
 
 ## [0.4.4] - 2026-12-20
 

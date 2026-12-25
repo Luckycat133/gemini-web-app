@@ -83,7 +83,7 @@ struct ConnectView: View {
 
                 HStack(spacing: 8) {
                     ForEach(summary.models, id: \.self) { model in
-                        let selected = store.selectedConnectModel == model
+                        let selected = store.effectiveConnectModel == model
                         Button {
                             store.selectedConnectModel = model
                         } label: {
@@ -111,6 +111,62 @@ struct ConnectView: View {
                         )
                     }
                     .buttonStyle(.geminiTonalCompact)
+                }
+
+                Divider().overlay(palette.dividerSubtle).padding(.vertical, 2)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 10) {
+                        Toggle(
+                            lang.text(zh: "局域网多设备共享", en: "LAN Multi-Device Sharing"),
+                            isOn: Binding(
+                                get: { store.lanSharingEnabled },
+                                set: { enabled in
+                                    Task { await store.setLANSharing(enabled: enabled) }
+                                }
+                            )
+                        )
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                        .disabled(store.lanSharingBusy)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
+
+                        Spacer()
+
+                        if store.lanSharingBusy {
+                            ProgressView().controlSize(.small)
+                        } else if let lanURL = store.lanSharingURL, store.lanSharingEnabled {
+                            Text(lanURL)
+                                .font(.system(size: 11.5, design: .monospaced))
+                                .foregroundStyle(palette.textSecondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .textSelection(.enabled)
+                            Button {
+                                copyToClipboard(lanURL, key: "lan-url")
+                            } label: {
+                                Image(systemName: copiedKey == "lan-url" ? "checkmark" : "doc.on.doc")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(copiedKey == "lan-url" ? palette.positive : palette.textSecondary)
+                                    .frame(width: 24, height: 22)
+                                    .background(palette.surfaceChip, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .help(lang.text(zh: "复制", en: "Copy"))
+                        }
+                    }
+
+                    if store.lanSharingEnabled {
+                        Text(
+                            lang.text(
+                                zh: "仅在主机 Mac 刷新 Cookie，其他设备连本网关即可。",
+                                en: "Refresh cookies on this host Mac only; connect other devices to this gateway."
+                            )
+                        )
+                        .font(.system(size: 11))
+                        .foregroundStyle(palette.textTertiary)
+                    }
                 }
             }
         }

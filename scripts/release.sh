@@ -9,7 +9,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
-ARCH="$(uname -m)"
+ARCH="universal"
 VERSION="0.4.5"
 PUBLISH="false"
 NOTES_FILE=""
@@ -45,7 +45,7 @@ ZIP_NAME="GeminiWebStudio-${TAG}-macos-${ARCH}.zip"
 DMG_NAME="GeminiWebStudio-${TAG}-macos-${ARCH}.dmg"
 
 echo "==> Building release bundle ${TAG} (${ARCH})..."
-STUDIO_VERSION="$VERSION" "$ROOT_DIR/scripts/bundle_app.sh" --release
+STUDIO_VERSION="$VERSION" "$ROOT_DIR/scripts/bundle_app.sh" --release --universal
 
 APP_PATH="$DIST_DIR/Gemini Web Studio.app"
 ZIP_PATH="$DIST_DIR/$ZIP_NAME"

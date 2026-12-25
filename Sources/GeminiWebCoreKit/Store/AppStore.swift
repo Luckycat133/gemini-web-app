@@ -44,6 +44,9 @@ public final class AppStore {
     public var clientConnections: [ConnectClientStatus] = []
     public var mutatingConnectClients: Set<ConnectClientID> = []
     public var selectedConnectModel: String = "gemini-4-neon"
+    public var lanSharingEnabled: Bool = false
+    public var lanSharingURL: String? = nil
+    public var lanSharingBusy: Bool = false
     public var approverConfig: ApproverConfig = ApproverConfig()
     public var isApproverUsingStudioHost: Bool = false
     public var permissions: PermissionsSnapshot?

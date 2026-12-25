@@ -13,6 +13,8 @@ extension StudioLocalizationCatalog {
         "AI Credits": "AI 點數",
         "API Gateway": "API 閘道",
         "API Key": "API 金鑰",
+        "LAN Multi-Device Sharing": "區域網路多裝置共用",
+        "Refresh cookies on this host Mac only; connect other devices to this gateway.": "僅在此主機 Mac 重新整理 Cookie，其他裝置直接連線至此閘道即可。",
         "Accessibility Backend": "輔助使用後端",
         "Accessibility granted — auto-approver switched to Native Studio Host (no cua-driver needed).": "輔助使用已授權 — 後台自動核准已自動切換為 Studio 原生託管模式（無需 cua-driver）。",
         "Account Quota": "帳號配額",

@@ -9,6 +9,7 @@ VERSION="${STUDIO_VERSION:-0.4.5}"
 BUILD_NUMBER="${STUDIO_BUILD_NUMBER:-9}"
 
 CONFIG="release"
+UNIVERSAL="false"
 INSTALL_TO_USER_APPS="false"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-auto}"
 
@@ -20,6 +21,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --release)
       CONFIG="release"
+      shift
+      ;;
+    --universal)
+      UNIVERSAL="true"
       shift
       ;;
     --install)
@@ -56,11 +61,15 @@ USAGE
   esac
 done
 
-echo "==> Building $EXECUTABLE_NAME ($CONFIG)..."
+echo "==> Building $EXECUTABLE_NAME ($CONFIG$( [[ "$UNIVERSAL" == "true" ]] && echo ", universal arm64+x86_64" ))..."
 cd "$ROOT_DIR"
-swift build -c "$CONFIG" --product "$EXECUTABLE_NAME"
-
-BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+if [[ "$UNIVERSAL" == "true" ]]; then
+  swift build -c "$CONFIG" --arch arm64 --arch x86_64 --product "$EXECUTABLE_NAME"
+  BIN_DIR="$(swift build -c "$CONFIG" --arch arm64 --arch x86_64 --show-bin-path)"
+else
+  swift build -c "$CONFIG" --product "$EXECUTABLE_NAME"
+  BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+fi
 BIN_PATH="$BIN_DIR/$EXECUTABLE_NAME"
 if [[ ! -x "$BIN_PATH" ]]; then
   echo "Error: compiled binary not found at $BIN_PATH" >&2

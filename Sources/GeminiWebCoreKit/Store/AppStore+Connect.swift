@@ -3,30 +3,50 @@ import Foundation
 @MainActor
 extension AppStore {
     public var connectEndpointSummary: GatewayEndpointSummary {
-        let liveModels: [String]
+        let baseModels: [String]
+        switch health?.accountTier?.lowercased() {
+        case "free":
+            baseModels = ["gemini-4-auto"]
+        case "plus":
+            baseModels = ["gemini-4-auto", "gemini-4-helium"]
+        case "pro":
+            baseModels = ["gemini-4-auto", "gemini-4-helium", "gemini-4-neon"]
+        default:
+            baseModels = ClientConnectService.defaultModels
+        }
+
+        let models: [String]
         if let psModels = health?.processSessionModels, !psModels.isEmpty {
             let mapped = psModels.map { raw -> String in
                 let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                 return trimmed.hasPrefix("gemini-") ? trimmed : "gemini-4-\(trimmed)"
             }
-            // Keep canonical defaultModels visible even if GEMINI_PROCESS_SESSION_MODELS narrows PS transport.
-            let extra = mapped.filter { !ClientConnectService.defaultModels.contains($0) }
-            liveModels = ClientConnectService.defaultModels + extra
+            let extra = mapped.filter { !baseModels.contains($0) && !ClientConnectService.defaultModels.contains($0) }
+            models = baseModels + extra
         } else {
-            liveModels = []
+            models = baseModels
         }
+
         return clientConnectService.endpointSummary(
             baseURL: gatewayBaseURL,
             apiKey: apiKey,
-            liveModels: liveModels
+            liveModels: models
         )
+    }
+
+    public var effectiveConnectModel: String {
+        let available = connectEndpointSummary.models
+        if available.contains(selectedConnectModel) {
+            return selectedConnectModel
+        }
+        return available.first ?? selectedConnectModel
     }
 
     public func curlResponsesTestCommand() -> String {
         clientConnectService.curlResponsesTestCommand(
             baseURL: gatewayBaseURL,
             apiKey: apiKey,
-            model: selectedConnectModel
+            model: effectiveConnectModel
         )
     }
 
@@ -34,14 +54,40 @@ extension AppStore {
         connectRefreshGeneration &+= 1
         let gen = connectRefreshGeneration
         let svc = clientConnectService
+        let lanSvc = LANSharingService()
         let baseURL = gatewayBaseURL
         let key = apiKey
-        let model = selectedConnectModel
-        let statuses = await Task.detached(priority: .utility) {
-            svc.detectAll(baseURL: baseURL, apiKey: key, selectedModel: model)
+        let model = effectiveConnectModel
+        let (statuses, lanStatus) = await Task.detached(priority: .utility) {
+            (
+                svc.detectAll(baseURL: baseURL, apiKey: key, selectedModel: model),
+                lanSvc.status()
+            )
         }.value
         guard gen == connectRefreshGeneration else { return }
         clientConnections = statuses
+        lanSharingEnabled = lanStatus.enabled
+        lanSharingURL = lanStatus.shareBaseURL
+    }
+
+    public func setLANSharing(enabled: Bool) async {
+        guard !lanSharingBusy else { return }
+        lanSharingBusy = true
+        defer { lanSharingBusy = false }
+
+        let lanSvc = LANSharingService()
+        do {
+            let status = try await lanSvc.setLANSharing(enabled: enabled)
+            lanSharingEnabled = status.enabled
+            lanSharingURL = status.shareBaseURL
+            if status.generatedNewKey && !status.apiKey.isEmpty {
+                apiKey = status.apiKey
+            }
+            await refreshClientConnections()
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+        }
     }
 
     public func configureClient(_ client: ConnectClientID) async {
@@ -52,7 +98,7 @@ extension AppStore {
         let svc = clientConnectService
         let baseURL = gatewayBaseURL
         let key = apiKey
-        let model = selectedConnectModel
+        let model = effectiveConnectModel
         do {
             let message = try await Task.detached(priority: .userInitiated) {
                 try svc.configure(client: client, baseURL: baseURL, apiKey: key, selectedModel: model)
