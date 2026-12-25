@@ -1,6 +1,6 @@
 ---
 name: gemini-web-studio
-description: "Install, operate, and troubleshoot Gemini Web Studio — the native macOS 14+ menu-bar control center for the local reverse-engineered Gemini Web ecosystem (Anthropic/OpenAI API gateway for Claude Code, Cursor, and Codex; Gemini 4 Auto/Helium/Neon/Carbon; queue & concurrency scheduler; MCP/approver module manager; 6-language UI)."
+description: "Install, operate, and troubleshoot Gemini Web Studio — the native macOS 14+ menu-bar control center for the local reverse-engineered Gemini Web ecosystem (Anthropic/OpenAI/Responses API gateway for Claude Code, Codex, OpenCode, and AI IDEs; Gemini 4 Auto/Helium/Neon/Carbon; queue & concurrency scheduler; MCP/approver module manager; 6-language UI)."
 license: MIT-0
 compatibility: "Native macOS 14+ (Apple Silicon) desktop and menu-bar app. Pairs with local `gemini-web-gateway` (http://127.0.0.1:18090), `gemini-web-mcp`, and `gemini-auto-approver`."
 metadata:
@@ -35,7 +35,7 @@ Running Linux or Windows? Use the cross-platform backend repos directly:
 
 ## Core Capabilities
 
-- **Local Anthropic + OpenAI-Compatible Gateway (`127.0.0.1:18090`)**: Route Claude Code, Cursor, Codex, and OpenAI-compatible clients through **Gemini 4** (`auto`, `helium`, `neon`, `carbon`) with sticky-session prompt caching and per-model telemetry.
+- **Local Anthropic + OpenAI / Responses Gateway (`127.0.0.1:18090`)**: Route Claude Code, Codex, OpenCode, Grok Build, Zed, Devin Desktop, and universal OpenAI-compatible clients through **Gemini 4** (`auto`, `helium`, `neon`, `carbon`) with sticky-session prompt caching, one-click Connect Apps setup, and per-model telemetry.
 - **Live Queue & Concurrency Scheduler**: Adjust `max_concurrency` (`1..16`), `max_queue`, and `queue_timeout_seconds` live via `PATCH /v1/gateway/config` without dropping active streams.
 - **Unified Module Manager (`api` / `mcp` / `approve`)**: Install, upgrade (`uv tool`), start, stop, or restart `gemini-web-gateway`, register `gemini-web-mcp` in IDE clients, and run `gemini-auto-approver` natively under Studio (`--run-approver`).
 - **Native 6-Language UI**: Automatic macOS system-language detection (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`) plus instant live switching across the dashboard, menu bar popover, and permission guide.
@@ -55,7 +55,7 @@ Point Claude Code at your local Anthropic-compatible endpoint:
 ANTHROPIC_BASE_URL=http://127.0.0.1:18090 ANTHROPIC_API_KEY=local claude
 ```
 
-Point Cursor, Codex, Continue, or Open WebUI to `http://127.0.0.1:18090/v1`.
+Point Codex, OpenCode, Grok Build, Zed, Devin Desktop, or Open WebUI to `http://127.0.0.1:18090/v1` (or use the **Connect Apps** tab in Studio for one-click setup).
 
 ## Troubleshooting & Privacy Hygiene
 
