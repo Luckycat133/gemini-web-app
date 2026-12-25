@@ -5,12 +5,36 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.4.5] - 2026-12-25
+
+### Added
+- **Dedicated Connect Apps Hub (`ConnectView`, `ClientConnectService`, `ClientConnectModels`, `AppStore+Connect`)**:
+  - Added a top-level **Connect** (`接入应用`) sidebar destination with copy-ready OpenAI/Responses (`/v1`), Anthropic root, API Key, and Gemini 4 default model controls plus a one-click `curl` `/v1/responses` test command.
+  - Added live config detection, atomic one-click auto-configuration (with automatic `.bak` backup), preview, and clean removal for **Codex** (`~/.codex/config.toml` `[model_providers.gemini-web]` + `[profiles.gemini-web]`), **Claude Code** (`~/.claude/settings.json`), and **OpenCode** (`~/.config/opencode/opencode.json`).
+  - Added guided setup rows for current AI IDEs (**Grok Build / Zed / Devin Desktop**) and generic OpenAI / Responses / Anthropic apps (Cherry Studio, Chatbox, Open WebUI, Continue), and updated MCP client auto-detection to **Claude Code, Claude Desktop, Antigravity, Grok Build, and Devin Desktop**.
+  - Added **Subscription-Tier Model Filtering** (`account_tier` from `/health` for Free / Plus / Pro / Ultra accounts) and **LAN Multi-Device Sharing** (`LANSharingService`: toggle `0.0.0.0`, auto-generate 32-hex API key, display LAN endpoint with host-Mac cookie guidance).
+  - Added **macOS Universal (`arm64` + `x86_64`)** release packaging (`scripts/bundle_app.sh --universal`, `scripts/release.sh`, `scripts/install.sh`) supporting both Apple Silicon and Intel Macs.
+  - Localized all new strings across all 6 Studio languages (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`) and added unit tests in `ClientConnectServiceTests` and `LANSharingAndTierTests`.
 
 ### Changed
 - Added explicit accessibility labels on icon-only controls in `MenuBarView`, `ContentView`, and `LogsView`, and guarded copy-feedback `Task.sleep` resets against cancellation in `LogsView` and `ModulesView`.
 - Added workflow-level `concurrency` (`cancel-in-progress: true`) to `.github/workflows/release.yml` while keeping release publishing strictly tag/manual-dispatch gated.
 - Verified zero per-render `DateFormatter`/`NumberFormatter` allocations in `Sources/GeminiWebStudio` and confirmed all relative Markdown links across `README*.md`, `AGENTS.md`, and `docs/`.
+
+## [0.4.4] - 2026-12-20
+
+### Added
+- **6-Language Native Localization (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`)**:
+  - Expanded Studio UI localization, `CFBundleLocalizations`, and README docs to 6 languages with automatic macOS system-language detection (`AppLanguageMode.system`) and live switcher.
+- **One-Command SHA-256 Verified Installer & Agent Skill (`scripts/install.sh`, `.agents/skills/gemini-web-studio/SKILL.md`)**:
+  - Added `scripts/install.sh` with automatic `SHA256SUMS.txt` verification against GitHub Releases and published the companion `gemini-web-studio` skill.
+- **Community Governance & Templates**: Added `CONTRIBUTING.md`, `ROADMAP.md`, `SECURITY.md`, PR template, and GitHub Issue forms.
+
+### Changed
+- **Modular SwiftUI & CoreKit Refactoring**:
+  - Split `StudioLocalizationCatalog.swift` (`2425L`) into per-locale catalog modules under `Sources/GeminiWebCoreKit/Localization/`.
+  - Split `ModuleManager.swift`, `UpdateService.swift`, `AppStore.swift`, `DesignSystem.swift`, `LogsView.swift`, `OverviewView.swift`, and `PermissionGuidePanel.swift` into cohesive sub-files (every Swift source file now `<= 752` lines) with zero behavioral regressions (`86/86` Swift tests passing).
+  - Bumped `scripts/bundle_app.sh`, `scripts/release.sh`, and version fallbacks to `0.4.4` (build `9`).
 
 ## [0.4.3] - 2026-12-19
 

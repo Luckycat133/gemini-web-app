@@ -13,4 +13,7 @@ Standalone macOS SwiftUI desktop app and menu bar hub for the Gemini Web ecosyst
 - Never store or log prompt/response bodies or raw cookie values in UI logs, telemetry, or git commits.
 - Keep `GeminiWebCoreKit` free of SwiftUI imports so `swift test` runs headless cleanly.
 - All file paths (`~/Library/LaunchAgents`, `~/.config/gemini-auto-approver/config.json`, `~/.local/state/...`) must be injectable in services for isolated unit testing.
+- Managed background modules and Mac `Gemini.app` bridge connections must auto-heal on disconnect or crash without requiring manual user recovery.
+- Keep Connect / Hub UI compact and non-destructive: write only isolated provider blocks (`[model_providers.gemini-web]`, OpenCode `provider.gemini-web`), never lock top-level `model` in `~/.codex/config.toml`, and never remove non-local/third-party `ANTHROPIC_BASE_URL`/`ANTHROPIC_API_KEY` unless matching Studio's active gateway URL.
+- Parse external TOML/JSONC configs defensively (preserve comments, multiline arrays/strings, child subtables, and CRLF line endings via `.isNewline`), keep service files decomposed (`<= ~550` lines), and sync all 6 locales (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`) whenever UI copy changes.
 - Verify changes with `swift build` and `swift test` before committing.

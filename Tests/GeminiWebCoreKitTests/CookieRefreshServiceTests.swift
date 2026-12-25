@@ -229,4 +229,40 @@ final class CookieRefreshServiceTests: XCTestCase {
         XCTAssertFalse(line.contains("supersecretvalue1234567890"))
         XCTAssertTrue(line.contains("redacted"))
     }
+
+    func testRunOnceRetriesAfterChromeWakeOnAuthRejected() throws {
+        let cli = tempDir.appendingPathComponent("flaky-auth-cli")
+        let marker = tempDir.appendingPathComponent("woke.flag")
+        let statusURL = tempDir.appendingPathComponent("state/status.json")
+        let cacheURL = tempDir.appendingPathComponent("cookies/.cli_browser_session.json")
+        try FileManager.default.createDirectory(at: cacheURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+
+        let script = """
+        #!/bin/sh
+        if [ -f "\(marker.path)" ]; then
+            echo '{"cookies":{}}' > "\(cacheURL.path)"
+            echo '{"ok":true,"data":{"cache_path":"\(cacheURL.path)"}}'
+            exit 0
+        fi
+        echo '{"ok":false,"error":{"message":"Gemini authentication is required.","auth_reason":"BROWSER_COOKIE_AUTH_REJECTED"}}'
+        exit 1
+        """
+        try Data(script.utf8).write(to: cli)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: cli.path)
+
+        let svc = CookieRefreshService(
+            cliURL: cli,
+            statusFileURL: statusURL,
+            cookieCacheURL: cacheURL,
+            timeoutSeconds: 10,
+            chromeWakeHandler: {
+                try? Data("1".utf8).write(to: marker)
+                return true
+            }
+        )
+        let status = svc.runOnceSync(mode: "once")
+        XCTAssertTrue(status.ok)
+        XCTAssertEqual(status.verified, true)
+        XCTAssertNil(status.error)
+    }
 }

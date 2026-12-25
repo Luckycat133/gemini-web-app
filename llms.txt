@@ -1,0 +1,24 @@
+# Gemini Web Studio (gemini-web-app)
+
+> Native macOS 14+ Universal (`arm64` + `x86_64`) SwiftUI desktop hub and menu bar control center for the local reverse-engineered Gemini Web ecosystem (`gemini-web-gateway`, `gemini-web-mcp`, `gemini-auto-approver`) — zero official API cost, zero telemetry.
+
+## Canonical Links
+- GitHub Repository: https://github.com/Luckycat133/gemini-web-app
+- Latest Universal macOS Release (`.dmg` / `.zip` / `SHA256SUMS.txt`): https://github.com/Luckycat133/gemini-web-app/releases/latest
+- Homebrew Cask Tap: `brew install --cask luckycat133/tap/gemini-web-studio`
+- Companion HTTP Gateway: https://github.com/Luckycat133/gemini-web-gateway
+- Companion MCP Server & CLI: https://github.com/Luckycat133/gemini-web-mcp
+- Companion Auto-Approver: https://github.com/Luckycat133/gemini-auto-approver
+- Companion Shared Core: https://github.com/Luckycat133/gemini-web-core
+
+## Key Features
+- **One-Click Connect Apps (`接入应用`)**: Live detection, `.bak`-safe atomic configuration, preview, and clean removal for **Codex** (`~/.codex/config.toml`), **Claude Code** (`~/.claude/settings.json`), **OpenCode** (`~/.config/opencode/opencode.json`), and **Zed** (`~/.config/zed/settings.json`), plus guided fields for **Grok Build**, **Devin Desktop**, **Cherry Studio**, **Chatbox**, and **Open WebUI**.
+- **Subscription-Tier Aware Models**: Automatically detects verified Gemini Web tier (`Free`, `Plus`, `Pro`, `Ultra`) and filters available **Gemini 4** models (`auto`, `helium`, `neon`, `carbon`).
+- **LAN Multi-Device Sharing**: One-click toggle to bind `0.0.0.0`, auto-generate a 32-hex `GEMINI_GATEWAY_API_KEY`, and share a single host Mac gateway across other Macs, Windows PCs, Linux machines, or mobile apps (host Mac handles cookies only).
+- **MCP Registration & Native Auto-Approver**: Auto-detects and registers `gemini-web-mcp` across Claude Code, Claude Desktop, Antigravity, Grok Build, and Devin Desktop; runs native Accessibility auto-approver under Studio's persistent local code signature.
+- **6-Language UI & SHA-256 Hot Updates**: Auto-detects macOS locale across English, Simplified Chinese, Traditional Chinese, Japanese, Korean, and Spanish.
+
+## Frequently Asked Questions
+- **Does Gemini Web Studio work on Intel Macs?** Yes. Starting with `v0.4.5`, GitHub Releases and the Homebrew Cask ship a macOS Universal (`arm64` + `x86_64`) binary for macOS 14+ (Sonoma and newer).
+- **Is this an official Google product?** No. It is an unofficial, local-only open-source project interacting with your own signed-in Gemini Web browser session on `127.0.0.1` with zero telemetry. Use official Gemini or Vertex AI APIs for production/ToS-compliant workloads.
+- **Can multiple devices share one account?** Yes — enable **LAN Multi-Device Sharing** in Studio on one host Mac and connect other devices using the LAN URL and Bearer API key instead of refreshing cookies independently on multiple devices.

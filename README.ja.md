@@ -2,7 +2,7 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
-**お持ちの Gemini Web サブスクリプションを Claude Code・Cursor・Codex からそのまま利用 —— `127.0.0.1` ローカル動作・公式 API 課金なし。**
+**お持ちの Gemini Web サブスクリプションを Claude Code・Codex・OpenCode・Grok Build からそのまま利用 —— `127.0.0.1` ローカル動作・公式 API 課金なし。**
 
 **Gemini Web Studio**（`gemini-web-app`）は、Google のネイティブ macOS `Gemini.app`（GM3v13 ライト／ダーク）に準拠した macOS 14+ 向け SwiftUI デスクトップ管理ハブ＆メニューバーアプリです。ローカルの Anthropic + OpenAI 互換ゲートウェイ（`gemini-web-gateway`）、MCP サーバー（`gemini-web-mcp`）、ネイティブ macOS 自動承認（`gemini-auto-approver`）を 1 つの軽量ウィンドウで一元管理し、リアルタイム同時実行／キュー調整、スティッキーキャッシュ、ワンクリック Chrome Cookie 更新、2 段階権限ガイド、6 言語自動対応、SHA-256 検証付きホット更新を提供します。
 
@@ -12,7 +12,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.3 ライト＆ダーク UI" src="docs/assets/studio-light.png">
+  <img alt="Gemini Web Studio v0.4.4 ライト＆ダーク UI" src="docs/assets/studio-light.png">
 </picture>
 
 | ライトモード（Gemini.app モノクローム） | ダークモード（GM3v13 オブシディアン + オーロラ） | ネイティブメニューバー |
@@ -29,7 +29,7 @@ bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl 
 
 インストール後は、**設定とアップデート** から **ワンクリック SHA-256 検証付きホット更新** が利用できます。
 
-## Claude Code / Cursor / Codex を 10 秒で接続
+## Claude Code / Codex / OpenCode を 10 秒で接続
 
 Studio からローカル `gemini-web-gateway`（`http://127.0.0.1:18090`）を起動したら：
 
@@ -38,7 +38,7 @@ Studio からローカル `gemini-web-gateway`（`http://127.0.0.1:18090`）を�
 ANTHROPIC_BASE_URL=http://127.0.0.1:18090 ANTHROPIC_API_KEY=local claude
 ```
 
-任意の OpenAI 互換クライアント（Cursor、Codex、Continue、Open WebUI）は `http://127.0.0.1:18090/v1` に接続でき、**モジュール** タブから `gemini-web-mcp` をワンクリック登録すれば Deep Research・Nano Banana 3 画像生成/編集・Web 検索を IDE 内から利用できます。
+任意の OpenAI 互換クライアント（Codex、OpenCode、Grok Build、Zed、Devin Desktop、Open WebUI）は `http://127.0.0.1:18090/v1` に接続でき、**モジュール** タブから `gemini-web-mcp` をワンクリック登録すれば Deep Research・Nano Banana 3 画像生成/編集・Web 検索を IDE 内から利用できます。
 
 ## 主な機能
 

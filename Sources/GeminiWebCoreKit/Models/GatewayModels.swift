@@ -86,6 +86,7 @@ public struct GatewayHealth: Codable, Sendable, Equatable {
     public let degradedReasons: [String]?
     public let oldestRunningMs: Int?
     public let oldestQueuedMs: Int?
+    public let accountTier: String?
 
     public var isDegraded: Bool {
         status.lowercased() != "ok" || !(degradedReasons?.isEmpty ?? true)
@@ -118,6 +119,7 @@ public struct GatewayHealth: Codable, Sendable, Equatable {
         case degradedReasons = "degraded_reasons"
         case oldestRunningMs = "oldest_running_ms"
         case oldestQueuedMs = "oldest_queued_ms"
+        case accountTier = "account_tier"
     }
 }
 

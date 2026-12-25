@@ -9,8 +9,8 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
-ARCH="$(uname -m)"
-VERSION="0.4.3"
+ARCH="universal"
+VERSION="0.4.5"
 PUBLISH="false"
 NOTES_FILE=""
 
@@ -45,7 +45,7 @@ ZIP_NAME="GeminiWebStudio-${TAG}-macos-${ARCH}.zip"
 DMG_NAME="GeminiWebStudio-${TAG}-macos-${ARCH}.dmg"
 
 echo "==> Building release bundle ${TAG} (${ARCH})..."
-STUDIO_VERSION="$VERSION" "$ROOT_DIR/scripts/bundle_app.sh" --release
+STUDIO_VERSION="$VERSION" "$ROOT_DIR/scripts/bundle_app.sh" --release --universal
 
 APP_PATH="$DIST_DIR/Gemini Web Studio.app"
 ZIP_PATH="$DIST_DIR/$ZIP_NAME"
@@ -88,6 +88,26 @@ if [[ "$PUBLISH" == "true" ]]; then
     gh release create "$TAG" "$ZIP_PATH" "$DMG_PATH" "$SUMS_PATH" \
       --title "Gemini Web Studio ${TAG}" \
       --generate-notes
+  fi
+
+  TAP_DIR="${HOMEBREW_TAP_DIR:-$(dirname "$ROOT_DIR")/homebrew-tap}"
+  if [[ -d "$TAP_DIR/.git" && -f "$TAP_DIR/Casks/gemini-web-studio.rb" ]]; then
+    DMG_SHA256="$(shasum -a 256 "$DMG_PATH" | awk '{print $1}')"
+    echo "==> Updating Homebrew Cask tap ($TAP_DIR) to ${VERSION} (${DMG_SHA256})..."
+    python3 - "$TAP_DIR/Casks/gemini-web-studio.rb" "$VERSION" "$DMG_SHA256" << 'PY'
+import re, sys
+from pathlib import Path
+cask_path, version, sha = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+text = cask_path.read_text(encoding="utf-8")
+text = re.sub(r'version "[^"]+"', f'version "{version}"', text, count=1)
+text = re.sub(r'sha256 "[^"]+"', f'sha256 "{sha}"', text, count=1)
+cask_path.write_text(text, encoding="utf-8")
+PY
+    git -C "$TAP_DIR" add Casks/gemini-web-studio.rb
+    if ! git -C "$TAP_DIR" diff --cached --quiet; then
+      git -C "$TAP_DIR" commit -m "chore: bump gemini-web-studio to ${VERSION}"
+      git -C "$TAP_DIR" push origin main
+    fi
   fi
 fi
 

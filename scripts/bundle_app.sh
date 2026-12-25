@@ -5,10 +5,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="Gemini Web Studio"
 EXECUTABLE_NAME="GeminiWebStudio"
 BUNDLE_ID="com.gemini-web-mcp.studio"
-VERSION="${STUDIO_VERSION:-0.4.3}"
-BUILD_NUMBER="${STUDIO_BUILD_NUMBER:-8}"
+VERSION="${STUDIO_VERSION:-0.4.5}"
+BUILD_NUMBER="${STUDIO_BUILD_NUMBER:-9}"
 
 CONFIG="release"
+UNIVERSAL="false"
 INSTALL_TO_USER_APPS="false"
 SIGN_IDENTITY="${CODESIGN_IDENTITY:-auto}"
 TMP_ICON_DIR=""
@@ -28,6 +29,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --release)
       CONFIG="release"
+      shift
+      ;;
+    --universal)
+      UNIVERSAL="true"
       shift
       ;;
     --install)
@@ -64,11 +69,15 @@ USAGE
   esac
 done
 
-echo "==> Building $EXECUTABLE_NAME ($CONFIG)..."
+echo "==> Building $EXECUTABLE_NAME ($CONFIG$( [[ "$UNIVERSAL" == "true" ]] && echo ", universal arm64+x86_64" ))..."
 cd "$ROOT_DIR"
-swift build -c "$CONFIG" --product "$EXECUTABLE_NAME"
-
-BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+if [[ "$UNIVERSAL" == "true" ]]; then
+  swift build -c "$CONFIG" --arch arm64 --arch x86_64 --product "$EXECUTABLE_NAME"
+  BIN_DIR="$(swift build -c "$CONFIG" --arch arm64 --arch x86_64 --show-bin-path)"
+else
+  swift build -c "$CONFIG" --product "$EXECUTABLE_NAME"
+  BIN_DIR="$(swift build -c "$CONFIG" --show-bin-path)"
+fi
 BIN_PATH="$BIN_DIR/$EXECUTABLE_NAME"
 if [[ ! -x "$BIN_PATH" ]]; then
   echo "Error: compiled binary not found at $BIN_PATH" >&2
@@ -398,4 +407,12 @@ if [[ "$INSTALL_TO_USER_APPS" == "true" ]]; then
   mv "$STAGING" "$DEST"
   codesign --verify --verbose=1 "$DEST"
   echo "==> Installed: $DEST"
+  APPROVER_PLIST="$HOME/Library/LaunchAgents/com.gemini-auto-approver.watch.plist"
+  if [[ -f "$APPROVER_PLIST" ]] && grep -Fq "Gemini Web Studio.app" "$APPROVER_PLIST"; then
+    UID_NUM="$(id -u)"
+    launchctl bootout "gui/${UID_NUM}" "$APPROVER_PLIST" 2>/dev/null || true
+    sleep 0.5
+    launchctl bootstrap "gui/${UID_NUM}" "$APPROVER_PLIST" 2>/dev/null || true
+    echo "==> Reloaded LaunchAgent: com.gemini-auto-approver.watch (refreshed code signature)"
+  fi
 fi

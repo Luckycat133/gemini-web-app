@@ -1,13 +1,15 @@
 import Foundation
 
-/// MCP client detection and `gemini-web-mcp` registration across Claude Code, Claude Desktop, Antigravity, and Cursor.
+/// MCP client detection and `gemini-web-mcp` registration across Claude Code, Claude Desktop, Antigravity, Grok Build, and Devin Desktop.
 extension ModuleManager {
     public func detectMCPClients() -> [MCPClientRegistration] {
         let candidates: [(String, String, URL)] = [
             ("claude-code", "Claude Code", homeDirectory.appendingPathComponent(".claude.json")),
             ("claude-desktop", "Claude Desktop", homeDirectory.appendingPathComponent("Library/Application Support/Claude/claude_desktop_config.json")),
             ("antigravity", "Antigravity", homeDirectory.appendingPathComponent(".gemini/antigravity/mcp_config.json")),
-            ("cursor", "Cursor", homeDirectory.appendingPathComponent(".cursor/mcp.json")),
+            // Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf) desktop builds inherit these official MCP JSON paths.
+            ("grok-build", "Grok Build", homeDirectory.appendingPathComponent(".cursor/mcp.json")),
+            ("devin-desktop", "Devin Desktop", homeDirectory.appendingPathComponent(".codeium/windsurf/mcp_config.json")),
         ]
         return candidates.map { id, name, url in
             let detected = FileManager.default.fileExists(atPath: url.path)
@@ -69,7 +71,7 @@ extension ModuleManager {
             }
             if clients.isEmpty {
                 throw ModuleManagerError.commandFailed(
-                    "No supported MCP client config files detected (Claude Code, Claude Desktop, Antigravity, Cursor). Use \"View JSON Snippet\" to configure manually."
+                    "No supported MCP client config files detected (Claude Code, Claude Desktop, Antigravity, Grok Build, Devin Desktop). Use \"View JSON Snippet\" to configure manually."
                 )
             }
             var updated = 0

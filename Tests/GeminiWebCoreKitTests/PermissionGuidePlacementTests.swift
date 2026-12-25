@@ -131,4 +131,23 @@ final class PermissionGuidePlacementTests: XCTestCase {
         XCTAssertEqual(PermissionGuidePlacement.needsOrdering(guide: 1, above: 2, frontToBack: [1, 2]), false)
         XCTAssertEqual(PermissionGuidePlacement.needsOrdering(guide: 2, above: 1, frontToBack: [1, 2]), true)
     }
+
+    func testSideDockedFramePlacesGuideBesideSettingsWithoutCoveringBottomButtons() {
+        let visible = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let size = CGSize(width: 324, height: 156)
+
+        // Centered Settings -> docks cleanly to right side with 14pt gap
+        let settings = CGRect(x: 300, y: 150, width: 700, height: 600)
+        let right = PermissionGuidePlacement.sideDockedFrame(settings: settings, visible: visible, size: size)
+        XCTAssertEqual(right.dockSide, "right")
+        XCTAssertEqual(right.frame.minX, settings.maxX + 14, accuracy: 0.001)
+        XCTAssertFalse(right.frame.intersects(settings))
+
+        // Settings pushed to right edge -> flips cleanly to left side
+        let rightEdgeSettings = CGRect(x: 720, y: 150, width: 700, height: 600)
+        let left = PermissionGuidePlacement.sideDockedFrame(settings: rightEdgeSettings, visible: visible, size: size)
+        XCTAssertEqual(left.dockSide, "left")
+        XCTAssertEqual(left.frame.maxX, rightEdgeSettings.minX - 14, accuracy: 0.001)
+        XCTAssertFalse(left.frame.intersects(rightEdgeSettings))
+    }
 }

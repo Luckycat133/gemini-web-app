@@ -19,7 +19,9 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
     private var returnApplication: NSRunningApplication?
     private var instructionLabel: NSTextField?
     private var failureLabel: NSTextField?
+    private var arrowView: NSImageView?
     private var appTile: DockedDraggableAppRow?
+    private var workspaceObserver: NSObjectProtocol?
     private var settingsWindowID: CGWindowID?
     private var dragging = false
     private var droppedWaitingGrant = false
@@ -53,7 +55,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         let appName = appURL.lastPathComponent
 
         let newPanel = DockedGuidePanel(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 126),
+            contentRect: NSRect(x: 0, y: 0, width: 320, height: 156),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -64,11 +66,11 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         newPanel.isOpaque = false
         newPanel.backgroundColor = .clear
         newPanel.hasShadow = true
-        newPanel.level = .normal
-        newPanel.isFloatingPanel = false
+        newPanel.level = .floating
+        newPanel.isFloatingPanel = true
         newPanel.hidesOnDeactivate = false
         newPanel.becomesKeyOnlyIfNeeded = true
-        newPanel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        newPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         newPanel.onDismiss = { [weak self] in
             self?.dismiss(activatePrevious: true)
         }
@@ -126,20 +128,25 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
             dragBegan: { [weak self, weak newPanel] in
                 guard let self, let newPanel, self.panel === newPanel else { return }
                 self.dragging = true
-                // Immediately hide the guide bar so it never blocks the System Settings drop target
-                newPanel.orderOut(nil)
+                // Fade out & pass mouse through WITHOUT calling orderOut (orderOut destroys the
+                // active NSDraggingSource host window on macOS and aborts/glitches the drop!).
+                newPanel.ignoresMouseEvents = true
+                newPanel.animator().alphaValue = 0.22
             },
             dragEnded: { [weak self, weak newPanel] operation in
                 guard let self, let newPanel, self.panel === newPanel else { return }
                 self.dragging = false
+                newPanel.ignoresMouseEvents = false
                 if operation.isEmpty {
-                    // Drag cancelled or missed — bring the bar right back
+                    // Drag cancelled or missed — bring the guide right back cleanly
                     self.droppedWaitingGrant = false
+                    newPanel.animator().alphaValue = 1.0
                     self.update()
                 } else {
-                    // Dropped cleanly — keep bar hidden while waiting for macOS TCC approval
+                    // Dropped cleanly — gently dim while waiting for macOS Touch ID / password approval
                     self.droppedWaitingGrant = true
                     self.dropStartedAt = Date()
+                    newPanel.animator().alphaValue = 0.65
                 }
             },
             reportFailure: { [weak self] in
@@ -190,11 +197,22 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         self.panel = newPanel
         self.instructionLabel = instruction
         self.failureLabel = failure
+        self.arrowView = arrow
         self.appTile = appTile
 
         update()
 
-        let pollTimer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+        workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.update()
+            }
+        }
+
+        let pollTimer = Timer(timeInterval: 0.16, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.update()
             }
@@ -219,6 +237,10 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
     private func dismiss(activatePrevious: Bool, cancelApprovalTask: Bool = true) {
         timer?.invalidate()
         timer = nil
+        if let workspaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(workspaceObserver)
+            self.workspaceObserver = nil
+        }
         if cancelApprovalTask {
             approvalTask?.cancel()
             approvalTask = nil
@@ -229,6 +251,7 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         panel = nil
         instructionLabel = nil
         failureLabel = nil
+        arrowView = nil
         appTile = nil
         settingsWindowID = nil
         dragging = false
@@ -311,6 +334,25 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
         }
 
         let settings = target?.frame
+        let hasAuthSheet = Self.hasAuthenticationSheet()
+        let frontBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        let ownBundle = Bundle.main.bundleIdentifier ?? ""
+        let inLaunchGrace = presentedAt.map { Date().timeIntervalSince($0) < 2.5 } ?? false
+        let settingsContextActive = hasAuthSheet
+            || inLaunchGrace
+            || frontBundle == "com.apple.systempreferences"
+            || (!ownBundle.isEmpty && frontBundle == ownBundle)
+            || frontBundle == "com.apple.SecurityAgent"
+            || frontBundle == "com.apple.LocalAuthentication.UIAgent"
+            || frontBundle == "com.apple.CoreServicesUIAgent"
+
+        guard settingsContextActive else {
+            if panel.isVisible {
+                panel.orderOut(nil)
+            }
+            return
+        }
+
         let screen = NSScreen.screens.max { left, right in
             let ref = settings ?? primary.frame
             let a = left.frame.intersection(ref)
@@ -318,34 +360,61 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
             return (a.isNull ? 0 : a.width * a.height) < (b.isNull ? 0 : b.width * b.height)
         } ?? primary
 
-        let width = min(600, max(360, (settings?.width ?? screen.visibleFrame.width) - 48), screen.visibleFrame.width - 24)
-        instructionLabel?.preferredMaxLayoutWidth = width - 122
+        let preferredWidth: CGFloat = 324
+        let width = min(preferredWidth, screen.visibleFrame.width - 24)
+        instructionLabel?.preferredMaxLayoutWidth = width - 110
         failureLabel?.preferredMaxLayoutWidth = width - 32
-        let headingHeight = max(32, instructionLabel?.fittingSize.height ?? 32)
+        let headingHeight = max(36, instructionLabel?.fittingSize.height ?? 36)
         let failureHeight = failureLabel?.isHidden == false ? 10 + (failureLabel?.fittingSize.height ?? 0) : 0
-        let height = max(124, ceil(headingHeight + 10 + 44 + 28 + failureHeight))
-        let frame = PermissionGuidePlacement.frame(
+        let height = max(136, ceil(headingHeight + 10 + 44 + 28 + failureHeight))
+        let placed = PermissionGuidePlacement.sideDockedFrame(
             settings: settings,
             visible: screen.visibleFrame,
             size: CGSize(width: width, height: height)
         )
+        let frame = placed.frame
+
+        let arrowSymbol: String
+        switch placed.dockSide {
+        case "right": arrowSymbol = "arrow.left"
+        case "left": arrowSymbol = "arrow.right"
+        default: arrowSymbol = "arrow.up"
+        }
+        arrowView?.image = NSImage(systemSymbolName: arrowSymbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 22, weight: .semibold))
+
+        // Yield below Touch ID / SecurityAgent auth dialogs while staying reliably above System Settings.
+        let desiredLevel: NSWindow.Level = hasAuthSheet ? .normal : .floating
+        if panel.level != desiredLevel {
+            panel.level = desiredLevel
+        }
 
         if panel.frame != frame {
             panel.setFrame(frame, display: true)
             panel.invalidateShadow()
         }
 
-        if let target {
-            if PermissionGuidePlacement.needsOrdering(
-                guide: CGWindowID(panel.windowNumber),
-                above: target.id,
-                frontToBack: snapshot.order
-            ) {
-                panel.order(.above, relativeTo: Int(target.id))
-            }
-        } else if !panel.isVisible {
+        if !panel.isVisible {
+            panel.alphaValue = droppedWaitingGrant ? 0.65 : 1.0
             panel.orderFrontRegardless()
+        } else if !droppedWaitingGrant && panel.alphaValue < 0.99 {
+            panel.alphaValue = 1.0
         }
+    }
+
+    private static func hasAuthenticationSheet() -> Bool {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+            return false
+        }
+        for w in windows {
+            let owner = (w[kCGWindowOwnerName as String] as? String) ?? ""
+            if owner.localizedCaseInsensitiveContains("SecurityAgent")
+                || owner.localizedCaseInsensitiveContains("LocalAuthentication")
+                || owner.localizedCaseInsensitiveContains("CoreServicesUIAgent") {
+                return true
+            }
+        }
+        return false
     }
 
     private func applyGuideStage(windowTitle: String?) {
@@ -408,17 +477,23 @@ final class PermissionGuideWindowController: NSObject, NSWindowDelegate {
     }
 
     private static func settingsWindows(primaryHeight: CGFloat) -> (targets: [(id: CGWindowID, frame: CGRect, title: String?)], order: [CGWindowID]) {
-        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first,
-              let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
+        guard let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
             return ([], [])
         }
-        let axTitle = focusedSettingsWindowTitle(pid: app.processIdentifier)
+        let settingsApp = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first
+        let settingsPID = settingsApp?.processIdentifier
+        let axTitle = settingsPID.flatMap { focusedSettingsWindowTitle(pid: $0) }
         let order = windows.compactMap { window -> CGWindowID? in
             guard (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0 else { return nil }
             return (window[kCGWindowNumber as String] as? NSNumber)?.uint32Value
         }
         let targets = windows.compactMap { window -> (id: CGWindowID, frame: CGRect, title: String?)? in
-            guard (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == app.processIdentifier,
+            let ownerPID = (window[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value
+            let ownerName = (window[kCGWindowOwnerName as String] as? String) ?? ""
+            let matchesPID = settingsPID != nil && ownerPID == settingsPID
+            let matchesName = ownerName == "System Settings" || ownerName == "System Preferences"
+                || ownerName == "系统设置" || ownerName == "系统偏好设置"
+            guard (matchesPID || matchesName),
                   (window[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
                   let id = window[kCGWindowNumber as String] as? NSNumber,
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],

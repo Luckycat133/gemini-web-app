@@ -156,6 +156,44 @@ public enum ApproverHostService {
         return proc.terminationStatus
     }
 
+    private final class SignalHandlerGuard: @unchecked Sendable {
+        static let shared = SignalHandlerGuard()
+        private let state = OSAllocatedUnfairLock(initialState: GuardState())
+
+        private struct GuardState: Sendable {
+            var activeCount = 0
+            var previousTermHandler: (@convention(c) (Int32) -> Void)?
+            var previousIntHandler: (@convention(c) (Int32) -> Void)?
+        }
+
+        func acquire() {
+            state.withLock { guardState in
+                if guardState.activeCount == 0 {
+                    guardState.previousTermHandler = signal(SIGTERM, SIG_IGN)
+                    guardState.previousIntHandler = signal(SIGINT, SIG_IGN)
+                }
+                guardState.activeCount += 1
+            }
+        }
+
+        func release() {
+            state.withLock { guardState in
+                guard guardState.activeCount > 0 else { return }
+                guardState.activeCount -= 1
+                if guardState.activeCount == 0 {
+                    if let prevTerm = guardState.previousTermHandler {
+                        _ = signal(SIGTERM, prevTerm)
+                    }
+                    if let prevInt = guardState.previousIntHandler {
+                        _ = signal(SIGINT, prevInt)
+                    }
+                    guardState.previousTermHandler = nil
+                    guardState.previousIntHandler = nil
+                }
+            }
+        }
+    }
+
     private struct SignalForwardingState: Sendable {
         private struct Target: Sendable {
             var pid: pid_t = 0
