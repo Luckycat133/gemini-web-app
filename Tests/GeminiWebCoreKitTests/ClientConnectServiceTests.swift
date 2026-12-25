@@ -208,6 +208,10 @@ struct ClientConnectServiceTests {
         try JSONSerialization.data(withJSONObject: remoteObj).write(to: settingsURL)
 
         let svc = ClientConnectService(homeDirectory: home)
+        let detectedRemote = svc.detectAll(baseURL: "http://127.0.0.1:18090")
+        let claudeRemote = try #require(detectedRemote.first(where: { $0.id == .claudeCode }))
+        #expect(claudeRemote.isConfigured == false)
+
         _ = try svc.remove(client: .claudeCode)
 
         let afterData = try Data(contentsOf: settingsURL)
@@ -215,6 +219,12 @@ struct ClientConnectServiceTests {
         let env = try #require(afterObj["env"] as? [String: Any])
         #expect(env["ANTHROPIC_BASE_URL"] as? String == "https://api.example.com")
         #expect(env["ANTHROPIC_API_KEY"] as? String == "sk-remote-secret")
+
+        // When Studio explicitly matches a custom non-loopback gatewayBaseURL, removal succeeds cleanly.
+        _ = try svc.remove(client: .claudeCode, baseURL: "https://api.example.com")
+        let afterExplicitData = try Data(contentsOf: settingsURL)
+        let afterExplicitObj = try #require(JSONSerialization.jsonObject(with: afterExplicitData) as? [String: Any])
+        #expect(afterExplicitObj["env"] == nil)
     }
 
     @Test
@@ -247,5 +257,13 @@ struct ClientConnectServiceTests {
 
         let summary = svc.endpointSummary(baseURL: "http://127.0.0.1:18090", liveModels: ["custom-model-a"])
         #expect(summary.models == ["custom-model-a"])
+
+        // CRLF line endings must terminate `//` JSONC comments cleanly (Swift treats `\r\n` as one Character).
+        let crlfJSONC = "{\r\n  // crlf comment\r\n  \"provider\": {\r\n    \"gemini-web\": {\r\n      \"options\": {\r\n        \"baseURL\": \"http://127.0.0.1:18090/v1\",\r\n      },\r\n    },\r\n  },\r\n}\r\n"
+        try crlfJSONC.write(to: opencodeURL, atomically: true, encoding: .utf8)
+        let detectedCRLF = svc.detectAll(baseURL: "http://127.0.0.1:18090")
+        let statusCRLF = try #require(detectedCRLF.first(where: { $0.id == .openCode }))
+        #expect(statusCRLF.isConfigured == true)
+        #expect(statusCRLF.matchesCurrentGateway == true)
     }
 }

@@ -7,6 +7,7 @@ extension ModuleManager {
             ("claude-code", "Claude Code", homeDirectory.appendingPathComponent(".claude.json")),
             ("claude-desktop", "Claude Desktop", homeDirectory.appendingPathComponent("Library/Application Support/Claude/claude_desktop_config.json")),
             ("antigravity", "Antigravity", homeDirectory.appendingPathComponent(".gemini/antigravity/mcp_config.json")),
+            // Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf) desktop builds inherit these official MCP JSON paths.
             ("grok-build", "Grok Build", homeDirectory.appendingPathComponent(".cursor/mcp.json")),
             ("devin-desktop", "Devin Desktop", homeDirectory.appendingPathComponent(".codeium/windsurf/mcp_config.json")),
         ]

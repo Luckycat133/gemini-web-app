@@ -9,8 +9,9 @@ extension AppStore {
                 let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                 return trimmed.hasPrefix("gemini-") ? trimmed : "gemini-4-\(trimmed)"
             }
-            let preferredOrder = ClientConnectService.defaultModels
-            liveModels = preferredOrder.filter { mapped.contains($0) } + mapped.filter { !preferredOrder.contains($0) }
+            // Keep canonical defaultModels visible even if GEMINI_PROCESS_SESSION_MODELS narrows PS transport.
+            let extra = mapped.filter { !ClientConnectService.defaultModels.contains($0) }
+            liveModels = ClientConnectService.defaultModels + extra
         } else {
             liveModels = []
         }
@@ -73,9 +74,10 @@ extension AppStore {
         defer { mutatingConnectClients.remove(client) }
 
         let svc = clientConnectService
+        let baseURL = gatewayBaseURL
         do {
             let message = try await Task.detached(priority: .userInitiated) {
-                try svc.remove(client: client)
+                try svc.remove(client: client, baseURL: baseURL)
             }.value
             lastBanner = message
             lastError = nil
