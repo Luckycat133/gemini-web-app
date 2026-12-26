@@ -25,7 +25,7 @@
 
 ## 为什么选择 Gemini Web Studio？
 
-| 核心能力 | Gemini Web Studio（`v0.4.6`） | 裸跑反代脚本 | 官方按量 API |
+| 核心能力 | Gemini Web Studio（`v0.5.3`） | 裸跑反代脚本 | 官方按量 API |
 | --- | :---: | :---: | :---: |
 | **API 费用** | **$0（复用现有 Gemini Web 订阅）** | $0 | 按 Token 计费 |
 | **IDE 一键配置（`.bak` 自动备份）** | **Codex · Claude Code · OpenCode · Zed** | 手改 JSON / TOML | 手动填 Key |

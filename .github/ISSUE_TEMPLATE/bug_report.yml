@@ -19,7 +19,7 @@ body:
     id: studio_version
     attributes:
       label: "Gemini Web Studio Version / Studio 版本"
-      placeholder: "e.g., v0.4.3 (Settings & Updates)"
+      placeholder: "e.g., v0.5.3 (Settings & Updates)"
     validations:
       required: true
   - type: dropdown
