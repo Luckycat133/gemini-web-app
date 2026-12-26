@@ -112,6 +112,13 @@ struct OverviewView: View {
                     }
 
                     Button {
+                        navigateTo(.connect)
+                    } label: {
+                        Label(lang.text(zh: "接入应用", en: "Connect Apps"), systemImage: "cable.connector")
+                    }
+                    .buttonStyle(.geminiTonal)
+
+                    Button {
                         Task { await store.testGatewayConnection(lang: lang) }
                     } label: {
                         if store.isTestingGateway {

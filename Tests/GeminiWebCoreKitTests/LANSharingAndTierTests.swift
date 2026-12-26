@@ -131,4 +131,41 @@ struct LANSharingAndTierTests {
         store.gatewayBaseURL = "http://127.0.0.1:18090"
         #expect(store.sanitizedDiagnosticsReport().contains("`127.0.0.1:18090`"))
     }
+
+    @Test
+    func usageCountersAndRequestRecordDecodeOptionalTTFTFields() throws {
+        let withTTFT = """
+        {
+          "requests_total":10,"requests_ok":10,"requests_failed":0,
+          "sticky_hits":4,"sticky_misses":6,"tool_calls_total":3,
+          "input_tokens_est":1000,"output_tokens_est":200,"cached_tokens_est":400,
+          "total_elapsed_ms":12000,"avg_latency_ms":1200,"avg_ttft_ms":850
+        }
+        """
+        let decodedWith = try JSONDecoder().decode(UsageCounters.self, from: Data(withTTFT.utf8))
+        #expect(decodedWith.avgTtftMs == 850)
+
+        let withoutTTFT = """
+        {
+          "requests_total":1,"requests_ok":1,"requests_failed":0,
+          "sticky_hits":0,"sticky_misses":1,"tool_calls_total":0,
+          "input_tokens_est":10,"output_tokens_est":5,"cached_tokens_est":0,
+          "total_elapsed_ms":500,"avg_latency_ms":500
+        }
+        """
+        let decodedWithout = try JSONDecoder().decode(UsageCounters.self, from: Data(withoutTTFT.utf8))
+        #expect(decodedWithout.avgTtftMs == nil)
+
+        let reqWithTTFT = """
+        {
+          "id":"req_1","timestamp":1700000000.0,"endpoint":"/v1/responses",
+          "model":"helium","thinking_level":"low","transport":"process_session",
+          "temporary":true,"sticky_hit":true,"tools_count":2,"tool_calls_count":1,
+          "input_tokens_est":500,"output_tokens_est":120,"cached_tokens_est":300,
+          "wait_ms":0,"elapsed_ms":2100,"ttft_ms":740,"status":"ok"
+        }
+        """
+        let reqDecoded = try JSONDecoder().decode(GatewayRequestRecord.self, from: Data(reqWithTTFT.utf8))
+        #expect(reqDecoded.ttftMs == 740)
+    }
 }

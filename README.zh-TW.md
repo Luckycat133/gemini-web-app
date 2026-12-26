@@ -2,29 +2,33 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
-**在 Claude Code、Codex、OpenCode 與 Grok Build 中直接使用您的 Gemini Web 訂閱 —— 純本機 `127.0.0.1` 執行，零官方 API 計費。**
+**在 Codex、Claude Code、OpenCode、Zed 與 Grok Build 中直接使用您的 Gemini Web 訂閱 —— 純本機 `127.0.0.1` 執行，零官方 API 計費。**
 
-**Gemini Web Studio**（`gemini-web-app`）是一款基於原生 macOS 14+ SwiftUI 打造的桌面控制中心與選單列應用程式，介面風格比照 Google 原生 macOS `Gemini.app`（GM3v13 淺色 / 深色設計語言）。在單一輕量視窗中統一管理本機 Anthropic + OpenAI 相容閘道（`gemini-web-gateway`）、MCP 服務（`gemini-web-mcp`）與原生 macOS 自動核准器（`gemini-auto-approver`）—— 支援即時並行/佇列排程、工作階段黏性快取、一鍵重新整理 Chrome Cookie、macOS 兩步驟權限引導、6 國語言自動跟隨系統，以及 SHA-256 驗證熱更新。
+**Gemini Web Studio**（`gemini-web-app`）是一款基於原生 macOS 14+ Universal（Apple Silicon + Intel 通用）SwiftUI 打造的桌面控制中心與選單列應用程式，介面風格比照 Google 原生 macOS `Gemini.app`（GM3v13 淺色 / 深色設計語言）。在單一輕量視窗中統一管理本機 Anthropic + OpenAI / Responses 相容閘道（`gemini-web-gateway`）、MCP 服務（`gemini-web-mcp`）與原生 macOS 自動核准器 —— 支援一鍵設定主流 IDE、即時 TTFT 與並行排程、工作階段黏性快取、區域網路多裝置共用、一鍵重新整理 Chrome Cookie、macOS 兩步驟權限引導、6 國語言自動跟隨系統，以及 SHA-256 驗證熱更新。
 
 > [!NOTE]
 > **非官方與純本機聲明：** 本生態僅在 `127.0.0.1` 本機透過您已登入的瀏覽器工作階段與消費者版 Gemini Web 介面互動，零遙測上傳。本專案為非官方社群工程，與 Google 無關，可能受 Google 服務條款（ToS）或上游變更影響；正式環境或合規工作負載請使用官方 Gemini / Vertex AI API。
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.4 淺色與深色介面" src="docs/assets/studio-light.png">
-</picture>
+<p align="center">
+  <img alt="Gemini Web Studio 26 秒快速演示" src="docs/assets/demo.webp" width="840">
+</p>
 
-| 淺色模式（Gemini.app 極簡留白） | 深色模式（GM3v13 黑曜石 + 極光） | 原生選單列彈出面板 |
-| :---: | :---: | :---: |
-| ![淺色模式](docs/assets/studio-light.png) | ![深色模式](docs/assets/studio-dark.png) | <img alt="原生選單列彈出面板（深色）" src="docs/assets/studio-menubar-dark.png" width="240"> |
+| 淺色模式（Gemini.app 極簡留白） | 深色模式（GM3v13 黑曜石 + 極光） | 一鍵接入（Codex · Claude · OpenCode · Zed） | 原生選單列 |
+| :---: | :---: | :---: | :---: |
+| ![淺色模式](docs/assets/studio-light.png) | ![深色模式](docs/assets/studio-dark.png) | ![一鍵接入](docs/assets/studio-connect-dark.png) | <img alt="原生選單列彈出面板（深色）" src="docs/assets/studio-menubar-dark.png" width="210"> |
 
-## 一行指令安裝或升級（macOS Apple Silicon）
+## 一行指令安裝或升級（macOS 14+ Universal：Apple Silicon & Intel）
 
-前往 [**GitHub Releases（`.dmg` / `.zip` + `SHA256SUMS.txt`）**](https://github.com/Luckycat133/gemini-web-app/releases/latest) 直接下載，或在終端機中一行指令完成下載、SHA-256 驗證並安裝/升級至 `~/Applications`：
+透過 **Homebrew Cask** 安裝：
 
 ```bash
-bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl -fsSL https://api.github.com/repos/Luckycat133/gemini-web-app/releases/latest); Z=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+-macos-arm64\.zip" | head -n1); S=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+/SHA256SUMS\.txt" | head -n1); N=$(basename "$Z"); curl -fSL "$Z" -o "$T/$N" && curl -fsSL "$S" -o "$T/SHA256SUMS.txt"; (cd "$T" && grep -F "$N" SHA256SUMS.txt | shasum -a 256 -c -); ditto -x -k "$T/$N" "$T/app"; mkdir -p "$HOME/Applications"; rm -rf "$HOME/Applications/Gemini Web Studio.app" && mv "$T/app/Gemini Web Studio.app" "$HOME/Applications/"; open "$HOME/Applications/Gemini Web Studio.app"'
+brew install --cask luckycat133/tap/gemini-web-studio
+```
+
+或前往 [**GitHub Releases（`.dmg` / `.zip` + `SHA256SUMS.txt`）**](https://github.com/Luckycat133/gemini-web-app/releases/latest) 直接下載，或在終端機一行指令完成 SHA-256 驗證與安裝升級：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Luckycat133/gemini-web-app/main/scripts/install.sh | bash
 ```
 
 安裝完成後，即可在 **設定與更新** 頁面使用內建的 **一鍵 SHA-256 驗證熱更新**。

@@ -2,29 +2,33 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [繁體中文](README.zh-TW.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Español](README.es.md)
 
-**보유 중인 Gemini Web 구독을 Claude Code, Codex, OpenCode, Grok Build에서 바로 사용하세요 — `127.0.0.1` 로컬 실행, 공식 API 과금 없음.**
+**보유 중인 Gemini Web 구독을 Codex, Claude Code, OpenCode, Zed, Grok Build에서 바로 사용하세요 — `127.0.0.1` 로컬 실행, 공식 API 과금 없음.**
 
-**Gemini Web Studio**(`gemini-web-app`)는 Google의 네이티브 macOS `Gemini.app`(GM3v13 라이트/다크) 디자인 언어를 따르는 macOS 14+ 네이티브 SwiftUI 제어 허브 및 메뉴 막대 앱입니다. 가벼운 창 하나에서 로컬 Anthropic + OpenAI 호환 게이트웨이(`gemini-web-gateway`), MCP 서버(`gemini-web-mcp`), 네이티브 macOS 자동 승인기(`gemini-auto-approver`)를 통합 관리하며, 실시간 동시성/큐 제어, 고정 세션 캐시, 원클릭 Chrome 쿠키 새로고침, 2단계 macOS 권한 가이드, 6개 언어 시스템 자동 감지, SHA-256 검증 핫 업데이트를 제공합니다.
+**Gemini Web Studio**(`gemini-web-app`)는 Google의 네이티브 macOS `Gemini.app`(GM3v13 라이트/다크) 디자인 언어를 따르는 macOS 14+ Universal(Apple Silicon + Intel) SwiftUI 제어 허브 및 메뉴 막대 앱입니다. 가벼운 창 하나에서 로컬 Anthropic + OpenAI / Responses 호환 게이트웨이(`gemini-web-gateway`), MCP 서버(`gemini-web-mcp`), 네이티브 macOS 자동 승인기를 통합 관리하며, 원클릭 IDE 설정, 실시간 TTFT 및 동시성/큐 제어, 고정 세션 캐시, LAN 멀티 디바이스 공유, 원클릭 Chrome 쿠키 새로고침, 2단계 macOS 권한 가이드, 6개 언어 자동 감지, SHA-256 검증 핫 업데이트를 제공합니다.
 
 > [!NOTE]
 > **비공식·로컬 전용 안내:** 본 생태계는 `127.0.0.1` 로컬 환경에서 사용자 본인이 로그인한 브라우저 세션을 통해 일반 소비자용 Gemini Web과 상호작용하며 원격 측정을 전송하지 않습니다. Google과 무관한 비공식 커뮤니티 프로젝트이며 Google 이용약관(ToS) 또는 업스트림 변경의 영향을 받을 수 있습니다. 프로덕션이나 약관 준수가 필요한 환경에서는 공식 Gemini / Vertex AI API를 사용하세요.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/studio-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/studio-light.png">
-  <img alt="Gemini Web Studio v0.4.4 라이트 및 다크 UI" src="docs/assets/studio-light.png">
-</picture>
+<p align="center">
+  <img alt="Gemini Web Studio 26초 데모" src="docs/assets/demo.webp" width="840">
+</p>
 
-| 라이트 모드 (Gemini.app 모노크롬) | 다크 모드 (GM3v13 옵시디언 + 오로라) | 네이티브 메뉴 막대 팝오버 |
-| :---: | :---: | :---: |
-| ![라이트 모드](docs/assets/studio-light.png) | ![다크 모드](docs/assets/studio-dark.png) | <img alt="네이티브 메뉴 막대 팝오버(다크)" src="docs/assets/studio-menubar-dark.png" width="240"> |
+| 라이트 모드 (Gemini.app 모노크롬) | 다크 모드 (GM3v13 옵시디언 + 오로라) | 원클릭 연결 (Codex · Claude · OpenCode · Zed) | 네이티브 메뉴 막대 |
+| :---: | :---: | :---: | :---: |
+| ![라이트 모드](docs/assets/studio-light.png) | ![다크 모드](docs/assets/studio-dark.png) | ![원클릭 연결](docs/assets/studio-connect-dark.png) | <img alt="네이티브 메뉴 막대 팝오버(다크)" src="docs/assets/studio-menubar-dark.png" width="210"> |
 
-## 한 줄 명령으로 설치 또는 업그레이드 (macOS Apple Silicon)
+## 한 줄 명령으로 설치 또는 업그레이드 (macOS 14+ Universal: Apple Silicon & Intel)
 
-[**GitHub Releases(`.dmg` / `.zip` + `SHA256SUMS.txt`)**](https://github.com/Luckycat133/gemini-web-app/releases/latest)에서 직접 다운로드하거나 터미널 한 줄 명령으로 SHA-256 검증 후 `~/Applications`에 설치/업그레이드하세요:
+**Homebrew Cask**로 설치:
 
 ```bash
-bash -c 'set -euo pipefail; T=$(mktemp -d); trap "rm -rf \"$T\"" EXIT; J=$(curl -fsSL https://api.github.com/repos/Luckycat133/gemini-web-app/releases/latest); Z=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+-macos-arm64\.zip" | head -n1); S=$(printf "%s" "$J" | grep -oE "https://github\.com/Luckycat133/gemini-web-app/releases/download/[^\"]+/SHA256SUMS\.txt" | head -n1); N=$(basename "$Z"); curl -fSL "$Z" -o "$T/$N" && curl -fsSL "$S" -o "$T/SHA256SUMS.txt"; (cd "$T" && grep -F "$N" SHA256SUMS.txt | shasum -a 256 -c -); ditto -x -k "$T/$N" "$T/app"; mkdir -p "$HOME/Applications"; rm -rf "$HOME/Applications/Gemini Web Studio.app" && mv "$T/app/Gemini Web Studio.app" "$HOME/Applications/"; open "$HOME/Applications/Gemini Web Studio.app"'
+brew install --cask luckycat133/tap/gemini-web-studio
+```
+
+또는 [**GitHub Releases(`.dmg` / `.zip` + `SHA256SUMS.txt`)**](https://github.com/Luckycat133/gemini-web-app/releases/latest)에서 직접 다운로드하거나 한 줄 명령으로 SHA-256 검증 설치/업그레이드하세요:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Luckycat133/gemini-web-app/main/scripts/install.sh | bash
 ```
 
 설치 후에는 **설정 및 업데이트**에서 내장 **원클릭 SHA-256 검증 핫 업데이트**를 이용할 수 있습니다.
