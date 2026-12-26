@@ -171,24 +171,31 @@ public struct ClientConnectService: Sendable {
 
     // MARK: - Codex (~/.codex/config.toml)
 
+    private func codexProfileURL() -> URL {
+        homeDirectory.appendingPathComponent(".codex/gemini-web.config.toml")
+    }
+
     private func codexSnippet(root: String, apiKey: String, model: String) -> String {
         let escapedURL = Self.escapeTOML("\(root)/v1")
-        let escapedModel = Self.escapeTOML(model)
+        let escapedCatalogURL = Self.escapeTOML("\(root)/v1/codex/models")
         var providerLines = [
             "[model_providers.gemini-web]",
             #"name = "Gemini Web Studio""#,
             #"base_url = "\#(escapedURL)""#,
             #"wire_api = "responses""#,
+            #"model_catalog_url = "\#(escapedCatalogURL)""#,
             "requires_openai_auth = false",
         ]
         if let customKey = explicitCustomAPIKey(apiKey) {
             let escapedKey = Self.escapeTOML(customKey)
             providerLines.append(#"http_headers = { "Authorization" = "Bearer \#(escapedKey)" }"#)
         }
-        return """
-        \(providerLines.joined(separator: "\n"))
+        return providerLines.joined(separator: "\n")
+    }
 
-        [profiles.gemini-web]
+    private func codexProfileContent(model: String) -> String {
+        let escapedModel = Self.escapeTOML(model)
+        return """
         model_provider = "gemini-web"
         model = "\(escapedModel)"
         """
@@ -251,12 +258,20 @@ public struct ClientConnectService: Sendable {
         let block = codexSnippet(root: root, apiKey: apiKey, model: model)
         let finalContent = updated.isEmpty ? "\(block)\n" : "\(updated)\n\n\(block)\n"
         try writeAtomically(finalContent, to: url)
-        return "Configured Codex provider & profile in \(url.path) (run: codex -p gemini-web)."
+        let profileURL = codexProfileURL()
+        try writeAtomically("\(codexProfileContent(model: model))\n", to: profileURL)
+        return "Configured Codex provider in \(url.path) and profile in \(profileURL.path) (run: codex -p gemini-web)."
     }
 
     private func removeCodex() throws -> String {
         let url = configFileURL(for: .codex)!
+        let profileURL = codexProfileURL()
+        let hasProfileFile = FileManager.default.fileExists(atPath: profileURL.path)
         guard FileManager.default.fileExists(atPath: url.path) else {
+            if hasProfileFile {
+                try FileManager.default.removeItem(at: profileURL)
+                return "Removed Codex profile at \(profileURL.path)."
+            }
             return "No Codex config found at \(url.path)."
         }
         let existing: String
@@ -270,16 +285,21 @@ public struct ClientConnectService: Sendable {
 
         let hadProvider = Self.extractTOMLSectionBody(from: existing, table: "model_providers", key: "gemini-web") != nil
         let hadProfile = Self.extractTOMLSectionBody(from: existing, table: "profiles", key: "gemini-web") != nil
-        guard hadProvider || hadProfile else {
+        guard hadProvider || hadProfile || hasProfileFile else {
             return "No gemini-web provider found in Codex config."
         }
 
-        try createBackupOnce(for: url)
-        var updated = Self.removeTOMLSection(from: existing, table: "model_providers", key: "gemini-web")
-        updated = Self.removeTOMLSection(from: updated, table: "profiles", key: "gemini-web")
-        let trimmed = updated.trimmingCharacters(in: .newlines)
-        let finalContent = trimmed.isEmpty ? "" : "\(trimmed)\n"
-        try writeAtomically(finalContent, to: url)
+        if hadProvider || hadProfile {
+            try createBackupOnce(for: url)
+            var updated = Self.removeTOMLSection(from: existing, table: "model_providers", key: "gemini-web")
+            updated = Self.removeTOMLSection(from: updated, table: "profiles", key: "gemini-web")
+            let trimmed = updated.trimmingCharacters(in: .newlines)
+            let finalContent = trimmed.isEmpty ? "" : "\(trimmed)\n"
+            try writeAtomically(finalContent, to: url)
+        }
+        if hasProfileFile {
+            try FileManager.default.removeItem(at: profileURL)
+        }
         return "Removed gemini-web provider from Codex config."
     }
 

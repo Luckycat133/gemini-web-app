@@ -369,10 +369,10 @@ struct ApproverHostServiceTests {
                 lock.lock()
                 defer { lock.unlock() }
                 calls.append(args)
-                if args.first == "bootstrap", let path = args.last, path.contains("cookie-refresh") {
+                if args.first == "bootstrap", let path = args.last, path.hasSuffix("com.gemini-web-mcp.cookie-refresh.plist") {
                     cookieRefreshLoaded = true
                 }
-                if args.first == "bootout", let target = args.last, target.contains("cookie-refresh") {
+                if args.first == "bootout", let target = args.last, target.hasSuffix("com.gemini-web-mcp.cookie-refresh") {
                     cookieRefreshLoaded = false
                 }
             }

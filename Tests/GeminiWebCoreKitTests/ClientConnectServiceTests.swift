@@ -51,13 +51,20 @@ struct ClientConnectServiceTests {
         #expect(updated.contains("[model_providers.gemini-web]"))
         #expect(updated.contains(#"base_url = "http://127.0.0.1:18090/v1""#))
         #expect(updated.contains(#"wire_api = "responses""#))
-        #expect(updated.contains("[profiles.gemini-web]"))
-        #expect(updated.contains(#"model = "gemini-4-helium""#))
+        #expect(updated.contains(#"model_catalog_url = "http://127.0.0.1:18090/v1/codex/models""#))
+        #expect(!updated.contains("[profiles.gemini-web]"))
+
+        let profileURL = codexDir.appendingPathComponent("gemini-web.config.toml")
+        #expect(FileManager.default.fileExists(atPath: profileURL.path))
+        let profileText = try String(contentsOf: profileURL, encoding: .utf8)
+        #expect(profileText.contains(#"model_provider = "gemini-web""#))
+        #expect(profileText.contains(#"model = "gemini-4-helium""#))
 
         _ = try svc.remove(client: .codex)
         let removed = try String(contentsOf: configURL, encoding: .utf8)
         #expect(!removed.contains("[model_providers.gemini-web]"))
         #expect(!removed.contains("[profiles.gemini-web]"))
+        #expect(!FileManager.default.fileExists(atPath: profileURL.path))
         #expect(removed.contains(#"["desktop"]"#))
         #expect(removed.contains("[[skills.config]]"))
     }
