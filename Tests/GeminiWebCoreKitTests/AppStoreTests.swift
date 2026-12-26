@@ -763,6 +763,43 @@ final class AppStoreTests: XCTestCase {
         await store.refreshFastTelemetry()
         XCTAssertNil(store.requestsError)
     }
+
+    @MainActor
+    func testInitAutoLoadsNonEmptyLANAPIKeyFromInjectedHome() async throws {
+        let tempHome = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gemini-studio-appstore-lan-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: tempHome) }
+        let launchAgentsDir = tempHome.appendingPathComponent("Library/LaunchAgents", isDirectory: true)
+        let binDir = tempHome.appendingPathComponent("bin", isDirectory: true)
+        try FileManager.default.createDirectory(at: launchAgentsDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+
+        let mgr = ModuleManager(
+            homeDirectory: tempHome,
+            launchAgentsDirectory: launchAgentsDir,
+            binDirectory: binDir,
+            uid: 501,
+            retryBackoffMilliseconds: 1
+        ) { _, _ in
+            CommandOutput(exitCode: 0, stdout: "", stderr: "")
+        }
+        let apiPlist = try XCTUnwrap(mgr.plistURL(for: .api))
+        try mgr.writeLaunchAgentPlist(for: .api, to: apiPlist)
+        let lanService = LANSharingService(homeDirectory: tempHome, plistURL: apiPlist)
+        _ = try await lanService.setLANSharing(
+            enabled: true,
+            customAPIKey: "lan-secret-key-123",
+            requireAPIKey: true,
+            restartAgent: false
+        )
+
+        let suiteName = "gemini-studio-test-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = AppStore(moduleManager: mgr, userDefaults: defaults)
+        XCTAssertEqual(store.apiKey, "lan-secret-key-123")
+    }
 }
 
 private final class AppStoreMockLaunchAtLoginController: LaunchAtLoginControlling, @unchecked Sendable {

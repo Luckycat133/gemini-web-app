@@ -250,8 +250,6 @@ public struct ClientConnectService: Sendable {
 
     private func codexSnippet(root: String, apiKey: String, model: String) -> String {
         let escapedURL = Self.escapeTOML("\(root)/v1")
-        let escapedModel = Self.escapeTOML(model)
-        let catalogPath = Self.escapeTOML(codexModelCatalogURL().path)
         var providerLines = [
             "[model_providers.gemini-web]",
             #"name = "Gemini Web Studio""#,
@@ -263,14 +261,7 @@ public struct ClientConnectService: Sendable {
             let escapedKey = Self.escapeTOML(customKey)
             providerLines.append("http_headers = { \"Authorization\" = \"Bearer \(escapedKey)\" }")
         }
-        return """
-        \(providerLines.joined(separator: "\n"))
-
-        [profiles.gemini-web]
-        model_provider = "gemini-web"
-        model = "\(escapedModel)"
-        model_catalog_json = "\(catalogPath)"
-        """
+        return providerLines.joined(separator: "\n")
     }
 
     private func detectCodex(root: String, apiKey: String, model: String) -> ConnectClientStatus {

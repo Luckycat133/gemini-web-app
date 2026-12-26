@@ -196,7 +196,7 @@ extension ModuleManager {
             env["GEMINI_AUTO_REFRESH"] = env["GEMINI_AUTO_REFRESH"] ?? "true"
             env["GEMINI_BROWSER_AUTO_LOAD"] = env["GEMINI_BROWSER_AUTO_LOAD"] ?? "true"
             env["GEMINI_CHAT_RETENTION_SECONDS"] = env["GEMINI_CHAT_RETENTION_SECONDS"] ?? "0"
-            env["GEMINI_API_UPSTREAM_TIMEOUT"] = env["GEMINI_API_UPSTREAM_TIMEOUT"] ?? "180"
+            env["GEMINI_API_UPSTREAM_TIMEOUT"] = env["GEMINI_API_UPSTREAM_TIMEOUT"] ?? "0"
             env["GEMINI_TASK_PREFER_CONVERSATION_ALLOW"] = env["GEMINI_TASK_PREFER_CONVERSATION_ALLOW"] ?? "true"
             env["GEMINI_TASK_MAC_APP_APPROVALS"] = approverInstalled ? "false" : "true"
             env["GEMINI_COOKIE_PATH"] = env["GEMINI_COOKIE_PATH"] ?? homeDirectory.appendingPathComponent(".local/state/gemini-web-mcp/cookies").path

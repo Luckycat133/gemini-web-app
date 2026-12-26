@@ -519,6 +519,35 @@ final class ModuleManagerTests: XCTestCase {
         XCTAssertEqual(dict["ProgramArguments"] as? [String], [studioExec.path, "--once"])
     }
 
+    func testGatewayLaunchAgentDefaultsUpstreamTimeoutToZeroAndPreservesExisting() throws {
+        let mgr = ModuleManager(
+            homeDirectory: tempHome,
+            launchAgentsDirectory: launchAgentsDir,
+            binDirectory: binDir,
+            uid: 501,
+            retryBackoffMilliseconds: 1
+        ) { _, _ in
+            CommandOutput(exitCode: 0, stdout: "", stderr: "")
+        }
+        let apiPlist = try XCTUnwrap(mgr.plistURL(for: .api))
+        try mgr.writeLaunchAgentPlist(for: .api, to: apiPlist)
+        let dict = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: apiPlist), format: nil) as? [String: Any])
+        let env = try XCTUnwrap(dict["EnvironmentVariables"] as? [String: String])
+        XCTAssertEqual(env["GEMINI_API_UPSTREAM_TIMEOUT"], "0")
+
+        var customDict = dict
+        var customEnv = env
+        customEnv["GEMINI_API_UPSTREAM_TIMEOUT"] = "45"
+        customDict["EnvironmentVariables"] = customEnv
+        let customData = try PropertyListSerialization.data(fromPropertyList: customDict, format: .xml, options: 0)
+        try customData.write(to: apiPlist)
+
+        try mgr.writeLaunchAgentPlist(for: .api, to: apiPlist)
+        let preservedDict = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: apiPlist), format: nil) as? [String: Any])
+        let preservedEnv = try XCTUnwrap(preservedDict["EnvironmentVariables"] as? [String: String])
+        XCTAssertEqual(preservedEnv["GEMINI_API_UPSTREAM_TIMEOUT"], "45")
+    }
+
     func testRunProcessEscalatesToSIGKILLOnTimeout() async {
         let start = Date()
         let out = await ModuleManager.runProcess(
