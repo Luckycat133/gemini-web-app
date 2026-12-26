@@ -116,7 +116,7 @@ public struct LANSharingService: Sendable {
         dict["EnvironmentVariables"] = env
 
         let updatedData = try PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
-        try updatedData.write(to: plistURL, options: [.atomic])
+        try SecureFileIO.writeAtomicPrivateFile(updatedData, to: plistURL)
 
         if restartAgent {
             try await reloadGatewayLaunchAgent()

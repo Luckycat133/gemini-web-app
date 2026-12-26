@@ -9,9 +9,18 @@ struct PermissionsView: View {
     @Environment(\.studioLang) private var lang
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if !embedded {
+        if embedded {
+            permissionsContent
+        } else {
+            ScrollView {
+                permissionsContent
+            }
+        }
+    }
+
+    private var permissionsContent: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            if !embedded {
                 GeminiPageHeader(
                     title: lang.text(zh: "授权与凭据", en: "Auth & Access"),
                     subtitle: lang.text(
@@ -19,17 +28,15 @@ struct PermissionsView: View {
                         en: "macOS system permissions, native auto-approver hosting, and Chrome session cookie credentials."
                     )
                 )
-
-                }
-
-                macOSPermissionsOverviewCard
-                cookieAuthCard
             }
-            .frame(maxWidth: 860, alignment: .leading)
-            .padding(.horizontal, embedded ? 0 : 28)
-            .padding(.top, embedded ? 0 : 8)
-            .padding(.bottom, 32)
+
+            macOSPermissionsOverviewCard
+            cookieAuthCard
         }
+        .frame(maxWidth: 860, alignment: .leading)
+        .padding(.horizontal, embedded ? 0 : 28)
+        .padding(.top, embedded ? 0 : 8)
+        .padding(.bottom, embedded ? 0 : 32)
     }
 
     private var macOSPermissionsOverviewCard: some View {

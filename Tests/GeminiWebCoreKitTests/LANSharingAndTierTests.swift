@@ -63,6 +63,10 @@ struct LANSharingAndTierTests {
         let env = try #require(dict["EnvironmentVariables"] as? [String: String])
         #expect(env["EXISTING_FLAG"] == "keep")
         #expect(env["GEMINI_GATEWAY_API_KEY"] == enabled.apiKey)
+
+        let attrs = try FileManager.default.attributesOfItem(atPath: plistURL.path)
+        let perms = (attrs[.posixPermissions] as? NSNumber)?.intValue
+        #expect(perms == 0o600)
     }
 
     @Test

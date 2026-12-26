@@ -69,7 +69,7 @@ public final class AppStore {
 
     public var studioAppVersion: String {
         (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
-            .flatMap { $0.isEmpty ? nil : $0 } ?? "0.5.1"
+            .flatMap { $0.isEmpty ? nil : $0 } ?? "0.5.2"
     }
 
     public var gatewayVersion: String? {

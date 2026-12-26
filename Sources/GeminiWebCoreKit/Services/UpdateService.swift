@@ -175,7 +175,7 @@ public final class UpdateService: Sendable {
         }
         let studioVersion = (Bundle.main.bundleIdentifier == Self.expectedBundleID
             ? (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
-            : nil) ?? "0.5.1"
+            : nil) ?? "0.5.2"
         req.setValue("GeminiWebStudio/\(studioVersion)", forHTTPHeaderField: "User-Agent")
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
@@ -338,7 +338,7 @@ public final class UpdateService: Sendable {
                !bundleVer.isEmpty {
                 return bundleVer
             }
-            return "0.5.1"
+            return "0.5.2"
         }()
         let signing = await inspectSigning()
         let buildCommit = embeddedBuildCommit()

@@ -242,7 +242,7 @@ struct SettingsView: View {
            !bundleVer.isEmpty {
             return bundleVer
         }
-        return "0.5.1"
+        return store.studioAppVersion
     }
 
     private var connectionCard: some View {

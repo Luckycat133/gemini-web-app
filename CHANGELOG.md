@@ -5,6 +5,14 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.2] - 2026-12-26
+
+### Fixed
+- Avoid nested vertical `ScrollView` inside `SettingsView` when `PermissionsView` is rendered with `embedded == true`.
+- Enforce `0600` private permissions and symlink protection (`O_NOFOLLOW`) on `LANSharingService` plist writes via `SecureFileIO.writeAtomicPrivateFile`.
+- Sync `ConnectView` LAN sharing draft controls on external `store.lanSharingEnabled` / `store.apiKey` updates when there are no pending local edits.
+- Use `store.studioAppVersion` as the version fallback in `SettingsView` and bump version defaults to `0.5.2`.
+
 ## [0.5.1] - 2026-12-26
 
 ### Changed

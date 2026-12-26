@@ -15,6 +15,8 @@ struct ConnectView: View {
     @State private var draftRequireAPIKey: Bool = false
     @State private var draftLANKey: String = ""
     @State private var didSyncLANDraft: Bool = false
+    @State private var lastSyncedLANEnabled: Bool = false
+    @State private var lastSyncedLANKey: String = ""
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) private var lang
@@ -49,15 +51,20 @@ struct ConnectView: View {
         .onChange(of: store.gatewayBaseURL) { _, _ in
             Task { await store.refreshClientConnections() }
         }
-        .onChange(of: store.apiKey) { _, _ in
+        .onChange(of: store.apiKey) { _, newValue in
             Task { await store.refreshClientConnections() }
-            if !didSyncLANDraft || draftLANKey.isEmpty {
-                draftLANKey = store.apiKey
+            let trimmedNew = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !didSyncLANDraft || draftLANKey == lastSyncedLANKey {
+                draftLANKey = trimmedNew
+                draftRequireAPIKey = !trimmedNew.isEmpty
+                lastSyncedLANKey = trimmedNew
+                didSyncLANDraft = true
             }
         }
         .onChange(of: store.lanSharingEnabled) { _, newValue in
-            if !didSyncLANDraft {
+            if !didSyncLANDraft || draftLANEnabled == lastSyncedLANEnabled {
                 draftLANEnabled = newValue
+                lastSyncedLANEnabled = newValue
                 didSyncLANDraft = true
             }
         }
@@ -65,10 +72,13 @@ struct ConnectView: View {
 
     private func syncLANDraftFromStore(force: Bool = false) {
         guard force || !didSyncLANDraft else { return }
-        draftLANEnabled = store.lanSharingEnabled
+        let enabled = store.lanSharingEnabled
         let currentKey = store.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        draftLANEnabled = enabled
         draftLANKey = currentKey
         draftRequireAPIKey = !currentKey.isEmpty
+        lastSyncedLANEnabled = enabled
+        lastSyncedLANKey = currentKey
         didSyncLANDraft = true
     }
 
