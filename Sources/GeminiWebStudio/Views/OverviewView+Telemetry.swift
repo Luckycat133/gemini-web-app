@@ -27,9 +27,14 @@ extension OverviewView {
                         }
                     }
                     HStack(spacing: 6) {
-                        if let rem = bucket.remaining, let lim = bucket.limit {
-                            Text("\(Formatters.tokens(rem)) / \(Formatters.tokens(lim))")
-                                .font(.system(size: 13.5, weight: .medium))
+                        let remPct: Double? = {
+                            if let pct = bucket.usagePercentage { return max(0, min(100, 100.0 - pct)) }
+                            if let rem = bucket.remaining, let lim = bucket.limit, lim > 0 { return max(0, min(100, Double(rem) / Double(lim) * 100.0)) }
+                            return nil
+                        }()
+                        if let remPct {
+                            Text(lang.text(zh: "剩余 \(Int(remPct.rounded()))%", en: "\(Int(remPct.rounded()))% left"))
+                                .font(.system(size: 13.5, weight: .semibold))
                                 .monospacedDigit()
                                 .foregroundStyle(palette.textPrimary)
                         } else if let rem = bucket.remaining {
@@ -40,10 +45,25 @@ extension OverviewView {
                         }
                         Spacer()
                         if let reset = bucket.resetAt, !reset.isEmpty {
-                            Text(Formatters.shortReset(reset))
+                            Text(lang.text(zh: "重置 \(Formatters.shortReset(reset))", en: "Reset \(Formatters.shortReset(reset))"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(palette.textTertiary)
                         }
+                    }
+                    if let pct = bucket.usagePercentage {
+                        let fraction = max(0, min(1, 1.0 - (pct / 100.0)))
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(palette.dividerSubtle)
+                                Capsule()
+                                    .fill(pct > 85 ? palette.warning : palette.blue)
+                                    .frame(width: geo.size.width * fraction)
+                            }
+                        }
+                        .frame(height: 3)
+                        Text(lang.text(zh: String(format: "已用 %.0f%%", pct), en: String(format: "%.0f%% used", pct)))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(palette.textTertiary)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -69,14 +89,20 @@ extension OverviewView {
                 en: "In-memory session counters with zero prompt or cookie logging"
             ),
             trailing: {
-                if let totals = store.stats?.totals {
-                    StatusBadge(
-                        text: lang.text(
-                            zh: "\(totals.requestsTotal) 次请求 · 均值 \(Formatters.duration(ms: totals.avgLatencyMs))",
-                            en: "\(totals.requestsTotal) req · avg \(Formatters.duration(ms: totals.avgLatencyMs))"
-                        ),
-                        tone: .neutral
-                    )
+                HStack(spacing: 8) {
+                    if let totals = store.stats?.totals {
+                        StatusBadge(
+                            text: lang.text(
+                                zh: "\(totals.requestsTotal) 次请求 · 均值 \(Formatters.duration(ms: totals.avgLatencyMs))",
+                                en: "\(totals.requestsTotal) req · avg \(Formatters.duration(ms: totals.avgLatencyMs))"
+                            ),
+                            tone: .neutral
+                        )
+                    }
+                    Button(lang.text(zh: "查看请求记录", en: "View Requests")) {
+                        navigateTo(.requests)
+                    }
+                    .buttonStyle(.geminiGhost)
                 }
             }
         ) {

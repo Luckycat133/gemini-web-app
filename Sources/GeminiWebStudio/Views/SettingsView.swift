@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var draftBaseURL: String = ""
     @State private var draftAPIKey: String = ""
     @State private var copiedSigningCmd: Bool = false
+    @State private var showLanguagePopover: Bool = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) private var lang
 
@@ -32,9 +33,9 @@ struct SettingsView: View {
                 )
 
                 appearanceLanguageCard
-                connectionCard
                 appUpdatesCard
-                startupCard
+                connectionCard
+                diagnosticsCard
             }
             .padding(.horizontal, 28)
             .padding(.top, 8)
@@ -52,7 +53,7 @@ struct SettingsView: View {
         return SectionCard(
             title: lang.text(zh: "外观与语言", en: "Appearance & Language"),
             subtitle: lang.text(
-                zh: "切换浅色/深色主题与中英文界面，实时生效且无需重启。",
+                zh: "切换浅色/深色主题与界面语言，实时生效且无需重启。",
                 en: "Switch Light/Dark appearance and UI language live without restarting."
             )
         ) {
@@ -107,28 +108,8 @@ struct SettingsView: View {
                             .foregroundStyle(palette.textSecondary)
                     }
                     Spacer()
-                    Menu {
-                        Button {
-                            languageRaw = AppLanguageMode.system.rawValue
-                        } label: {
-                            if languageMode == .system {
-                                Label(AppLanguageMode.system.displayName(in: lang), systemImage: "checkmark")
-                            } else {
-                                Text(AppLanguageMode.system.displayName(in: lang))
-                            }
-                        }
-                        Divider()
-                        ForEach(AppLanguageMode.allCases.filter { $0 != .system }) { mode in
-                            Button {
-                                languageRaw = mode.rawValue
-                            } label: {
-                                if languageMode == mode {
-                                    Label(mode.displayName(in: lang), systemImage: "checkmark")
-                                } else {
-                                    Text(mode.displayName(in: lang))
-                                }
-                            }
-                        }
+                    Button {
+                        showLanguagePopover.toggle()
                     } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "globe")
@@ -144,13 +125,75 @@ struct SettingsView: View {
                         .frame(height: 30)
                         .background(palette.surfaceElevated, in: Capsule())
                         .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.6))
+                        .contentShape(Capsule())
                     }
-                    .menuStyle(.borderlessButton)
+                    .buttonStyle(.plain)
                     .fixedSize()
+                    .popover(isPresented: $showLanguagePopover, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            languageOptionRow(mode: .system, palette: palette)
+                            Divider().overlay(palette.dividerSubtle).padding(.vertical, 4)
+                            ForEach(AppLanguageMode.allCases.filter { $0 != .system }) { mode in
+                                languageOptionRow(mode: mode, palette: palette)
+                            }
+                        }
+                        .padding(8)
+                        .frame(minWidth: 180)
+                    }
+                }
+                .padding(.vertical, 10)
+
+                Divider().overlay(palette.dividerSubtle)
+
+                HStack(spacing: 14) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(lang.text(zh: "登录时自动启动 Studio", en: "Launch Studio at Login"))
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
+                        Text(lang.text(zh: "系统启动", en: "Startup"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                    Spacer()
+                    Toggle(
+                        "",
+                        isOn: Binding(
+                            get: { store.launchAtLoginEnabled },
+                            set: { newValue in
+                                store.setLaunchAtLogin(newValue)
+                            }
+                        )
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
                 }
                 .padding(.vertical, 10)
             }
         }
+    }
+
+    private func languageOptionRow(mode: AppLanguageMode, palette: GeminiPalette) -> some View {
+        let selected = languageMode == mode
+        return Button {
+            languageRaw = mode.rawValue
+            showLanguagePopover = false
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: selected ? "checkmark" : "")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(palette.blue)
+                    .frame(width: 14)
+                Text(mode.displayName(in: lang))
+                    .font(.system(size: 12.5, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(palette.textPrimary)
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
     }
 
     private var isDraftBaseURLValid: Bool {
@@ -168,17 +211,26 @@ struct SettingsView: View {
            !bundleVer.isEmpty {
             return bundleVer
         }
-        return "0.4.6"
+        return "0.5.0"
     }
 
     private var connectionCard: some View {
         let palette = GeminiPalette(scheme: colorScheme)
+        let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
         return SectionCard(
-            title: lang.text(zh: "网关连接", en: "Gateway Connection"),
+            title: lang.text(zh: "控制平面与远程连接", en: "Control Plane & Remote Connection"),
             subtitle: lang.text(
-                zh: "连接到本地 127.0.0.1 网关或远程反向代理实例。",
-                en: "Connect Studio to the local 127.0.0.1 gateway or a remote reverse-proxied instance."
-            )
+                zh: "支持本地 127.0.0.1、局域网 http://<LAN-IP>:18090 / *.local 或 HTTPS 反向代理。",
+                en: "Supports local 127.0.0.1, LAN http://<LAN-IP>:18090 / *.local, or HTTPS reverse proxies."
+            ),
+            trailing: {
+                StatusBadge(
+                    text: !store.isGatewayOnline
+                        ? lang.text(zh: "离线", en: "Offline")
+                        : (isDegraded ? lang.text(zh: "需关注", en: "Degraded") : lang.text(zh: "已连接", en: "Connected")),
+                    tone: !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
+                )
+            }
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 14) {
@@ -193,6 +245,15 @@ struct SettingsView: View {
                         .padding(.vertical, 9)
                         .background(palette.surfaceElevated, in: Capsule())
                         .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.6))
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(draftBaseURL.trimmingCharacters(in: .whitespacesAndNewlines), forType: .string)
+                        store.showBanner(lang.text(zh: "已复制网关地址", en: "Copied gateway URL"))
+                    } label: {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    .buttonStyle(.geminiTonalCompact)
+                    .help(lang.text(zh: "复制网关地址", en: "Copy Gateway URL"))
                 }
                 HStack(spacing: 14) {
                     Text(lang.text(zh: "API 密钥", en: "API Key"))
@@ -225,26 +286,7 @@ struct SettingsView: View {
                         .foregroundStyle(palette.warning)
                     }
                     Spacer()
-                    Button {
-                        if hasUnsavedConnectionChanges && isDraftBaseURLValid {
-                            store.gatewayBaseURL = draftBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-                            store.apiKey = draftAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
-                        }
-                        Task { await store.testGatewayConnection(lang: lang) }
-                    } label: {
-                        if store.isTestingGateway {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.small)
-                                Text(lang.text(zh: "检测中…", en: "Testing…"))
-                            }
-                        } else {
-                            Label(lang.text(zh: "测试连通性", en: "Test Gateway"), systemImage: "waveform.path.ecg")
-                        }
-                    }
-                    .buttonStyle(.geminiTonal)
-                    .disabled(store.isTestingGateway || !isDraftBaseURLValid)
-
-                    Button(lang.text(zh: "保存并应用", en: "Save & Apply")) {
+                    Button(lang.text(zh: "保存并重连", en: "Save & Reconnect")) {
                         store.gatewayBaseURL = draftBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
                         store.apiKey = draftAPIKey.trimmingCharacters(in: .whitespacesAndNewlines)
                         Task { await store.refreshAll() }
@@ -504,43 +546,26 @@ struct SettingsView: View {
         }
     }
 
-    private var startupCard: some View {
-        let palette = GeminiPalette(scheme: colorScheme)
-        return SectionCard(
-            title: lang.text(zh: "系统启动", en: "Startup"),
+    private var diagnosticsCard: some View {
+        SectionCard(
+            title: lang.text(zh: "诊断支持", en: "Diagnostics & Support"),
             subtitle: lang.text(
-                zh: "配置 Gemini Web Studio 随 macOS 登录自动启动。",
-                en: "Configure Gemini Web Studio to launch automatically when you sign in."
-            )
-        ) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(lang.text(zh: "开机自动启动 Studio", en: "Launch Studio at Login"))
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
-                    Text(
-                        lang.text(
-                            zh: "重启后自动在菜单栏就绪，保持本地网关与模块监控在线。",
-                            en: "Keeps Studio ready in the menu bar after reboot for gateway and module monitoring."
-                        )
-                    )
-                    .font(.system(size: 12))
-                    .foregroundStyle(palette.textSecondary)
+                zh: "复制已脱敏的运行时诊断报告，不含 Cookie、提示词或 API 密钥。",
+                en: "Copy a sanitized diagnostics report with zero cookies, prompts, or API keys."
+            ),
+            trailing: {
+                Button {
+                    let report = store.sanitizedDiagnosticsReport()
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(report, forType: .string)
+                    store.showBanner(lang.text(zh: "已复制脱敏诊断报告", en: "Copied sanitized diagnostics report"))
+                } label: {
+                    Label(lang.text(zh: "复制脱敏诊断报告", en: "Copy Sanitized Diagnostics"), systemImage: "doc.on.doc")
                 }
-                Spacer()
-                Toggle(
-                    "",
-                    isOn: Binding(
-                        get: { store.launchAtLoginEnabled },
-                        set: { newValue in
-                            store.setLaunchAtLogin(newValue, lang: lang)
-                        }
-                    )
-                )
-                .toggleStyle(.switch)
-                .labelsHidden()
+                .buttonStyle(.geminiTonalCompact)
             }
-            .padding(.vertical, 6)
+        ) {
+            EmptyView()
         }
     }
 

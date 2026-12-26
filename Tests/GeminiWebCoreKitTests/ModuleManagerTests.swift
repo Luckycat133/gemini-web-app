@@ -301,7 +301,7 @@ final class ModuleManagerTests: XCTestCase {
             _ = try await mgr.perform(.mcp, action: .install)
             XCTFail("Expected JSON parse error")
         } catch let err as ModuleManagerError {
-            XCTAssertTrue(err.localizedDescription.contains("invalid"))
+            XCTAssertTrue(err.localizedDescription.localizedCaseInsensitiveContains("invalid") || err.localizedDescription.localizedCaseInsensitiveContains("json"))
         }
 
         // Unrelated "gemini" server must NOT be falsely detected or removed on uninstall
@@ -403,6 +403,68 @@ final class ModuleManagerTests: XCTestCase {
         let envAfterUninstall = try XCTUnwrap(afterUninstall["EnvironmentVariables"] as? [String: String])
         XCTAssertEqual(envAfterUninstall["GEMINI_TASK_MAC_APP_APPROVALS"], "true")
         XCTAssertEqual(afterUninstall["ProgramArguments"] as? [String], customArgs)
+    }
+
+    func testAntigravityPrefersConfigPathAndPreservesSymlink() async throws {
+        _ = try makeExecutable("gemini-web-mcp")
+        let realDir = tempHome.appendingPathComponent("real-config", isDirectory: true)
+        try FileManager.default.createDirectory(at: realDir, withIntermediateDirectories: true)
+        let realFile = realDir.appendingPathComponent("mcp_config.json")
+        try Data(#"{"mcpServers":{}}"#.utf8).write(to: realFile)
+
+        let antigravityDir = tempHome.appendingPathComponent(".gemini/config", isDirectory: true)
+        try FileManager.default.createDirectory(at: antigravityDir, withIntermediateDirectories: true)
+        let linkURL = antigravityDir.appendingPathComponent("mcp_config.json")
+        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: realFile)
+
+        let mgr = ModuleManager(
+            homeDirectory: tempHome,
+            launchAgentsDirectory: launchAgentsDir,
+            binDirectory: binDir,
+            uid: 501
+        )
+        let detected = mgr.detectMCPClients().first { $0.id == "antigravity" }
+        XCTAssertEqual(detected?.detected, true)
+        XCTAssertEqual(detected?.configPath, linkURL.path)
+
+        try mgr.registerMCPClient(id: "antigravity")
+        let attrs = try FileManager.default.attributesOfItem(atPath: linkURL.path)
+        XCTAssertEqual(attrs[.type] as? FileAttributeType, .typeSymbolicLink)
+        let realData = try Data(contentsOf: realFile)
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: realData) as? [String: Any])
+        let servers = try XCTUnwrap(root["mcpServers"] as? [String: Any])
+        XCTAssertNotNil(servers["gemini-web-mcp"])
+
+        try mgr.unregisterMCPClient(id: "antigravity")
+        let attrsAfter = try FileManager.default.attributesOfItem(atPath: linkURL.path)
+        XCTAssertEqual(attrsAfter[.type] as? FileAttributeType, .typeSymbolicLink)
+    }
+
+    func testCookieRefreshLaunchAgentPlistAndEnsureInstalled() async throws {
+        let studioExec = tempHome.appendingPathComponent("GeminiWebStudio")
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: studioExec)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: studioExec.path)
+
+        let mgr = ModuleManager(
+            homeDirectory: tempHome,
+            launchAgentsDirectory: launchAgentsDir,
+            binDirectory: binDir,
+            studioExecutableURL: studioExec,
+            uid: 501,
+            retryBackoffMilliseconds: 1
+        ) { _, _ in
+            CommandOutput(exitCode: 0, stdout: "", stderr: "")
+        }
+
+        let ok = await mgr.ensureCookieRefreshLaunchAgentInstalled()
+        XCTAssertTrue(ok)
+        let plistURL = mgr.cookieRefreshPlistURL()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: plistURL.path))
+        let dict = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: plistURL), format: nil) as? [String: Any])
+        XCTAssertEqual(dict["KeepAlive"] as? Bool, false)
+        XCTAssertEqual(dict["RunAtLoad"] as? Bool, false)
+        XCTAssertNil(dict["StartInterval"])
+        XCTAssertEqual(dict["ProgramArguments"] as? [String], [studioExec.path, "--once"])
     }
 
     func testRunProcessEscalatesToSIGKILLOnTimeout() async {

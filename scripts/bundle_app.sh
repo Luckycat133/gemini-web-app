@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="Gemini Web Studio"
 EXECUTABLE_NAME="GeminiWebStudio"
 BUNDLE_ID="com.gemini-web-mcp.studio"
-VERSION="${STUDIO_VERSION:-0.4.6}"
+VERSION="${STUDIO_VERSION:-0.5.0}"
 BUILD_NUMBER="${STUDIO_BUILD_NUMBER:-9}"
 
 CONFIG="release"

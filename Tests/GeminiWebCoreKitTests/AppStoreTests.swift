@@ -713,6 +713,56 @@ final class AppStoreTests: XCTestCase {
         XCTAssertNotNil(store.lastBanner)
         XCTAssertTrue(store.lastBanner?.contains("4 models ready (v0.1.22)") == true)
     }
+
+    @MainActor
+    func testRequestsErrorPopulatedOnFailureAndClearedOnSuccess() async {
+        final class ReqErrRegistry: @unchecked Sendable {
+            static let shared = ReqErrRegistry()
+            private let lock = NSLock()
+            private var failRequests = true
+            func setFail(_ v: Bool) { lock.lock(); failRequests = v; lock.unlock() }
+            func shouldFail() -> Bool { lock.lock(); defer { lock.unlock() }; return failRequests }
+        }
+        final class ReqErrURLProtocol: URLProtocol, @unchecked Sendable {
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func startLoading() {
+                let path = request.url?.path ?? ""
+                if path == "/health" {
+                    let body = """
+                    {"status":"ok","service":"gemini-web-api","version":"0.1.37","client_initialized":true,"auth_status":"ready","web_task_approvals_enabled":true,"task_approval_watcher_running":false,"task_prefer_conversation_allow":true,"mac_app_approvals_enabled":false,"chat_only":false,"automatic_transport_fallback":false,"temporary_chat":false,"process_session_models":[],"process_session_max_prompt_bytes":48000,"process_session_cooldowns":{},"auth_required":false,"prompt_cache_ttl_seconds":3600,"sticky_sessions":0,"sticky_chats":0,"sticky_hits":0,"sticky_misses":0,"concurrency":{"max":2,"active":0,"queued":0,"max_queue":null,"rejected":0}}
+                    """
+                    let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                    client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                    client?.urlProtocol(self, didLoad: Data(body.utf8))
+                    client?.urlProtocolDidFinishLoading(self)
+                    return
+                }
+                if path == "/v1/gateway/requests", ReqErrRegistry.shared.shouldFail() {
+                    let resp = HTTPURLResponse(url: request.url!, statusCode: 500, httpVersion: nil, headerFields: nil)!
+                    client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                    client?.urlProtocol(self, didLoad: Data(#"{"error":{"message":"db locked"}}"#.utf8))
+                    client?.urlProtocolDidFinishLoading(self)
+                    return
+                }
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                let body = path == "/v1/gateway/requests" ? "{\"count\":0,\"requests\":[]}" : "{}"
+                client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(body.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            override func stopLoading() {}
+        }
+        ReqErrRegistry.shared.setFail(true)
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [ReqErrURLProtocol.self]
+        let store = AppStore(urlSession: URLSession(configuration: cfg), userDefaults: defaults)
+        await store.refreshFastTelemetry()
+        XCTAssertNotNil(store.requestsError)
+        ReqErrRegistry.shared.setFail(false)
+        await store.refreshFastTelemetry()
+        XCTAssertNil(store.requestsError)
+    }
 }
 
 private final class AppStoreMockLaunchAtLoginController: LaunchAtLoginControlling, @unchecked Sendable {

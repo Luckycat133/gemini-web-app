@@ -38,7 +38,7 @@ struct LANSharingAndTierTests {
         #expect(before.enabled == false)
         #expect(before.bindHost == "127.0.0.1")
 
-        let enabled = try await svc.setLANSharing(enabled: true, restartAgent: true)
+        let enabled = try await svc.setLANSharing(enabled: true, customAPIKey: nil, requireAPIKey: true, restartAgent: true)
         #expect(enabled.enabled == true)
         #expect(enabled.bindHost == "0.0.0.0")
         #expect(enabled.generatedNewKey == true)

@@ -12,7 +12,7 @@ struct OverviewView: View {
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 14) {
                 heroSection(palette: palette)
                 kpiGrid
 
@@ -61,9 +61,9 @@ struct OverviewView: View {
 
                 modelBreakdownCard(palette: palette)
             }
-            .padding(.horizontal, 28)
+            .padding(.horizontal, 24)
             .padding(.top, 8)
-            .padding(.bottom, 32)
+            .padding(.bottom, 24)
         }
     }
 
@@ -99,10 +99,27 @@ struct OverviewView: View {
                         Text(lang.text(zh: "控制平面与 API 地址", en: "Control Plane & API Endpoint"))
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(palette.textTertiary)
+                    HStack(spacing: 8) {
                         Text(store.gatewayBaseURL)
                             .font(.system(size: 15, weight: .regular, design: .monospaced))
                             .foregroundStyle(palette.textPrimary)
                             .textSelection(.enabled)
+                        Button {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(store.gatewayBaseURL, forType: .string)
+                            copiedEndpoint = true
+                            Task {
+                                try? await Task.sleep(for: .seconds(1.8))
+                                copiedEndpoint = false
+                            }
+                        } label: {
+                            Image(systemName: copiedEndpoint ? "checkmark" : "doc.on.doc")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(copiedEndpoint ? palette.positive : palette.textTertiary)
+                        }
+                        .buttonStyle(.plain)
+                        .help(copiedEndpoint ? lang.text(zh: "已复制", en: "Copied") : lang.text(zh: "复制地址", en: "Copy URL"))
+                    }
                     }
 
                     Spacer()
@@ -115,37 +132,6 @@ struct OverviewView: View {
                         navigateTo(.connect)
                     } label: {
                         Label(lang.text(zh: "接入应用", en: "Connect Apps"), systemImage: "cable.connector")
-                    }
-                    .buttonStyle(.geminiTonal)
-
-                    Button {
-                        Task { await store.testGatewayConnection(lang: lang) }
-                    } label: {
-                        if store.isTestingGateway {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.small)
-                                Text(lang.text(zh: "检测中…", en: "Testing…"))
-                            }
-                        } else {
-                            Label(lang.text(zh: "测试连通性", en: "Test Gateway"), systemImage: "waveform.path.ecg")
-                        }
-                    }
-                    .buttonStyle(.geminiTonal)
-                    .disabled(store.isTestingGateway)
-
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(store.gatewayBaseURL, forType: .string)
-                        copiedEndpoint = true
-                        Task {
-                            try? await Task.sleep(for: .seconds(1.8))
-                            copiedEndpoint = false
-                        }
-                    } label: {
-                        Label(
-                            copiedEndpoint ? lang.text(zh: "已复制", en: "Copied") : lang.text(zh: "复制地址", en: "Copy URL"),
-                            systemImage: copiedEndpoint ? "checkmark" : "doc.on.doc"
-                        )
                     }
                     .buttonStyle(.geminiPrimary)
                 }
@@ -176,18 +162,20 @@ struct OverviewView: View {
         } ?? lang.text(zh: "暂无统计数据", en: "No stats yet")
 
         let primaryBucket = store.quota?.buckets.first
-        let primaryIsAICredits: Bool = {
-            if let primaryBucket { return primaryBucket.id == "ai_credits" }
-            return store.quota?.aiCreditsRemaining != nil
+        let remainingPct: Double? = {
+            if let pct = primaryBucket?.usagePercentage {
+                return max(0, min(100, 100.0 - pct))
+            }
+            if let rem = primaryBucket?.remaining, let lim = primaryBucket?.limit, lim > 0 {
+                return max(0, min(100, Double(rem) / Double(lim) * 100.0))
+            }
+            return nil
         }()
         let quotaVal: String = {
-            if let rem = primaryBucket?.remaining, let lim = primaryBucket?.limit {
-                return "\(Formatters.tokens(rem)) / \(Formatters.tokens(lim))"
-            }
-            if let pct = primaryBucket?.usagePercentage {
+            if let remPct = remainingPct {
                 return lang.text(
-                    zh: String(format: "已用 %.0f%%", pct),
-                    en: String(format: "%.0f%% used", pct)
+                    zh: "剩余 \(Int(remPct.rounded()))%",
+                    en: "\(Int(remPct.rounded()))% left"
                 )
             }
             if let rem = primaryBucket?.remaining {
@@ -201,15 +189,7 @@ struct OverviewView: View {
             }
             return "—"
         }()
-        let quotaProgress: Double? = {
-            if let rem = primaryBucket?.remaining, let lim = primaryBucket?.limit, lim > 0 {
-                return Double(rem) / Double(lim)
-            }
-            if let pct = primaryBucket?.usagePercentage {
-                return max(0, min(1, 1.0 - (pct / 100.0)))
-            }
-            return nil
-        }()
+        let quotaProgress: Double? = remainingPct.map { $0 / 100.0 }
         let quotaSub: String = {
             if store.quota?.ok == false, let err = store.quota?.error, !err.isEmpty {
                 return err
@@ -220,6 +200,14 @@ struct OverviewView: View {
                     lang.text(
                         zh: String(format: "已用 %.0f%%", pct),
                         en: String(format: "%.0f%% used", pct)
+                    )
+                )
+            } else if let remPct = remainingPct {
+                let usedPct = 100.0 - remPct
+                parts.append(
+                    lang.text(
+                        zh: String(format: "已用 %.0f%%", usedPct),
+                        en: String(format: "%.0f%% used", usedPct)
                     )
                 )
             }
@@ -233,9 +221,6 @@ struct OverviewView: View {
             }
             if parts.isEmpty, let tier = store.quota?.tier, !tier.isEmpty {
                 parts.append(tier.uppercased())
-            }
-            if parts.isEmpty, !primaryIsAICredits, let aiCredits = store.quota?.aiCreditsRemaining {
-                parts.append("AI \(Formatters.tokens(aiCredits))")
             }
             return parts.isEmpty ? (store.quota?.error ?? lang.text(zh: "配额摘要", en: "Quota summary")) : parts.joined(separator: " · ")
         }()

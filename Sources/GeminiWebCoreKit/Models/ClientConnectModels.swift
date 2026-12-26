@@ -5,7 +5,7 @@ public enum ConnectClientID: String, CaseIterable, Identifiable, Sendable, Codab
     case claudeCode
     case openCode
     case zed
-    case aiIDEs
+    case cline
     case genericOpenAI
 
     public var id: String { rawValue }
@@ -14,20 +14,48 @@ public enum ConnectClientID: String, CaseIterable, Identifiable, Sendable, Codab
         switch self {
         case .codex, .claudeCode, .openCode, .zed:
             return true
-        case .aiIDEs, .genericOpenAI:
+        case .cline, .genericOpenAI:
             return false
         }
     }
 
     public var displayName: String {
         switch self {
-        case .codex: return "Codex"
+        case .codex: return "Codex CLI & Desktop"
         case .claudeCode: return "Claude Code"
         case .openCode: return "OpenCode"
         case .zed: return "Zed"
-        case .aiIDEs: return "Grok Build / Devin Desktop"
-        case .genericOpenAI: return "OpenAI / Anthropic Apps"
+        case .cline: return "Cline (VS Code)"
+        case .genericOpenAI: return "通用 OpenAI / Anthropic 客户端"
         }
+    }
+}
+
+public struct RemoteSyncBundle: Sendable, Equatable {
+    public let targetBaseURL: String
+    public let apiKey: String
+    public let model: String
+    public let shellEnvExport: String
+    public let codexConfigTOML: String
+    public let claudeCodeJSON: String
+    public let openCodeJSON: String
+
+    public init(
+        targetBaseURL: String,
+        apiKey: String,
+        model: String,
+        shellEnvExport: String,
+        codexConfigTOML: String,
+        claudeCodeJSON: String,
+        openCodeJSON: String
+    ) {
+        self.targetBaseURL = targetBaseURL
+        self.apiKey = apiKey
+        self.model = model
+        self.shellEnvExport = shellEnvExport
+        self.codexConfigTOML = codexConfigTOML
+        self.claudeCodeJSON = claudeCodeJSON
+        self.openCodeJSON = openCodeJSON
     }
 }
 
@@ -73,6 +101,7 @@ public struct ConnectClientStatus: Identifiable, Sendable, Equatable {
     public let launchCommand: String?
     public let snippet: String
     public let snippetTitle: String
+    public let isActiveDefault: Bool
 
     public init(
         id: ConnectClientID,
@@ -84,7 +113,8 @@ public struct ConnectClientStatus: Identifiable, Sendable, Equatable {
         matchesCurrentGateway: Bool,
         launchCommand: String?,
         snippet: String,
-        snippetTitle: String
+        snippetTitle: String,
+        isActiveDefault: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -96,5 +126,6 @@ public struct ConnectClientStatus: Identifiable, Sendable, Equatable {
         self.launchCommand = launchCommand
         self.snippet = snippet
         self.snippetTitle = snippetTitle
+        self.isActiveDefault = isActiveDefault
     }
 }

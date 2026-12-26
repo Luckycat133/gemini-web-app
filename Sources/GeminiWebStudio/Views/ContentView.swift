@@ -1,3 +1,4 @@
+import AppKit
 import GeminiWebCoreKit
 import SwiftUI
 
@@ -48,6 +49,7 @@ struct ContentView: View {
     @State private var selection: SidebarDestination = .overview
     @State private var sidebarVisible: Bool = true
     @State private var hoveredNav: SidebarDestination?
+    @State private var showStatusPopover: Bool = false
     @AppStorage("geminiStudioAppearance") private var appearanceRaw: String = GeminiAppearanceMode.system.rawValue
     @AppStorage("geminiStudioLanguage") private var languageRaw: String = AppLanguageMode.system.rawValue
     @AppStorage(AppStore.firstRunNoticeDismissedKey) private var firstRunNoticeDismissed: Bool = false
@@ -92,37 +94,15 @@ struct ContentView: View {
                 VStack(spacing: 0) {
                     topBar(palette: palette, lang: lang)
 
-                    if let banner = store.lastBanner {
-                        toastStrip(
-                            tone: .positive,
-                            message: banner,
-                            palette: palette,
-                            dismiss: { store.clearBanner() }
-                        )
-                    }
-                    if let err = store.lastError {
-                        toastStrip(
-                            tone: .warning,
-                            message: err,
-                            palette: palette,
-                            actionTitle: (store.lastErrorRequiresSettings && selection != .settings)
-                                ? lang.text(zh: "前往设置", en: "Open Settings")
-                                : nil,
-                            action: {
-                                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                    selection = .settings
-                                }
-                            },
-                            dismiss: { store.clearError() }
-                        )
-                    }
-
                     if !firstRunNoticeDismissed {
                         firstRunNoticeCard(palette: palette, lang: lang)
                     }
 
                     detailView
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .overlay(alignment: .topTrailing) {
+                    floatingToastOverlay(palette: palette, lang: lang)
                 }
             }
         }
@@ -132,6 +112,12 @@ struct ContentView: View {
         .environment(\.studioLang, lang)
         .onAppear {
             store.setViewingLogs(selection == .logs)
+        }
+        .task(id: store.lastBanner) {
+            guard store.lastBanner != nil else { return }
+            try? await Task.sleep(for: .seconds(3.5))
+            guard !Task.isCancelled, store.lastBanner != nil else { return }
+            store.clearBanner()
         }
         .onChange(of: selection) { _, newSelection in
             store.setViewingLogs(newSelection == .logs)
@@ -306,15 +292,12 @@ struct ContentView: View {
         let tierText = store.quota?.tier?.uppercased()
 
         let subtitle: String = {
+            let studioLabel = "v\(store.studioAppVersion)"
             if !store.isGatewayOnline {
-                return lang.text(zh: "网关离线", en: "Gateway Offline")
+                return "\(studioLabel) · \(lang.text(zh: "离线", en: "Offline"))"
             }
-            var parts: [String] = []
-            if let v = store.health?.version { parts.append("v\(v)") }
+            var parts: [String] = [studioLabel]
             if let tier = tierText, !tier.isEmpty { parts.append(tier) }
-            if parts.isEmpty {
-                return isDegraded ? lang.text(zh: "网关降级", en: "Degraded") : lang.text(zh: "网关在线", en: "Online")
-            }
             return parts.joined(separator: " · ")
         }()
 
@@ -341,13 +324,14 @@ struct ContentView: View {
                         .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? palette.pillActiveText : palette.textPrimary)
                         .lineLimit(1)
+                        .layoutPriority(1)
                     Text(subtitle)
                         .font(.system(size: 11, weight: .regular))
                         .foregroundStyle(palette.textTertiary)
                         .lineLimit(1)
+                        .truncationMode(.tail)
                 }
-
-                Spacer(minLength: 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
                 if store.updateStatus?.hasEffectiveUpdate == true {
                     Circle()
@@ -392,43 +376,140 @@ struct ContentView: View {
 
             Spacer()
 
-            // Top-right floating Liquid Glass circular icon cluster + restrained status pill
-            HStack(spacing: 8) {
-                Button {
-                    Task { await store.refreshCookiesNow() }
-                } label: {
+            // Single clean interactive status popover pill (renders native SwiftUI dot + glass capsule)
+            let statusText = !store.isGatewayOnline
+                ? lang.text(zh: "离线", en: "Offline")
+                : (isDegraded ? lang.text(zh: "需关注", en: "Degraded") : lang.text(zh: "已连接", en: "Connected"))
+            let dotColor: Color = !store.isGatewayOnline ? palette.negative : (isDegraded ? palette.warning : palette.positive)
+
+            Button {
+                showStatusPopover.toggle()
+            } label: {
+                HStack(spacing: 7) {
                     if store.isRefreshingCookies {
-                        ProgressView().controlSize(.small)
-                            .frame(width: 34, height: 34)
+                        ProgressView().controlSize(.mini)
                     } else {
-                        Image(systemName: "key.radiowaves.forward")
+                        Circle().fill(dotColor).frame(width: 7, height: 7)
+                    }
+                    Text(statusText)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(palette.textTertiary)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(palette.surfaceHero, in: Capsule())
+                .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.6))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .popover(isPresented: $showStatusPopover, arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 4) {
+                    popoverMenuRow(
+                        title: lang.text(zh: "立即刷新状态", en: "Refresh Now"),
+                        symbol: "arrow.clockwise",
+                        palette: palette
+                    ) {
+                        showStatusPopover = false
+                        Task { await store.refreshAll() }
+                    }
+                    popoverMenuRow(
+                        title: lang.text(zh: "刷新浏览器 Cookie", en: "Refresh Browser Cookies"),
+                        symbol: "key.radiowaves.forward",
+                        disabled: store.isRefreshingCookies,
+                        palette: palette
+                    ) {
+                        showStatusPopover = false
+                        Task { await store.refreshCookiesNow() }
+                    }
+                    Divider().overlay(palette.dividerSubtle).padding(.vertical, 4)
+                    popoverMenuRow(
+                        title: lang.text(zh: "复制脱敏诊断报告", en: "Copy Sanitized Diagnostics"),
+                        symbol: "doc.on.doc",
+                        palette: palette
+                    ) {
+                        showStatusPopover = false
+                        let report = store.sanitizedDiagnosticsReport()
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(report, forType: .string)
+                        store.showBanner(lang.text(zh: "已复制脱敏诊断报告", en: "Copied sanitized diagnostics report"))
                     }
                 }
-                .buttonStyle(GeminiIconCircleButtonStyle())
-                .disabled(store.isRefreshingCookies)
-                .help(lang.text(zh: "刷新浏览器 Cookie", en: "Refresh Browser Cookies"))
-                .accessibilityLabel(lang.text(zh: "刷新浏览器 Cookie", en: "Refresh Browser Cookies"))
-
-                Button {
-                    Task { await store.refreshAll() }
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(GeminiIconCircleButtonStyle())
-                .help(lang.text(zh: "立即刷新状态", en: "Refresh Now"))
-                .accessibilityLabel(lang.text(zh: "立即刷新状态", en: "Refresh Now"))
-
-                StatusBadge(
-                    text: !store.isGatewayOnline
-                        ? lang.text(zh: "离线", en: "Offline")
-                        : (isDegraded ? lang.text(zh: "需关注", en: "Degraded") : lang.text(zh: "已连接", en: "Connected")),
-                    tone: !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
-                )
+                .padding(8)
+                .frame(minWidth: 210)
             }
         }
         .padding(.horizontal, 28)
         .padding(.top, 14)
         .padding(.bottom, 8)
+    }
+
+    private func popoverMenuRow(
+        title: String,
+        symbol: String,
+        disabled: Bool = false,
+        palette: GeminiPalette,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12))
+                    .foregroundStyle(palette.textSecondary)
+                    .frame(width: 16)
+                Text(title)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(disabled ? palette.textTertiary : palette.textPrimary)
+                    .lineLimit(1)
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+    }
+
+    @ViewBuilder
+    private func floatingToastOverlay(palette: GeminiPalette, lang: ResolvedStudioLanguage) -> some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            if let banner = store.lastBanner {
+                toastStrip(
+                    tone: .positive,
+                    message: banner,
+                    palette: palette,
+                    dismiss: { store.clearBanner() }
+                )
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            if let err = store.lastError {
+                toastStrip(
+                    tone: .warning,
+                    message: err,
+                    palette: palette,
+                    actionTitle: (store.lastErrorRequiresSettings && selection != .settings)
+                        ? lang.text(zh: "前往设置", en: "Open Settings")
+                        : nil,
+                    action: {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            selection = .settings
+                        }
+                    },
+                    dismiss: { store.clearError() }
+                )
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: 440, alignment: .trailing)
+        .padding(.top, 52)
+        .padding(.trailing, 24)
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.lastBanner)
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.lastError)
     }
 
     private func toastStrip(
@@ -466,8 +547,6 @@ struct ContentView: View {
         .background(palette.surfaceHero, in: Capsule())
         .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.6))
         .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 3)
-        .padding(.horizontal, 28)
-        .padding(.bottom, 10)
     }
 
     private func firstRunNoticeCard(palette: GeminiPalette, lang: ResolvedStudioLanguage) -> some View {
@@ -571,6 +650,10 @@ struct ContentView: View {
             ModulesView(store: store, openScheduler: {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                     selection = .queue
+                }
+            }, openRequests: {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    selection = .requests
                 }
             })
         case .logs:

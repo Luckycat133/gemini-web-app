@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIST_DIR="$ROOT_DIR/dist"
 ARCH="universal"
-VERSION="0.4.6"
+VERSION="0.5.0"
 PUBLISH="false"
 NOTES_FILE=""
 

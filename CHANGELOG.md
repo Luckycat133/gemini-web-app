@@ -5,6 +5,24 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-26
+
+### Added & Redesigned
+- **Comprehensive Studio UI/UX Overhaul (`ContentView`, `OverviewView`, `ConnectView`, `ModulesView`, `RequestsView`, `SettingsView`)**:
+  - **Floating Auto-Dismiss Toasts & Clean Header**: Success notifications auto-dismiss after 3.5s in a non-blocking `.topTrailing` floating overlay; replaced overlapping top-right buttons with a single Gateway Status menu pill; clearly separated `Studio v0.5.0` from `Gateway v...` in the sidebar footer and Settings (zero version truncation).
+  - **Percentage-First Account Quota**: Matches Gemini Web by showcasing remaining percentage (`97% left`) and progress bars prominently in both Overview KPIs and the 5h/Weekly strip.
+  - **Redesigned Connect Apps Hub**: Eliminated crammed multi-app rows; dedicated one-click cards for **Codex CLI & Desktop**, **Claude Code**, **OpenCode**, **Zed**, and **Cline**, plus a clean **Generic OpenAI / Anthropic Clients** card and complete untruncated `curl` commands for `/v1/responses`, `/v1/chat/completions`, and `/v1/messages`.
+  - **Codex Desktop Model Picker Sync**: Generates `~/.codex/gemini-web-models.json` + `~/.codex/gemini-web.config.toml` and adds a reversible **"Set Default & Sync Models" / "Restore OpenAI Default"** switch so Codex Desktop loads all Gemini 4 models after restart.
+  - **Unified Auto-Approver & Rule Editor**: Merged Mac Gemini.app Native AX Approver and Web Conversation Task Auto-Approver into one cohesive module card with full interactive **Allow / Deny Blacklist (`extra_deny`) / Ignore Labels (`ignore_labels`)** rule controls.
+  - **Selective Per-Client MCP Registration**: Individual toggles per detected MCP client (Claude Code, Claude Desktop, Codex TOML, Antigravity, OpenCode, Zed, Cline, Cursor, Windsurf) plus custom JSON config path registration.
+  - **Reorganized macOS Settings**: Grouped General (Theme, Language, Launch at Login), Software & Component Updates (consolidated CLI upgrades), Control Plane & Remote Connection (with one-click Copy URL and RFC1918 LAN/mDNS support, removing redundant connectivity test buttons), and Diagnostics.
+  - **Visible Request Errors**: Surfaces `requestsError`, offline state, and HTTP 401 mismatches clearly in Requests instead of silently rendering an empty tray.
+
+### Fixed
+- **LAN Multi-Device Sharing Gateway-Stop Bug & Custom API Key (`LANSharingService`, `GatewayClient`)**: Wait & retry `launchctl bootstrap` after `bootout` so toggling LAN sharing never leaves the gateway stopped; let users customize or disable LAN API keys instead of forcing an auto-generated key; added one-click multi-device sync bundle export.
+- **Auto-Install `com.gemini-web-mcp.cookie-refresh` LaunchAgent (#5)**: Automatically writes and bootstraps the on-demand `--once` LaunchAgent when the API module is installed/started or Full Disk Access is granted.
+- **Canonical Antigravity MCP Path & Symlink Preservation (#4)**: Prefer `~/.gemini/config/mcp_config.json` and resolve symlinks before backup/atomic write so symlinks remain intact.
+
 ## [0.4.6] - 2026-12-26
 
 ### Added

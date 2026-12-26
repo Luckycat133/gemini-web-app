@@ -64,7 +64,17 @@ public final class AppStore {
     public var lastError: String?
     public internal(set) var lastErrorRequiresSettings: Bool = false
     public var lastBanner: String?
+    public var requestsError: String?
     public var lastUpdatedAt: Date?
+
+    public var studioAppVersion: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+            .flatMap { $0.isEmpty ? nil : $0 } ?? "0.5.0"
+    }
+
+    public var gatewayVersion: String? {
+        health?.version
+    }
 
     let moduleManager: ModuleManager
     let clientConnectService: ClientConnectService
@@ -94,6 +104,8 @@ public final class AppStore {
     var connectRefreshGeneration: UInt64 = 0
     var approverConfigVersion: UInt64 = 0
     var lastErrorWasTelemetry: Bool = false
+    var didEnsureCookieRefreshForFDA: Bool = false
+    var bannerDismissTask: Task<Void, Never>?
 
     func currentLanguage() -> ResolvedStudioLanguage {
         let raw = userDefaults.string(forKey: "geminiStudioLanguage") ?? ""
@@ -240,7 +252,21 @@ public final class AppStore {
         permissionsService.revealInFinder(url: logTailer.logURL(for: source))
     }
 
+    public func showBanner(_ message: String, autoDismissAfter: Duration = .seconds(3.5)) {
+        bannerDismissTask?.cancel()
+        lastBanner = message
+        bannerDismissTask = Task { [weak self] in
+            try? await Task.sleep(for: autoDismissAfter)
+            guard !Task.isCancelled, let self else { return }
+            if self.lastBanner == message {
+                self.lastBanner = nil
+            }
+        }
+    }
+
     public func clearBanner() {
+        bannerDismissTask?.cancel()
+        bannerDismissTask = nil
         lastBanner = nil
     }
 

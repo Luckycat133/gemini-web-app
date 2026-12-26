@@ -72,12 +72,18 @@ extension AppStore {
             )
         }.value
         let usingStudioHost = await moduleManager.isApproverUsingStudioHostLive()
+        let fdaGranted = perms.chromeCookiesReadable
+        let shouldEnsureCookieRefresh = fdaGranted && !didEnsureCookieRefreshForFDA
         modules = mods
         mcpClients = clients
         permissions = perms
         isApproverUsingStudioHost = usingStudioHost
         if cfgVersion == approverConfigVersion {
             approverConfig = cfg
+        }
+        if shouldEnsureCookieRefresh {
+            didEnsureCookieRefreshForFDA = true
+            _ = await moduleManager.ensureCookieRefreshLaunchAgentInstalled()
         }
     }
 
@@ -130,7 +136,10 @@ extension AppStore {
         defer { mutatingModules.remove(kind) }
         do {
             let msg = try await moduleManager.perform(kind, action: action)
-            lastBanner = msg
+            if kind == .api && (action == .install || action == .start || action == .restart) {
+                _ = await moduleManager.ensureCookieRefreshLaunchAgentInstalled()
+            }
+            showBanner(msg)
             lastError = nil
             lastErrorWasTelemetry = false
             lastErrorRequiresSettings = false
@@ -139,6 +148,44 @@ extension AppStore {
                 try? await Task.sleep(for: .milliseconds(800))
                 await refreshFastTelemetry()
             }
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+        }
+    }
+
+    public func toggleMCPClient(_ client: MCPClientRegistration) async {
+        guard !mutatingModules.contains(.mcp) else { return }
+        mutatingModules.insert(.mcp)
+        defer { mutatingModules.remove(.mcp) }
+        do {
+            let msg = client.registered
+                ? try moduleManager.unregisterMCPClient(id: client.id)
+                : try moduleManager.registerMCPClient(id: client.id)
+            showBanner(msg)
+            lastError = nil
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+            await refreshModulesAndPermissions()
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+        }
+    }
+
+    public func registerCustomMCPConfig(path: String) async {
+        guard !mutatingModules.contains(.mcp) else { return }
+        mutatingModules.insert(.mcp)
+        defer { mutatingModules.remove(.mcp) }
+        do {
+            let msg = try moduleManager.registerMCPAtCustomPath(path)
+            showBanner(msg)
+            lastError = nil
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+            await refreshModulesAndPermissions()
         } catch {
             lastError = error.localizedDescription
             lastErrorWasTelemetry = false

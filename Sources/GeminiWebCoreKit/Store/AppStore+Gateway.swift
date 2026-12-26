@@ -143,8 +143,15 @@ extension AppStore {
         case .failure(let e): if Self.isUnauthorized(e) { authFailed = true }
         }
         switch rr {
-        case .success(let r): recentRequests = r.requests
-        case .failure(let e): if Self.isUnauthorized(e) { authFailed = true }
+        case .success(let r):
+            recentRequests = r.requests
+            requestsError = nil
+        case .failure(let e):
+            if Self.isUnauthorized(e) {
+                authFailed = true
+            } else {
+                requestsError = e.localizedDescription
+            }
         }
 
         if authFailed {
@@ -170,6 +177,7 @@ extension AppStore {
         runtimeConfig = nil
         stats = nil
         recentRequests = []
+        requestsError = nil
         quota = nil
         if lastErrorWasTelemetry {
             lastError = nil

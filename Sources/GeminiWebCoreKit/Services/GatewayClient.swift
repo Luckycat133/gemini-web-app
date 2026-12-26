@@ -53,12 +53,31 @@ public final class GatewayClient: Sendable {
             if host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]" {
                 return true
             }
-            // Allow RFC 6761 loopback subdomains and RFC 2606 synthetic test hosts for URLProtocol mock suites.
-            if host.hasSuffix(".localhost") || host.hasSuffix(".test") {
+            // Allow RFC 6761 loopback subdomains, .local mDNS hosts, and RFC 2606 synthetic test hosts.
+            if host.hasSuffix(".localhost") || host.hasSuffix(".test") || host.hasSuffix(".local") {
+                return true
+            }
+            if Self.isPrivateRFC1918IPv4(host) {
                 return true
             }
             return false
         }
+        return false
+    }
+
+    private static func isPrivateRFC1918IPv4(_ host: String) -> Bool {
+        let parts = host.split(separator: ".")
+        guard parts.count == 4,
+              let a = UInt8(parts[0]),
+              let b = UInt8(parts[1]),
+              UInt8(parts[2]) != nil,
+              UInt8(parts[3]) != nil
+        else {
+            return false
+        }
+        if a == 10 { return true }
+        if a == 172 && (16...31).contains(b) { return true }
+        if a == 192 && b == 168 { return true }
         return false
     }
 

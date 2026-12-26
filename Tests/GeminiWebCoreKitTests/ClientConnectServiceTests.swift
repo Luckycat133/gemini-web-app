@@ -122,17 +122,19 @@ struct ClientConnectServiceTests {
     }
 
     @Test
-    func detectAllUsesCurrentAIIDEsWithoutObsoleteCursor() throws {
+    func detectAllIncludesClineAndGenericOpenAIWithoutObsoleteCursor() throws {
         let home = try makeTempHome()
         defer { try? FileManager.default.removeItem(at: home) }
 
         let svc = ClientConnectService(homeDirectory: home)
         let clients = svc.detectAll(baseURL: "http://127.0.0.1:18090", selectedModel: "gemini-4-neon")
-        let ideGuide = try #require(clients.first(where: { $0.id == .aiIDEs }))
-        #expect(ideGuide.name.contains("Grok Build"))
-        #expect(ideGuide.name.contains("Devin Desktop"))
-        #expect(ideGuide.snippet.contains("http://127.0.0.1:18090/v1"))
+        let clineGuide = try #require(clients.first(where: { $0.id == .cline }))
+        #expect(clineGuide.name.contains("Cline"))
+        #expect(clineGuide.snippet.contains("http://127.0.0.1:18090/v1"))
+        let genericGuide = try #require(clients.first(where: { $0.id == .genericOpenAI }))
+        #expect(genericGuide.snippet.contains("http://127.0.0.1:18090/v1"))
         #expect(clients.allSatisfy { !$0.name.localizedCaseInsensitiveContains("cursor") })
+        #expect(clients.allSatisfy { !$0.name.localizedCaseInsensitiveContains("grok build") })
         let zed = try #require(clients.first(where: { $0.id == .zed }))
         #expect(zed.supportsOneClick == true)
     }

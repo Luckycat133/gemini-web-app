@@ -631,8 +631,10 @@ final class GatewayClientTests: XCTestCase {
     func testURLValidationAndResponseCap() async throws {
         XCTAssertTrue(GatewayClient.isAllowedGatewayURL(URL(string: "http://127.0.0.1:18090")!))
         XCTAssertTrue(GatewayClient.isAllowedGatewayURL(URL(string: "https://example.com")!))
-        XCTAssertFalse(GatewayClient.isAllowedGatewayURL(URL(string: "http://10.0.0.5:18090")!))
-        XCTAssertFalse(GatewayClient.isAllowedGatewayURL(URL(string: "http://evil.local:18090")!))
+        XCTAssertTrue(GatewayClient.isAllowedGatewayURL(URL(string: "http://10.0.0.5:18090")!))
+        XCTAssertTrue(GatewayClient.isAllowedGatewayURL(URL(string: "http://192.168.1.50:18090")!))
+        XCTAssertTrue(GatewayClient.isAllowedGatewayURL(URL(string: "http://mac-studio.local:18090")!))
+        XCTAssertFalse(GatewayClient.isAllowedGatewayURL(URL(string: "http://example.com:18090")!))
         XCTAssertFalse(GatewayClient.isAllowedGatewayURL(URL(string: "file:///etc/passwd")!))
 
         let config = URLSessionConfiguration.ephemeral

@@ -62,7 +62,16 @@ public struct LANSharingService: Sendable {
         return LANSharingStatus(enabled: enabled, bindHost: host, lanIPv4: lanIP, apiKey: apiKey)
     }
 
-    public func setLANSharing(enabled: Bool, restartAgent: Bool = true) async throws -> LANSharingStatus {
+    public static func generateRandomKey() -> String {
+        generateHexKey(bytes: 16)
+    }
+
+    public func setLANSharing(
+        enabled: Bool,
+        customAPIKey: String? = nil,
+        requireAPIKey: Bool? = nil,
+        restartAgent: Bool = true
+    ) async throws -> LANSharingStatus {
         let lanIP = Self.detectPrimaryLANIPv4()
         guard FileManager.default.fileExists(atPath: plistURL.path) else {
             return LANSharingStatus(
@@ -83,28 +92,41 @@ public struct LANSharingService: Sendable {
         dict["ProgramArguments"] = args
 
         var generatedNewKey = false
-        var currentKey = (env["GEMINI_GATEWAY_API_KEY"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        if enabled && currentKey.isEmpty {
-            currentKey = Self.generateHexKey(bytes: 16)
-            env["GEMINI_GATEWAY_API_KEY"] = currentKey
-            generatedNewKey = true
+        let existingKey = (env["GEMINI_GATEWAY_API_KEY"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedKey: String
+        if let requireAPIKey {
+            if requireAPIKey {
+                let trimmed = (customAPIKey ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty {
+                    resolvedKey = trimmed
+                } else if !existingKey.isEmpty {
+                    resolvedKey = existingKey
+                } else {
+                    resolvedKey = Self.generateHexKey(bytes: 16)
+                    generatedNewKey = true
+                }
+                env["GEMINI_GATEWAY_API_KEY"] = resolvedKey
+            } else {
+                resolvedKey = ""
+                env.removeValue(forKey: "GEMINI_GATEWAY_API_KEY")
+            }
+        } else {
+            resolvedKey = existingKey
         }
-        if !env.isEmpty || generatedNewKey {
-            dict["EnvironmentVariables"] = env
-        }
+        dict["EnvironmentVariables"] = env
 
         let updatedData = try PropertyListSerialization.data(fromPropertyList: dict, format: .xml, options: 0)
         try updatedData.write(to: plistURL, options: [.atomic])
 
         if restartAgent {
-            await reloadGatewayLaunchAgent()
+            try await reloadGatewayLaunchAgent()
         }
 
         return LANSharingStatus(
             enabled: enabled,
             bindHost: targetHost,
             lanIPv4: lanIP,
-            apiKey: currentKey,
+            apiKey: resolvedKey,
             generatedNewKey: generatedNewKey
         )
     }
@@ -181,13 +203,23 @@ public struct LANSharingService: Sendable {
         return buffer.map { String(format: "%02x", $0) }.joined()
     }
 
-    private func reloadGatewayLaunchAgent() async {
+    private func reloadGatewayLaunchAgent() async throws {
         let domainTarget = "gui/\(uid)/\(Self.gatewayLabel)"
+        let delaysMs = [250, 400, 600, 800, 1000]
         if let runner {
             _ = await runner("/bin/launchctl", ["bootout", domainTarget])
-            _ = await runner("/bin/launchctl", ["bootstrap", "gui/\(uid)", plistURL.path])
-            return
+            var lastOutput = ""
+            for attempt in 0..<5 {
+                let (code, out) = await runner("/bin/launchctl", ["bootstrap", "gui/\(uid)", plistURL.path])
+                if code == 0 { return }
+                lastOutput = out
+                if attempt < delaysMs.count {
+                    try? await Task.sleep(for: .milliseconds(delaysMs[attempt]))
+                }
+            }
+            throw ModuleManagerError.commandFailed("Failed to reload gateway LaunchAgent: \(lastOutput)")
         }
+
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
         process.arguments = ["bootout", domainTarget]
@@ -196,12 +228,25 @@ public struct LANSharingService: Sendable {
         try? process.run()
         process.waitUntilExit()
 
-        let boot = Process()
-        boot.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        boot.arguments = ["bootstrap", "gui/\(uid)", plistURL.path]
-        boot.standardOutput = Pipe()
-        boot.standardError = Pipe()
-        try? boot.run()
-        boot.waitUntilExit()
+        var lastErr = ""
+        for attempt in 0..<5 {
+            let boot = Process()
+            boot.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+            boot.arguments = ["bootstrap", "gui/\(uid)", plistURL.path]
+            let errPipe = Pipe()
+            boot.standardOutput = Pipe()
+            boot.standardError = errPipe
+            try? boot.run()
+            boot.waitUntilExit()
+            if boot.terminationStatus == 0 {
+                return
+            }
+            let errData = errPipe.fileHandleForReading.readDataToEndOfFile()
+            lastErr = String(data: errData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "exit \(boot.terminationStatus)"
+            if attempt < delaysMs.count {
+                try? await Task.sleep(for: .milliseconds(delaysMs[attempt]))
+            }
+        }
+        throw ModuleManagerError.commandFailed("Failed to reload gateway LaunchAgent: \(lastErr)")
     }
 }

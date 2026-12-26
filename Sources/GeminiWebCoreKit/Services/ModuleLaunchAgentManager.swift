@@ -47,6 +47,39 @@ extension ModuleManager {
         try SecureFileIO.writeAtomicPrivateFile(data, to: targetURL)
     }
 
+    /// Ensures the on-demand `com.gemini-web-mcp.cookie-refresh` LaunchAgent plist is written
+    /// and bootstrapped into `gui/<uid>`, skipping cleanly if already loaded with matching `ProgramArguments`.
+    @discardableResult
+    public func ensureCookieRefreshLaunchAgentInstalled() async -> Bool {
+        guard let studioExec = studioExecutableURL,
+              FileManager.default.isExecutableFile(atPath: studioExec.path)
+        else {
+            return false
+        }
+        let plistURL = cookieRefreshPlistURL()
+        let expectedArgs = [studioExec.path, "--once"]
+        let domainTarget = "gui/\(uid)/\(Self.cookieRefreshLabel)"
+
+        if let snapshot = await probeLaunchAgent(domainTarget: domainTarget),
+           snapshot.program == studioExec.path,
+           FileManager.default.fileExists(atPath: plistURL.path),
+           let data = try? SecureFileIO.readRegularFileNoFollow(plistURL),
+           let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+           let existingArgs = dict["ProgramArguments"] as? [String],
+           existingArgs == expectedArgs {
+            return true
+        }
+
+        do {
+            try writeCookieRefreshLaunchAgentPlist(to: plistURL)
+            _ = await runCommand("/bin/launchctl", ["bootout", domainTarget])
+            try await bootstrapWithRetry(plistPath: plistURL.path)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     func launchAgentDomainTarget(for kind: ModuleKind) -> String? {
         guard let label = kind.launchAgentLabel else { return nil }
         return "gui/\(uid)/\(label)"

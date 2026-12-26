@@ -70,27 +70,49 @@ extension AppStore {
         lanSharingURL = lanStatus.shareBaseURL
     }
 
-    public func setLANSharing(enabled: Bool) async {
+    public func remoteSyncBundle() -> RemoteSyncBundle {
+        clientConnectService.remoteSyncBundle(
+            targetBaseURL: lanSharingURL ?? gatewayBaseURL,
+            apiKey: apiKey,
+            model: effectiveConnectModel
+        )
+    }
+
+    public func setLANSharing(
+        enabled: Bool,
+        customAPIKey: String? = nil,
+        requireAPIKey: Bool = false
+    ) async {
         guard !lanSharingBusy else { return }
         lanSharingBusy = true
         defer { lanSharingBusy = false }
 
         let lanSvc = LANSharingService()
         do {
-            let status = try await lanSvc.setLANSharing(enabled: enabled)
+            let status = try await lanSvc.setLANSharing(
+                enabled: enabled,
+                customAPIKey: customAPIKey,
+                requireAPIKey: requireAPIKey
+            )
             lanSharingEnabled = status.enabled
             lanSharingURL = status.shareBaseURL
-            if status.generatedNewKey && !status.apiKey.isEmpty {
+            if ClientConnectService.isLoopbackGatewayURL(gatewayBaseURL) {
+                apiKey = status.apiKey
+            } else if status.generatedNewKey && !status.apiKey.isEmpty {
                 apiKey = status.apiKey
             }
             await refreshClientConnections()
+            await refreshAll()
         } catch {
             lastError = error.localizedDescription
             lastErrorWasTelemetry = false
         }
     }
 
-    public func configureClient(_ client: ConnectClientID) async {
+    public func configureClient(
+        _ client: ConnectClientID,
+        activateAsDefault: Bool = false
+    ) async {
         guard !mutatingConnectClients.contains(client) else { return }
         mutatingConnectClients.insert(client)
         defer { mutatingConnectClients.remove(client) }
@@ -99,11 +121,42 @@ extension AppStore {
         let baseURL = gatewayBaseURL
         let key = apiKey
         let model = effectiveConnectModel
+        let liveModels = connectEndpointSummary.models
         do {
             let message = try await Task.detached(priority: .userInitiated) {
-                try svc.configure(client: client, baseURL: baseURL, apiKey: key, selectedModel: model)
+                try svc.configure(
+                    client: client,
+                    baseURL: baseURL,
+                    apiKey: key,
+                    selectedModel: model,
+                    activateAsDefault: activateAsDefault,
+                    models: liveModels
+                )
             }.value
-            lastBanner = message
+            showBanner(message)
+            lastError = nil
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = false
+            await refreshClientConnections()
+        } catch {
+            lastError = error.localizedDescription
+            lastErrorWasTelemetry = false
+        }
+    }
+
+    public func setCodexDefaultProvider(enabled: Bool) async {
+        guard !mutatingConnectClients.contains(.codex) else { return }
+        mutatingConnectClients.insert(.codex)
+        defer { mutatingConnectClients.remove(.codex) }
+
+        let svc = clientConnectService
+        let model = effectiveConnectModel
+        let liveModels = connectEndpointSummary.models
+        do {
+            let message = try await Task.detached(priority: .userInitiated) {
+                try svc.activateCodexDefaultProvider(enabled: enabled, model: model, models: liveModels)
+            }.value
+            showBanner(message)
             lastError = nil
             lastErrorWasTelemetry = false
             lastErrorRequiresSettings = false

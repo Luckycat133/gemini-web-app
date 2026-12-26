@@ -199,16 +199,59 @@ struct RequestsView: View {
 
         return Group {
             if filtered.isEmpty {
-                ContentUnavailableView(
-                    lang.text(zh: "没有匹配的请求", en: "No Matching Requests"),
-                    systemImage: "tray",
-                    description: Text(
-                        lang.text(
-                            zh: "最近的网关请求会实时显示在此处（仅元数据，不包含任何提示词内容）。",
-                            en: "Recent gateway requests appear here in real time (metadata only, zero prompt content)."
+                if !store.isGatewayOnline {
+                    ContentUnavailableView {
+                        Label(lang.text(zh: "网关已离线", en: "Gateway Offline"), systemImage: "wifi.slash")
+                    } description: {
+                        Text(lang.text(zh: "无法连接本地网关，请确认服务已启动或检查连接设置。", en: "Unable to reach gateway. Check service status or connection settings."))
+                    } actions: {
+                        Button(lang.text(zh: "重试连接", en: "Retry Connection")) {
+                            Task { await store.refreshAll() }
+                        }
+                        .buttonStyle(.geminiPrimary)
+                    }
+                } else if store.lastErrorRequiresSettings {
+                    ContentUnavailableView {
+                        Label(lang.text(zh: "需要 API 密钥 (401)", en: "API Key Required (401)"), systemImage: "key.slash")
+                    } description: {
+                        Text(lang.text(zh: "网关已启用鉴权，请在设置中配置正确的 API 密钥。", en: "Gateway authentication failed. Configure API Key in Settings."))
+                    } actions: {
+                        Button(lang.text(zh: "重试", en: "Retry")) {
+                            Task { await store.refreshFastTelemetry() }
+                        }
+                        .buttonStyle(.geminiTonal)
+                    }
+                } else if let reqErr = store.requestsError, !reqErr.isEmpty {
+                    ContentUnavailableView {
+                        Label(lang.text(zh: "加载请求记录失败", en: "Failed to Load Requests"), systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(reqErr)
+                    } actions: {
+                        HStack(spacing: 8) {
+                            Button(lang.text(zh: "立即刷新", en: "Refresh Now")) {
+                                Task { await store.refreshFastTelemetry() }
+                            }
+                            .buttonStyle(.geminiPrimary)
+                            if let openServiceLogs {
+                                Button(lang.text(zh: "查看运行日志", en: "Service Logs")) {
+                                    openServiceLogs()
+                                }
+                                .buttonStyle(.geminiTonal)
+                            }
+                        }
+                    }
+                } else {
+                    ContentUnavailableView(
+                        lang.text(zh: "没有匹配的请求", en: "No Matching Requests"),
+                        systemImage: "tray",
+                        description: Text(
+                            lang.text(
+                                zh: "最近的网关请求会实时显示在此处（仅元数据，不包含任何提示词内容）。",
+                                en: "Recent gateway requests appear here in real time (metadata only, zero prompt content)."
+                            )
                         )
                     )
-                )
+                }
             } else {
                 ScrollView {
                     LazyVStack(spacing: 0) {

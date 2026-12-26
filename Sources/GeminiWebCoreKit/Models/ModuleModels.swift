@@ -201,12 +201,21 @@ public struct MCPClientRegistration: Sendable, Equatable, Identifiable {
     public let configPath: String
     public let detected: Bool
     public let registered: Bool
+    public let format: String
 
-    public init(id: String, name: String, configPath: String, detected: Bool, registered: Bool) {
+    public init(
+        id: String,
+        name: String,
+        configPath: String,
+        detected: Bool,
+        registered: Bool,
+        format: String = "json"
+    ) {
         self.id = id
         self.name = name
         self.configPath = configPath
         self.detected = detected
         self.registered = registered
+        self.format = format
     }
 }
