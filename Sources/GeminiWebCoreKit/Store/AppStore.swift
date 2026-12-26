@@ -150,6 +150,12 @@ public final class AppStore {
         self.urlSession = urlSession
         self.approverConfig = approverStore.load()
         self.launchAtLoginEnabled = launchAtLoginService.isEnabled()
+        if let gwPlist = moduleManager.plistURL(for: .api) {
+            let lanKey = LANSharingService(homeDirectory: moduleManager.homeDirectory, plistURL: gwPlist).status().apiKey
+            if !lanKey.isEmpty {
+                self.apiKey = lanKey
+            }
+        }
     }
 
     func makeClient() -> GatewayClient? {
