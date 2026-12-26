@@ -96,7 +96,6 @@ struct ContentView: View {
 
             ZStack(alignment: .top) {
                 palette.canvas.ignoresSafeArea()
-                GeminiAuroraBackdrop()
 
                 VStack(spacing: 0) {
                     topBar(palette: palette, lang: lang)

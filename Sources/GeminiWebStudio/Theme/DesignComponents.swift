@@ -1,14 +1,5 @@
 import SwiftUI
 
-/// Calm flat backdrop matching native `/Applications/Gemini.app` (pure `#131314` dark, pure `#FFFFFF` light).
-struct GeminiAuroraBackdrop: View {
-    var body: some View {
-        Color.clear
-            .allowsHitTesting(false)
-            .ignoresSafeArea()
-    }
-}
-
 /// Sleek 4-point Gemini sparkle matching Google's Gemini macOS app geometry.
 struct GeminiSparkleShape: Shape {
     func path(in rect: CGRect) -> Path {

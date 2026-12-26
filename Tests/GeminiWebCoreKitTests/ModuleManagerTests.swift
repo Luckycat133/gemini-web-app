@@ -405,6 +405,58 @@ final class ModuleManagerTests: XCTestCase {
         XCTAssertEqual(afterUninstall["ProgramArguments"] as? [String], customArgs)
     }
 
+    func testEnsureCookieRefreshLaunchAgentMigratesLegacyStartIntervalPlist() async throws {
+        let studioApp = binDir.appendingPathComponent("Gemini Web Studio.app/Contents/MacOS/Gemini Web Studio")
+        try FileManager.default.createDirectory(at: studioApp.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: studioApp)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: studioApp.path)
+
+        let recorder = RecordedCommands()
+        let mgr = ModuleManager(
+            homeDirectory: tempHome,
+            launchAgentsDirectory: launchAgentsDir,
+            binDirectory: binDir,
+            uid: 501,
+            retryBackoffMilliseconds: 1
+        ) { exe, args in
+            recorder.append(exe, args)
+            if args.first == "print" {
+                return CommandOutput(
+                    exitCode: 0,
+                    stdout: "state = not running\nprogram = \(studioApp.path)\n",
+                    stderr: ""
+                )
+            }
+            return CommandOutput(exitCode: 0, stdout: "", stderr: "")
+        }
+
+        let studioExec = try XCTUnwrap(mgr.studioExecutableURL)
+        let plistURL = mgr.cookieRefreshPlistURL()
+        let legacyPlist: [String: Any] = [
+            "Label": ModuleManager.cookieRefreshLabel,
+            "ProgramArguments": [studioExec.path, "--once"],
+            "StartInterval": 2400,
+            "KeepAlive": true,
+        ]
+        let rawLegacy = try PropertyListSerialization.data(fromPropertyList: legacyPlist, format: .xml, options: 0)
+        try rawLegacy.write(to: plistURL)
+
+        let installed = await mgr.ensureCookieRefreshLaunchAgentInstalled()
+        XCTAssertTrue(installed)
+
+        let migratedData = try Data(contentsOf: plistURL)
+        let migratedDict = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: migratedData, format: nil) as? [String: Any]
+        )
+        XCTAssertNil(migratedDict["StartInterval"])
+        XCTAssertEqual(migratedDict["KeepAlive"] as? Bool, false)
+        XCTAssertEqual(migratedDict["ProgramArguments"] as? [String], [studioExec.path, "--once"])
+
+        let recorded = recorder.snapshot()
+        XCTAssertTrue(recorded.contains { $0.0 == "/bin/launchctl" && $0.1 == ["bootout", "gui/501/\(ModuleManager.cookieRefreshLabel)"] })
+        XCTAssertTrue(recorded.contains { $0.0 == "/bin/launchctl" && $0.1 == ["bootstrap", "gui/501", plistURL.path] })
+    }
+
     func testAntigravityPrefersConfigPathAndPreservesSymlink() async throws {
         _ = try makeExecutable("gemini-web-mcp")
         let realDir = tempHome.appendingPathComponent("real-config", isDirectory: true)

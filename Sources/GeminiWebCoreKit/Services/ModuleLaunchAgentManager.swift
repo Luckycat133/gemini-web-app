@@ -66,7 +66,7 @@ extension ModuleManager {
            let data = try? SecureFileIO.readRegularFileNoFollow(plistURL),
            let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
            let existingArgs = dict["ProgramArguments"] as? [String],
-           existingArgs == expectedArgs {
+           existingArgs == expectedArgs && dict["StartInterval"] == nil && (dict["KeepAlive"] as? Bool) != true {
             return true
         }
 
