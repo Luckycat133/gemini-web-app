@@ -25,7 +25,7 @@
 
 ## Why Gemini Web Studio?
 
-| Capability | Gemini Web Studio (`v0.4.6`) | Raw Proxy Scripts | Pay-As-You-Go Official API |
+| Capability | Gemini Web Studio (`v0.5.3`) | Raw Proxy Scripts | Pay-As-You-Go Official API |
 | --- | :---: | :---: | :---: |
 | **API Billing** | **$0 (uses existing Gemini Web plan)** | $0 | Per-token billing |
 | **1-Click IDE Config (`.bak` safe)** | **Codex · Claude Code · OpenCode · Zed** | Manual JSON/TOML edits | Manual API keys |

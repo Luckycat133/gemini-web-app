@@ -4,7 +4,7 @@ description: "Install, operate, and troubleshoot Gemini Web Studio — the nativ
 license: MIT-0
 compatibility: "Native macOS 14+ (Apple Silicon) desktop and menu-bar app. Pairs with local `gemini-web-gateway` (http://127.0.0.1:18090), `gemini-web-mcp`, and `gemini-auto-approver`."
 metadata:
-  version: "0.4.4"
+  version: "0.5.3"
   openclaw:
     emoji: "✦"
     homepage: https://github.com/Luckycat133/gemini-web-app

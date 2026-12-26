@@ -116,7 +116,7 @@ struct StudioLocalizationTests {
     @Test
     func interpolatedRuntimeStringsTranslateCleanlyAcrossAllSixLanguages() {
         let samples: [(zh: String, en: String, preservedTokens: [String])] = [
-            ("更新至 v0.4.4", "Update v0.4.4", ["v0.4.4"]),
+            ("更新至 v0.5.3", "Update v0.5.3", ["v0.5.3"]),
             ("5 条错误", "5 errors", ["5"]),
             ("12 秒前", "12s ago", ["12"]),
             ("命中 8 · 未命中 2", "8 hits · 2 misses", ["8", "2"]),

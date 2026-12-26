@@ -95,7 +95,7 @@ struct ApproverHostServiceTests {
 
         final class MockLaunchctl: @unchecked Sendable {
             private let lock = NSLock()
-            var liveProgram: String = "/Users/jack/.local/bin/gemini-auto-approve"
+            var liveProgram: String = "/Users/example/.local/bin/gemini-auto-approve"
             var calls: [[String]] = []
             func record(_ args: [String]) -> String {
                 lock.lock()

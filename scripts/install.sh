@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Download, SHA-256 verify, and install/upgrade Gemini Web Studio.app into ~/Applications (macOS Apple Silicon).
+# Download, SHA-256 verify, and install/upgrade Gemini Web Studio.app into ~/Applications (macOS Universal).
 REPO="Luckycat133/gemini-web-app"
 INSTALL_DIR="${GEMINI_STUDIO_INSTALL_DIR:-$HOME/Applications}"
 APP_NAME="Gemini Web Studio.app"
