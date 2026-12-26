@@ -5,6 +5,7 @@ import SwiftUI
 struct OverviewView: View {
     @Bindable var store: AppStore
     let navigateTo: (SidebarDestination) -> Void
+    var openActivityTab: ((ActivityTab) -> Void)? = nil
     @State private var copiedEndpoint: Bool = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) var lang
@@ -13,12 +14,10 @@ struct OverviewView: View {
         let palette = GeminiPalette(scheme: colorScheme)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                heroSection(palette: palette)
-                kpiGrid
-
-                if let buckets = store.quota?.buckets, buckets.count > 1 {
-                    quotaBucketsStrip(buckets: buckets, palette: palette)
-                }
+                compactStatusStrip(palette: palette)
+                gatewayAttentionBanner(palette: palette)
+                permissionSetupBanner(palette: palette)
+                balancedOverviewRow(palette: palette)
 
                 if let health = store.health, health.isDegraded {
                     let reasons = health.degradedReasons ?? []
@@ -26,7 +25,7 @@ struct OverviewView: View {
                         title: lang.text(zh: "网关健康告警", en: "Gateway Health Attention"),
                         subtitle: degradedHealthSubtitle(health),
                         trailing: {
-                            StatusBadge(text: lang.text(zh: "需关注", en: "Degraded"), tone: .warning)
+                            InlineStatusDot(text: lang.text(zh: "需关注", en: "Degraded"), tone: .warning)
                         }
                     ) {
                         if reasons.isEmpty {
@@ -34,9 +33,9 @@ struct OverviewView: View {
                                 .font(.system(size: 13.5))
                                 .foregroundStyle(palette.textSecondary)
                         } else {
-                            HStack(spacing: 8) {
+                            HStack(spacing: 12) {
                                 ForEach(reasons, id: \.self) { reason in
-                                    StatusBadge(text: Self.localizedDegradedReason(reason, lang: lang), tone: .warning)
+                                    InlineStatusDot(text: Self.localizedDegradedReason(reason, lang: lang), tone: .warning)
                                 }
                             }
                         }
@@ -45,12 +44,11 @@ struct OverviewView: View {
 
                 if let cooldowns = store.stats?.processSessionCooldowns, !cooldowns.isEmpty {
                     SectionCard(
-                        title: lang.text(zh: "模型冷却中", en: "Active Model Cooldowns"),
-                        subtitle: lang.text(zh: "触发上游限流后已短暂暂停自动重试", en: "Automatic retries briefly paused after upstream rate limits")
+                        title: lang.text(zh: "模型冷却中", en: "Active Model Cooldowns")
                     ) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: 12) {
                             ForEach(cooldowns.sorted(by: { $0.key < $1.key }), id: \.key) { model, secs in
-                                StatusBadge(
+                                InlineStatusDot(
                                     text: lang.text(zh: "\(model): \(secs) 秒", en: "\(model): \(secs)s"),
                                     tone: .warning
                                 )
@@ -61,218 +59,174 @@ struct OverviewView: View {
 
                 modelBreakdownCard(palette: palette)
             }
-            .padding(.horizontal, 24)
+            .frame(maxWidth: 860, alignment: .leading)
+            .padding(.horizontal, 28)
             .padding(.top, 8)
             .padding(.bottom, 24)
         }
     }
 
-    private func heroSection(palette: GeminiPalette) -> some View {
+    private func compactStatusStrip(palette: GeminiPalette) -> some View {
         let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
-        let greetingTitle: String = {
-            if !store.isGatewayOnline { return lang.text(zh: "本地网关已离线", en: "Local Gateway Offline") }
-            if isDegraded { return lang.text(zh: "网关需要关注", en: "Gateway Needs Attention") }
-            return "Gemini Web Studio"
+        let dotTone: StatusTone = !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
+        let uptimeText = store.stats.map { Formatters.uptime($0.uptimeSeconds) }
+        let statusSummary: String = {
+            if !store.isGatewayOnline {
+                return lang.text(zh: "本地网关已离线", en: "Local gateway offline")
+            }
+            var parts: [String] = [lang.text(zh: "本地网关运行中", en: "Local gateway running")]
+            if let v = store.health?.version { parts.append("v\(v)") }
+            if let up = uptimeText { parts.append(lang.text(zh: "运行 \(up)", en: "up \(up)")) }
+            return parts.joined(separator: " · ")
         }()
 
-        return VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(greetingTitle)
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(palette.textStrong)
-                Text(
-                    lang.text(
-                        zh: "本地 Anthropic & OpenAI 兼容网关，支持实时队列调度、模块编排与一键热更新。",
-                        en: "Anthropic & OpenAI local gateway with real-time queue control, module orchestration, and one-click hot updates."
-                    )
-                )
-                .font(.system(size: 13, weight: .regular))
-                .foregroundStyle(palette.textSecondary)
+        return HStack(spacing: 12) {
+            InlineStatusDot(text: statusSummary, tone: dotTone)
+
+            HStack(spacing: 6) {
+                Text(store.gatewayBaseURL)
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(palette.textTertiary)
+                    .lineLimit(1)
+                    .textSelection(.enabled)
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(store.gatewayBaseURL, forType: .string)
+                    copiedEndpoint = true
+                    Task {
+                        try? await Task.sleep(for: .seconds(1.8))
+                        copiedEndpoint = false
+                    }
+                } label: {
+                    Image(systemName: copiedEndpoint ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(copiedEndpoint ? palette.positive : palette.textTertiary)
+                }
+                .buttonStyle(.plain)
+                .help(copiedEndpoint ? lang.text(zh: "已复制", en: "Copied") : lang.text(zh: "复制地址", en: "Copy URL"))
             }
 
-            // Signature Floating 28px Gemini Pill (glass surface + rim over aurora halo)
-            GeminiHeroPill {
-                HStack(spacing: 14) {
-                    GeminiSparkleView(size: 22)
+            Spacer()
 
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(lang.text(zh: "控制平面与 API 地址", en: "Control Plane & API Endpoint"))
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(palette.textTertiary)
-                    HStack(spacing: 8) {
-                        Text(store.gatewayBaseURL)
-                            .font(.system(size: 15, weight: .regular, design: .monospaced))
-                            .foregroundStyle(palette.textPrimary)
-                            .textSelection(.enabled)
-                        Button {
-                            NSPasteboard.general.clearContents()
-                            NSPasteboard.general.setString(store.gatewayBaseURL, forType: .string)
-                            copiedEndpoint = true
-                            Task {
-                                try? await Task.sleep(for: .seconds(1.8))
-                                copiedEndpoint = false
+            if let tier = store.quota?.tier, !tier.isEmpty {
+                Text(tier.uppercased())
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(palette.textTertiary)
+            }
+
+            Button {
+                navigateTo(.connect)
+            } label: {
+                Text(lang.text(zh: "接入应用", en: "Connect Apps"))
+            }
+            .buttonStyle(.geminiPrimaryCompact)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(palette.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+        )
+    }
+
+    private func balancedOverviewRow(palette: GeminiPalette) -> some View {
+        let buckets = Array((store.quota?.buckets ?? []).prefix(2))
+        let conc = store.queue?.concurrency ?? store.health?.concurrency
+        let activeStr = conc.map { "\($0.active)/\($0.max)" } ?? "—"
+        let hitRate = store.stats.map { Formatters.percent($0.totals.stickyHitRate) } ?? "—"
+        let totalReqs = store.stats.map { "\($0.totals.requestsTotal)" } ?? "—"
+        let avgLat = store.stats.map { Formatters.duration(ms: $0.totals.avgLatencyMs) } ?? "—"
+
+        return HStack(alignment: .top, spacing: 14) {
+            SectionCard(title: lang.text(zh: "账号配额", en: "Account Quota")) {
+                if buckets.isEmpty {
+                    Text(store.quota?.error ?? lang.text(zh: "暂无配额数据", en: "No quota data"))
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(palette.textTertiary)
+                } else {
+                    VStack(spacing: 12) {
+                        ForEach(buckets) { bucket in
+                            let remPct: Double? = {
+                                if let pct = bucket.usagePercentage { return max(0, min(100, 100.0 - pct)) }
+                                if let rem = bucket.remaining, let lim = bucket.limit, lim > 0 {
+                                    return max(0, min(100, Double(rem) / Double(lim) * 100.0))
+                                }
+                                return nil
+                            }()
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text(Self.localizedBucketLabel(bucket.label, lang: lang))
+                                        .font(.system(size: 12.5, weight: .medium))
+                                        .foregroundStyle(palette.textSecondary)
+                                    Spacer()
+                                    if let remPct {
+                                        Text(lang.text(zh: "剩余 \(Int(remPct.rounded()))%", en: "\(Int(remPct.rounded()))% left"))
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .monospacedDigit()
+                                            .foregroundStyle(palette.textPrimary)
+                                    }
+                                    if let reset = bucket.resetAt, !reset.isEmpty {
+                                        Text(lang.text(zh: "重置 \(Formatters.shortReset(reset))", en: "Reset \(Formatters.shortReset(reset))"))
+                                            .font(.system(size: 11.5))
+                                            .foregroundStyle(palette.textTertiary)
+                                    }
+                                }
+                                if let remPct {
+                                    GeometryReader { geo in
+                                        ZStack(alignment: .leading) {
+                                            Capsule().fill(palette.surfaceChip)
+                                            Capsule()
+                                                .fill(remPct < 15 ? palette.warning : palette.blue)
+                                                .frame(width: geo.size.width * max(0.03, remPct / 100.0))
+                                        }
+                                    }
+                                    .frame(height: 3)
+                                }
                             }
-                        } label: {
-                            Image(systemName: copiedEndpoint ? "checkmark" : "doc.on.doc")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(copiedEndpoint ? palette.positive : palette.textTertiary)
                         }
-                        .buttonStyle(.plain)
-                        .help(copiedEndpoint ? lang.text(zh: "已复制", en: "Copied") : lang.text(zh: "复制地址", en: "Copy URL"))
                     }
-                    }
-
-                    Spacer()
-
-                    if let tier = store.quota?.tier, !tier.isEmpty {
-                        StatusBadge(text: tier.uppercased(), tone: .accent)
-                    }
-
-                    Button {
-                        navigateTo(.connect)
-                    } label: {
-                        Label(lang.text(zh: "接入应用", en: "Connect Apps"), systemImage: "cable.connector")
-                    }
-                    .buttonStyle(.geminiPrimary)
                 }
             }
+            .frame(maxWidth: .infinity)
 
-            gatewayAttentionBanner(palette: palette)
-            permissionSetupBanner(palette: palette)
+            SectionCard(
+                title: lang.text(zh: "实时负载", en: "Live Load"),
+                trailing: {
+                    Button {
+                        openActivityTab?(.queue)
+                    } label: {
+                        Text(lang.text(zh: "活动 ›", en: "Activity ›"))
+                            .font(.system(size: 12))
+                    }
+                    .buttonStyle(.geminiGhost)
+                }
+            ) {
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                    loadMetricCell(label: lang.text(zh: "并发", en: "Concurrency"), value: activeStr, palette: palette)
+                    loadMetricCell(label: lang.text(zh: "缓存命中", en: "Cache Hit"), value: hitRate, palette: palette)
+                    loadMetricCell(label: lang.text(zh: "总请求", en: "Total Req"), value: totalReqs, palette: palette)
+                    loadMetricCell(label: lang.text(zh: "均耗时", en: "Avg Latency"), value: avgLat, palette: palette)
+                }
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 
-    private var kpiGrid: some View {
-        let conc = store.queue?.concurrency ?? store.health?.concurrency
-        let activeStr = conc.map { "\($0.active) / \($0.max)" } ?? "—"
-        let concProgress: Double? = conc.map { $0.max > 0 ? Double($0.active) / Double($0.max) : 0 }
-        let queueSub = conc.map { c in
-            let cap = c.maxQueue.map { lang.text(zh: "上限 \($0)", en: "max \($0)") }
-                ?? lang.text(zh: "无上限", en: "unbounded")
-            return lang.text(zh: "排队 \(c.queued) · \(cap)", en: "\(c.queued) queued · \(cap)")
-        } ?? lang.text(zh: "网关未连接", en: "Gateway unreachable")
-
-        let stickyRate = store.stats.map { Formatters.percent($0.totals.stickyHitRate) } ?? "—"
-        let stickyProgress = store.stats?.totals.stickyHitRate
-        let stickySub = store.stats.map {
-            lang.text(
-                zh: "命中 \($0.sticky.hits) · 未命中 \($0.sticky.misses)",
-                en: "\($0.sticky.hits) hits · \($0.sticky.misses) misses"
-            )
-        } ?? lang.text(zh: "暂无统计数据", en: "No stats yet")
-
-        let primaryBucket = store.quota?.buckets.first
-        let remainingPct: Double? = {
-            if let pct = primaryBucket?.usagePercentage {
-                return max(0, min(100, 100.0 - pct))
-            }
-            if let rem = primaryBucket?.remaining, let lim = primaryBucket?.limit, lim > 0 {
-                return max(0, min(100, Double(rem) / Double(lim) * 100.0))
-            }
-            return nil
-        }()
-        let quotaVal: String = {
-            if let remPct = remainingPct {
-                return lang.text(
-                    zh: "剩余 \(Int(remPct.rounded()))%",
-                    en: "\(Int(remPct.rounded()))% left"
-                )
-            }
-            if let rem = primaryBucket?.remaining {
-                return "\(Formatters.tokens(rem))"
-            }
-            if let aiCredits = store.quota?.aiCreditsRemaining {
-                return "\(Formatters.tokens(aiCredits))"
-            }
-            if let ok = store.quota?.ok {
-                return ok ? lang.text(zh: "可用", en: "Available") : lang.text(zh: "不可用", en: "Unavailable")
-            }
-            return "—"
-        }()
-        let quotaProgress: Double? = remainingPct.map { $0 / 100.0 }
-        let quotaSub: String = {
-            if store.quota?.ok == false, let err = store.quota?.error, !err.isEmpty {
-                return err
-            }
-            var parts: [String] = []
-            if let pct = primaryBucket?.usagePercentage {
-                parts.append(
-                    lang.text(
-                        zh: String(format: "已用 %.0f%%", pct),
-                        en: String(format: "%.0f%% used", pct)
-                    )
-                )
-            } else if let remPct = remainingPct {
-                let usedPct = 100.0 - remPct
-                parts.append(
-                    lang.text(
-                        zh: String(format: "已用 %.0f%%", usedPct),
-                        en: String(format: "%.0f%% used", usedPct)
-                    )
-                )
-            }
-            if let reset = primaryBucket?.resetAt, !reset.isEmpty {
-                parts.append(
-                    lang.text(
-                        zh: "重置 \(Formatters.shortReset(reset))",
-                        en: "Reset \(Formatters.shortReset(reset))"
-                    )
-                )
-            }
-            if parts.isEmpty, let tier = store.quota?.tier, !tier.isEmpty {
-                parts.append(tier.uppercased())
-            }
-            return parts.isEmpty ? (store.quota?.error ?? lang.text(zh: "配额摘要", en: "Quota summary")) : parts.joined(separator: " · ")
-        }()
-
-        let uptimeText = store.stats.map {
-            lang.text(zh: "运行 \(Formatters.uptime($0.uptimeSeconds))", en: "Up \(Formatters.uptime($0.uptimeSeconds))")
-        } ?? lang.text(zh: "未连接", en: "Not connected")
-        let isDegraded = store.isGatewayOnline && (store.health?.isDegraded == true)
-        let gatewayValue = !store.isGatewayOnline
-            ? lang.text(zh: "离线", en: "Offline")
-            : (isDegraded ? lang.text(zh: "需关注", en: "Degraded") : lang.text(zh: "在线", en: "Online"))
-        let gatewayTone: StatusTone = !store.isGatewayOnline ? .negative : (isDegraded ? .warning : .positive)
-        let gatewaySubtitle: String = {
-            if isDegraded, let reasons = store.health?.degradedReasons, !reasons.isEmpty {
-                return reasons.map { Self.localizedDegradedReason($0, lang: lang) }.joined(separator: " · ")
-            }
-            return store.health.map { "v\($0.version) · \(uptimeText)" } ?? uptimeText
-        }()
-
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
-            KPICard(
-                title: lang.text(zh: "本地网关", en: "Gateway"),
-                value: gatewayValue,
-                subtitle: gatewaySubtitle,
-                symbol: "waveform.path.ecg",
-                tone: gatewayTone
-            )
-            KPICard(
-                title: lang.text(zh: "并发与队列", en: "Concurrency"),
-                value: activeStr,
-                subtitle: queueSub,
-                symbol: "arrow.triangle.branch",
-                tone: (conc?.queued ?? 0) > 0 ? .accent : .neutral,
-                progress: concProgress
-            )
-            KPICard(
-                title: lang.text(zh: "会话粘性缓存", en: "Sticky Cache"),
-                value: stickyRate,
-                subtitle: stickySub,
-                symbol: "bolt",
-                tone: .accent,
-                progress: stickyProgress
-            )
-            KPICard(
-                title: lang.text(zh: "账号配额", en: "Account Quota"),
-                value: quotaVal,
-                subtitle: quotaSub,
-                symbol: "sparkles",
-                tone: (store.quota?.ok ?? false) ? .positive : .warning,
-                progress: quotaProgress
-            )
+    private func loadMetricCell(label: String, value: String, palette: GeminiPalette) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 11.5))
+                .foregroundStyle(palette.textTertiary)
+            Text(value)
+                .font(.system(size: 16, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(palette.textPrimary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     static func localizedDegradedReason(_ raw: String, lang: ResolvedStudioLanguage) -> String {

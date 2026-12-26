@@ -3,6 +3,7 @@ import SwiftUI
 
 struct QueueSchedulerView: View {
     @Bindable var store: AppStore
+    var embedded: Bool = false
     @State private var draftMaxConcurrency: Int = 2
     @State private var draftUnboundedQueue: Bool = true
     @State private var draftMaxQueue: Int = 32
@@ -13,20 +14,23 @@ struct QueueSchedulerView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                GeminiPageHeader(
-                    title: lang.text(zh: "调度与队列", en: "Queue & Scheduler"),
-                    subtitle: lang.text(
-                        zh: "通过 PATCH /v1/gateway/config 实时调整并发通道与 FIFO 调度，无需重启服务。",
-                        en: "Live concurrency lanes and FIFO scheduling updated via PATCH /v1/gateway/config without restarting."
+            VStack(alignment: .leading, spacing: 18) {
+                if !embedded {
+                    GeminiPageHeader(
+                        title: lang.text(zh: "调度与队列", en: "Queue & Scheduler"),
+                        subtitle: lang.text(
+                            zh: "通过 PATCH /v1/gateway/config 实时调整并发通道与 FIFO 调度，无需重启服务。",
+                            en: "Live concurrency lanes and FIFO scheduling updated via PATCH /v1/gateway/config without restarting."
+                        )
                     )
-                )
+                }
 
                 schedulerConfigCard
                 liveQueueCard
             }
+            .frame(maxWidth: 860, alignment: .leading)
             .padding(.horizontal, 28)
-            .padding(.top, 8)
+            .padding(.top, embedded ? 0 : 8)
             .padding(.bottom, 32)
         }
         .onAppear {

@@ -25,6 +25,7 @@ struct ModulesView: View {
     @State private var draftExtraAlwaysAllowText = ""
 
     @State private var customMCPPath = ""
+    @State private var showUninstalledMCPClients = false
     @State private var showMCPSheet = false
     @State private var copiedMCPSnippet = false
     @State private var copyResetTask: Task<Void, Never>? = nil
@@ -34,13 +35,9 @@ struct ModulesView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 16) {
                 GeminiPageHeader(
-                    title: lang.text(zh: "模块管理", en: "Modules"),
-                    subtitle: lang.text(
-                        zh: "独立安装、启停或配置 API、MCP 与统一自动批准器；CLI 升级请前往「设置 → 更新」。",
-                        en: "Install, start, stop, or configure API, MCP, and Unified Auto-Approver; CLI upgrades live in Settings → Updates."
-                    )
+                    title: lang.text(zh: "模块", en: "Modules")
                 )
 
                 ForEach(ModuleKind.allCases) { kind in
@@ -54,6 +51,7 @@ struct ModulesView: View {
                     moduleCard(status)
                 }
             }
+            .frame(maxWidth: 860, alignment: .leading)
             .padding(.horizontal, 28)
             .padding(.top, 8)
             .padding(.bottom, 32)
@@ -216,54 +214,37 @@ struct ModulesView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(palette.textTertiary)
             } else {
-                VStack(spacing: 8) {
-                    ForEach(store.mcpClients) { client in
-                        HStack(spacing: 10) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                HStack(spacing: 6) {
-                                    Text(client.name)
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(palette.textPrimary)
-                                    Text(client.format.uppercased())
-                                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                        .foregroundStyle(palette.textSecondary)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(palette.surfaceChip, in: Capsule())
-                                    StatusBadge(
-                                        text: client.registered
-                                            ? lang.text(zh: "已注册", en: "Registered")
-                                            : (client.detected
-                                                ? lang.text(zh: "已检测", en: "Detected")
-                                                : lang.text(zh: "未找到", en: "Not Found")),
-                                        tone: client.registered ? .positive : (client.detected ? .warning : .neutral)
-                                    )
+                let activeClients = store.mcpClients.filter { $0.detected || $0.registered }
+                let otherClients = store.mcpClients.filter { !$0.detected && !$0.registered }
+
+                VStack(spacing: 6) {
+                    ForEach(activeClients) { client in
+                        mcpClientRow(client: client, palette: palette, isBusy: isBusy)
+                    }
+                }
+
+                if !otherClients.isEmpty {
+                    DisclosureGroup(
+                        isExpanded: $showUninstalledMCPClients,
+                        content: {
+                            VStack(spacing: 6) {
+                                ForEach(otherClients) { client in
+                                    mcpClientRow(client: client, palette: palette, isBusy: isBusy)
                                 }
-                                Text((client.configPath as NSString).abbreviatingWithTildeInPath)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(palette.textTertiary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
                             }
-
-                            Spacer()
-
-                            Toggle(
-                                "",
-                                isOn: Binding(
-                                    get: { client.registered },
-                                    set: { _ in
-                                        Task { await store.toggleMCPClient(client) }
-                                    }
+                            .padding(.top, 4)
+                        },
+                        label: {
+                            Text(
+                                lang.text(
+                                    zh: "其他未检测客户端 (\(otherClients.count))",
+                                    en: "Other undetected clients (\(otherClients.count))"
                                 )
                             )
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .controlSize(.small)
-                            .disabled(isBusy)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.textTertiary)
                         }
-                        .padding(.vertical, 4)
-                    }
+                    )
                 }
             }
 
@@ -288,6 +269,51 @@ struct ModulesView: View {
                 .disabled(isBusy || customMCPPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
+    }
+
+    private func mcpClientRow(client: MCPClientRegistration, palette: GeminiPalette, isBusy: Bool) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 8) {
+                    Text(client.name)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
+                    Text(client.format.uppercased())
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(palette.textTertiary)
+                    InlineStatusDot(
+                        text: client.registered
+                            ? lang.text(zh: "已注册", en: "Registered")
+                            : (client.detected
+                                ? lang.text(zh: "已检测", en: "Detected")
+                                : lang.text(zh: "未找到", en: "Not Found")),
+                        tone: client.registered ? .positive : (client.detected ? .warning : .neutral)
+                    )
+                }
+                Text((client.configPath as NSString).abbreviatingWithTildeInPath)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(palette.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            Spacer()
+
+            Toggle(
+                "",
+                isOn: Binding(
+                    get: { client.registered },
+                    set: { _ in
+                        Task { await store.toggleMCPClient(client) }
+                    }
+                )
+            )
+            .labelsHidden()
+            .toggleStyle(.switch)
+            .controlSize(.small)
+            .disabled(isBusy)
+        }
+        .padding(.vertical, 3)
     }
 
     // MARK: - Unified Auto-Approver Web Task Subsection

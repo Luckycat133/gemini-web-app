@@ -46,7 +46,7 @@ extension OverviewView {
                 }
 
                 Button {
-                    navigateTo(.logs)
+                    openActivityTab?(.logs) ?? navigateTo(.activity)
                 } label: {
                     Text(lang.text(zh: "查看日志", en: "View Logs"))
                 }
@@ -95,7 +95,7 @@ extension OverviewView {
                 .disabled(store.isRefreshingCookies)
 
                 Button {
-                    navigateTo(.access)
+                    navigateTo(.settings)
                 } label: {
                     Text(lang.text(zh: "授权与凭据", en: "Auth & Access"))
                 }

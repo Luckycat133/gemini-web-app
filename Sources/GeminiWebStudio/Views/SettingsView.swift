@@ -2,10 +2,29 @@ import AppKit
 import GeminiWebCoreKit
 import SwiftUI
 
+private enum SettingsTab: String, CaseIterable, Identifiable {
+    case general
+    case access
+    case updates
+    case advanced
+
+    var id: String { rawValue }
+
+    func title(in lang: ResolvedStudioLanguage) -> String {
+        switch self {
+        case .general: return lang.text(zh: "通用", en: "General")
+        case .access: return lang.text(zh: "授权与凭据", en: "Auth & Access")
+        case .updates: return lang.text(zh: "更新与签名", en: "Updates")
+        case .advanced: return lang.text(zh: "高级", en: "Advanced")
+        }
+    }
+}
+
 struct SettingsView: View {
     @Bindable var store: AppStore
     @AppStorage("geminiStudioAppearance") private var appearanceRaw: String = GeminiAppearanceMode.system.rawValue
     @AppStorage("geminiStudioLanguage") private var languageRaw: String = AppLanguageMode.system.rawValue
+    @State private var selectedTab: SettingsTab = .general
     @State private var draftBaseURL: String = ""
     @State private var draftAPIKey: String = ""
     @State private var copiedSigningCmd: Bool = false
@@ -23,20 +42,32 @@ struct SettingsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 18) {
                 GeminiPageHeader(
-                    title: lang.text(zh: "设置与更新", en: "Settings & Updates"),
-                    subtitle: lang.text(
-                        zh: "外观与界面语言、网关控制平面连接、GitHub Releases 热更新与开机启动。",
-                        en: "Appearance and language, gateway control-plane connection, GitHub Releases hot updates, and login startup."
-                    )
+                    title: lang.text(zh: "设置与授权", en: "Settings & Access")
                 )
 
-                appearanceLanguageCard
-                appUpdatesCard
-                connectionCard
-                diagnosticsCard
+                Picker("", selection: $selectedTab) {
+                    ForEach(SettingsTab.allCases) { tab in
+                        Text(tab.title(in: lang)).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 420)
+
+                switch selectedTab {
+                case .general:
+                    appearanceLanguageCard
+                case .access:
+                    PermissionsView(store: store, embedded: true)
+                case .updates:
+                    appUpdatesCard
+                case .advanced:
+                    connectionCard
+                    diagnosticsCard
+                }
             }
+            .frame(maxWidth: 860, alignment: .leading)
             .padding(.horizontal, 28)
             .padding(.top, 8)
             .padding(.bottom, 32)
@@ -211,7 +242,7 @@ struct SettingsView: View {
            !bundleVer.isEmpty {
             return bundleVer
         }
-        return "0.5.0"
+        return "0.5.1"
     }
 
     private var connectionCard: some View {

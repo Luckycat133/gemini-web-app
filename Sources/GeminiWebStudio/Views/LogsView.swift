@@ -25,6 +25,7 @@ private enum ServiceLogSource: String, CaseIterable, Identifiable {
 
 struct ServiceLogsView: View {
     @Bindable var store: AppStore
+    var embedded: Bool = false
     @State private var source: ServiceLogSource = .gateway
     @State private var searchText: String = ""
     @State private var minLevel: LogLevel = .info
@@ -39,14 +40,15 @@ struct ServiceLogsView: View {
 
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
-        VStack(alignment: .leading, spacing: 18) {
-            GeminiPageHeader(
-                title: lang.text(zh: "运行日志", en: "Service Logs"),
-                subtitle: lang.text(
-                    zh: "本地网关与自动批准器原始日志流（不含任何提示词或 Cookie 内容）。",
-                    en: "Raw local gateway and auto-approver logs (zero prompt or cookie content)."
-                ),
-                trailing: {
+        VStack(alignment: .leading, spacing: 14) {
+            if !embedded {
+                GeminiPageHeader(
+                    title: lang.text(zh: "运行日志", en: "Service Logs"),
+                    subtitle: lang.text(
+                        zh: "本地网关与自动批准器原始日志流（不含任何提示词或 Cookie 内容）。",
+                        en: "Raw local gateway and auto-approver logs (zero prompt or cookie content)."
+                    ),
+                    trailing: {
                     let activeEntries: [ParsedLogEntry] = {
                         switch source {
                         case .gateway: return isPaused ? frozenGatewayLogs : store.gatewayLogs
@@ -122,6 +124,7 @@ struct ServiceLogsView: View {
             )
             .padding(.horizontal, 28)
             .padding(.top, 8)
+            }
 
             GeminiHeroPill {
                 HStack(spacing: 10) {

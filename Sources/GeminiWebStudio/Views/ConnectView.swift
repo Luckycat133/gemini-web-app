@@ -24,20 +24,17 @@ struct ConnectView: View {
         let summary = store.connectEndpointSummary
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 GeminiPageHeader(
-                    title: lang.text(zh: "接入应用", en: "Connect Apps"),
-                    subtitle: lang.text(
-                        zh: "复制本机接口参数、配置局域网共享，或一键接入 Codex、Claude Code、OpenCode、Zed 与 Cline。",
-                        en: "Copy gateway endpoints, configure LAN sharing, or connect Codex, Claude Code, OpenCode, Zed, and Cline."
-                    )
+                    title: lang.text(zh: "接入", en: "Connect")
                 )
 
                 endpointsCard(summary: summary, palette: palette)
-                lanSharingCard(palette: palette)
                 clientsCard(palette: palette)
+                lanSharingCard(palette: palette)
                 genericClientCard(palette: palette)
             }
+            .frame(maxWidth: 860, alignment: .leading)
             .padding(.horizontal, 28)
             .padding(.top, 8)
             .padding(.bottom, 28)
@@ -134,28 +131,14 @@ struct ConnectView: View {
                 }
 
                 HStack(spacing: 8) {
-                    Text(lang.text(zh: "测试命令", en: "Test curl"))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
-
-                    curlCopyButton(
-                        id: "curl-responses",
-                        title: "/v1/responses",
-                        command: store.curlResponsesTestCommand(),
-                        palette: palette
-                    )
-                    curlCopyButton(
-                        id: "curl-chat",
-                        title: "/v1/chat/completions",
-                        command: buildCurlChatCommand(summary: summary),
-                        palette: palette
-                    )
-                    curlCopyButton(
-                        id: "curl-messages",
-                        title: "/v1/messages",
-                        command: buildCurlMessagesCommand(summary: summary),
-                        palette: palette
-                    )
+                    Menu {
+                        Button("/v1/responses") { copyToClipboard(store.curlResponsesTestCommand(), key: "curl-responses") }
+                        Button("/v1/chat/completions") { copyToClipboard(buildCurlChatCommand(summary: summary), key: "curl-chat") }
+                        Button("/v1/messages") { copyToClipboard(buildCurlMessagesCommand(summary: summary), key: "curl-messages") }
+                    } label: {
+                        Label(lang.text(zh: "测试命令", en: "Test curl"), systemImage: "terminal")
+                    }
+                    .buttonStyle(.geminiTonalCompact)
 
                     Spacer()
                 }
@@ -208,151 +191,131 @@ struct ConnectView: View {
     // MARK: - Card 2: LAN Sharing & Remote Sync
 
     private func lanSharingCard(palette: GeminiPalette) -> some View {
-        SectionCard(
-            title: lang.text(zh: "局域网多设备共享与远程同步", en: "LAN Multi-Device Sharing & Remote Sync"),
-            subtitle: lang.text(
-                zh: "仅在主机 Mac 刷新 Cookie，其他设备连本网关即可；修改共享开关或密钥后请点击「应用共享设置」。",
-                en: "Refresh cookies on this host Mac only; click Apply Sharing Settings after changing toggle or key."
-            ),
+        let hasPendingChange = store.lanSharingEnabled != draftLANEnabled
+        let expanded = store.lanSharingEnabled || draftLANEnabled || hasPendingChange
+
+        return SectionCard(
+            title: lang.text(zh: "局域网多设备共享", en: "LAN Multi-Device Sharing"),
             trailing: {
-                StatusBadge(
-                    text: store.lanSharingEnabled
-                        ? lang.text(zh: "共享已开启", en: "Sharing Active")
-                        : lang.text(zh: "仅本机", en: "Loopback Only"),
-                    tone: store.lanSharingEnabled ? .positive : .neutral
-                )
+                HStack(spacing: 10) {
+                    InlineStatusDot(
+                        text: store.lanSharingEnabled
+                            ? lang.text(zh: "共享已开启", en: "Sharing Active")
+                            : lang.text(zh: "仅本机", en: "Loopback Only"),
+                        tone: store.lanSharingEnabled ? .positive : .neutral
+                    )
+                    Toggle(
+                        "",
+                        isOn: $draftLANEnabled
+                    )
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .disabled(store.lanSharingBusy)
+                }
             }
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
+            if expanded {
+                VStack(alignment: .leading, spacing: 12) {
                     Toggle(
-                        lang.text(zh: "局域网多设备共享", en: "LAN Multi-Device Sharing"),
-                        isOn: $draftLANEnabled
+                        lang.text(zh: "局域网访问需要 API Key", en: "Require API Key for LAN Access"),
+                        isOn: $draftRequireAPIKey
                     )
                     .toggleStyle(.switch)
                     .controlSize(.small)
                     .disabled(store.lanSharingBusy)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(size: 12.5, weight: .medium))
 
-                    Spacer()
-
-                    if store.lanSharingEnabled != draftLANEnabled {
-                        StatusBadge(
-                            text: lang.text(zh: "未应用", en: "Pending"),
-                            tone: .warning
-                        )
-                    }
-                }
-
-                Divider().overlay(palette.dividerSubtle)
-
-                Toggle(
-                    lang.text(zh: "局域网访问需要 API Key", en: "Require API Key for LAN Access"),
-                    isOn: $draftRequireAPIKey
-                )
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .disabled(store.lanSharingBusy)
-                .font(.system(size: 12.5, weight: .medium))
-
-                if draftRequireAPIKey {
-                    HStack(spacing: 8) {
-                        TextField(
-                            lang.text(zh: "输入自定义 API Key", en: "Enter custom API Key"),
-                            text: $draftLANKey
-                        )
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 12, design: .monospaced))
-                        .disabled(store.lanSharingBusy)
-
-                        Button {
-                            draftLANKey = LANSharingService.generateRandomKey()
-                        } label: {
-                            Label(lang.text(zh: "随机生成", en: "Generate"), systemImage: "dice")
-                        }
-                        .buttonStyle(.geminiTonalCompact)
-                        .disabled(store.lanSharingBusy)
-
-                        Button {
-                            copyToClipboard(draftLANKey, key: "lan-draft-key")
-                        } label: {
-                            Image(systemName: copiedKey == "lan-draft-key" ? "checkmark" : "doc.on.doc")
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(copiedKey == "lan-draft-key" ? palette.positive : palette.textSecondary)
-                                .frame(width: 26, height: 24)
-                                .background(palette.surfaceChip, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(draftLANKey.isEmpty)
-                        .help(lang.text(zh: "复制密钥", en: "Copy Key"))
-                    }
-                } else {
-                    Text(
-                        lang.text(
-                            zh: "已关闭密钥校验（仅建议在受信任家庭/办公局域网使用，本机与局域网客户端均可免密直连）",
-                            en: "API key check disabled (recommended only for trusted home/office LANs; local and LAN clients connect without key)."
-                        )
-                    )
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(palette.textTertiary)
-                }
-
-                HStack(spacing: 10) {
-                    Button {
-                        let enabled = draftLANEnabled
-                        let requireKey = draftRequireAPIKey
-                        let customKey = requireKey ? draftLANKey.trimmingCharacters(in: .whitespacesAndNewlines) : nil
-                        Task {
-                            await store.setLANSharing(
-                                enabled: enabled,
-                                customAPIKey: customKey,
-                                requireAPIKey: requireKey
+                    if draftRequireAPIKey {
+                        HStack(spacing: 8) {
+                            TextField(
+                                lang.text(zh: "输入自定义 API Key", en: "Enter custom API Key"),
+                                text: $draftLANKey
                             )
-                            syncLANDraftFromStore(force: true)
-                        }
-                    } label: {
-                        if store.lanSharingBusy {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.small)
-                                Text(lang.text(zh: "正在重载服务…", en: "Reloading LaunchAgent…"))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 12, design: .monospaced))
+                            .disabled(store.lanSharingBusy)
+
+                            Button {
+                                draftLANKey = LANSharingService.generateRandomKey()
+                            } label: {
+                                Label(lang.text(zh: "随机生成", en: "Generate"), systemImage: "dice")
                             }
-                        } else {
-                            Label(
-                                lang.text(zh: "应用共享设置", en: "Apply Sharing Settings"),
-                                systemImage: "arrow.triangle.2.circlepath"
-                            )
+                            .buttonStyle(.geminiTonalCompact)
+                            .disabled(store.lanSharingBusy)
+
+                            Button {
+                                copyToClipboard(draftLANKey, key: "lan-draft-key")
+                            } label: {
+                                Image(systemName: copiedKey == "lan-draft-key" ? "checkmark" : "doc.on.doc")
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .foregroundStyle(copiedKey == "lan-draft-key" ? palette.positive : palette.textSecondary)
+                                    .frame(width: 26, height: 24)
+                                    .background(palette.surfaceChip, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(draftLANKey.isEmpty)
+                            .help(lang.text(zh: "复制密钥", en: "Copy Key"))
                         }
                     }
-                    .buttonStyle(.geminiPrimaryCompact)
-                    .disabled(store.lanSharingBusy)
 
-                    if store.lanSharingEnabled, let lanURL = store.lanSharingURL {
+                    HStack(spacing: 10) {
                         Button {
-                            copyToClipboard(lanURL, key: "lan-url")
+                            let enabled = draftLANEnabled
+                            let requireKey = draftRequireAPIKey
+                            let customKey = requireKey ? draftLANKey.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+                            Task {
+                                await store.setLANSharing(
+                                    enabled: enabled,
+                                    customAPIKey: customKey,
+                                    requireAPIKey: requireKey
+                                )
+                                syncLANDraftFromStore(force: true)
+                            }
                         } label: {
-                            Label(
-                                copiedKey == "lan-url" ? lang.text(zh: "已复制地址", en: "URL Copied") : lanURL,
-                                systemImage: copiedKey == "lan-url" ? "checkmark" : "link"
-                            )
-                            .font(.system(size: 11, design: .monospaced))
-                            .lineLimit(1)
+                            if store.lanSharingBusy {
+                                HStack(spacing: 6) {
+                                    ProgressView().controlSize(.small)
+                                    Text(lang.text(zh: "正在重载服务…", en: "Reloading LaunchAgent…"))
+                                }
+                            } else {
+                                Label(
+                                    lang.text(zh: "应用共享设置", en: "Apply Sharing Settings"),
+                                    systemImage: "arrow.triangle.2.circlepath"
+                                )
+                            }
                         }
-                        .buttonStyle(.geminiTonalCompact)
+                        .buttonStyle(.geminiPrimaryCompact)
+                        .disabled(store.lanSharingBusy)
 
-                        Button {
-                            copyToClipboard(formatRemoteSyncBundle(store.remoteSyncBundle()), key: "remote-sync-bundle")
-                        } label: {
-                            Label(
-                                copiedKey == "remote-sync-bundle"
-                                    ? lang.text(zh: "已复制同步配置", en: "Sync Bundle Copied")
-                                    : lang.text(zh: "复制多设备同步配置", en: "Copy Multi-Device Sync Config"),
-                                systemImage: copiedKey == "remote-sync-bundle" ? "checkmark" : "square.on.square.on.square"
-                            )
+                        if store.lanSharingEnabled, let lanURL = store.lanSharingURL {
+                            Button {
+                                copyToClipboard(lanURL, key: "lan-url")
+                            } label: {
+                                Label(
+                                    copiedKey == "lan-url" ? lang.text(zh: "已复制地址", en: "URL Copied") : lanURL,
+                                    systemImage: copiedKey == "lan-url" ? "checkmark" : "link"
+                                )
+                                .font(.system(size: 11, design: .monospaced))
+                                .lineLimit(1)
+                            }
+                            .buttonStyle(.geminiTonalCompact)
+
+                            Button {
+                                copyToClipboard(formatRemoteSyncBundle(store.remoteSyncBundle()), key: "remote-sync-bundle")
+                            } label: {
+                                Label(
+                                    copiedKey == "remote-sync-bundle"
+                                        ? lang.text(zh: "已复制同步配置", en: "Sync Bundle Copied")
+                                        : lang.text(zh: "复制多设备同步配置", en: "Copy Multi-Device Sync Config"),
+                                    systemImage: copiedKey == "remote-sync-bundle" ? "checkmark" : "square.on.square.on.square"
+                                )
+                            }
+                            .buttonStyle(.geminiTonalCompact)
                         }
-                        .buttonStyle(.geminiTonalCompact)
+
+                        Spacer()
                     }
-
-                    Spacer()
                 }
             }
         }
@@ -418,7 +381,7 @@ struct ConnectView: View {
                             .lineLimit(1)
 
                         if client.supportsOneClick {
-                            StatusBadge(
+                            InlineStatusDot(
                                 text: client.isConfigured
                                     ? (client.matchesCurrentGateway
                                         ? lang.text(zh: "已配置", en: "Configured")
@@ -431,7 +394,7 @@ struct ConnectView: View {
                         }
 
                         if client.id == .codex && client.isActiveDefault {
-                            StatusBadge(
+                            InlineStatusDot(
                                 text: lang.text(zh: "默认已指向 Gemini", en: "Default: Gemini"),
                                 tone: .accent
                             )

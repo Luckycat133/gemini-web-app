@@ -5,28 +5,21 @@ import SwiftUI
 enum SidebarDestination: String, CaseIterable, Identifiable {
     case overview
     case connect
-    case queue
-    case requests
+    case activity
     case modules
-    case logs
-    case access
     case settings
 
     var id: String { rawValue }
 
-    static let primaryItems: [SidebarDestination] = [.overview, .connect, .queue, .requests]
-    static let serviceItems: [SidebarDestination] = [.modules, .logs, .access]
+    static let primaryItems: [SidebarDestination] = [.overview, .connect, .activity, .modules]
 
     func title(in lang: ResolvedStudioLanguage) -> String {
         switch self {
         case .overview: return lang.text(zh: "概览", en: "Overview")
-        case .connect: return lang.text(zh: "接入应用", en: "Connect")
-        case .queue: return lang.text(zh: "实时队列", en: "Queue")
-        case .requests: return lang.text(zh: "请求记录", en: "Requests")
-        case .modules: return lang.text(zh: "服务模块", en: "Modules")
-        case .logs: return lang.text(zh: "运行日志", en: "Logs")
-        case .access: return lang.text(zh: "授权与凭据", en: "Auth & Access")
-        case .settings: return lang.text(zh: "设置与更新", en: "Settings")
+        case .connect: return lang.text(zh: "接入", en: "Connect")
+        case .activity: return lang.text(zh: "活动", en: "Activity")
+        case .modules: return lang.text(zh: "模块", en: "Modules")
+        case .settings: return lang.text(zh: "设置与授权", en: "Settings & Access")
         }
     }
 
@@ -34,12 +27,25 @@ enum SidebarDestination: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "sparkles.rectangle.stack"
         case .connect: return "cable.connector"
-        case .queue: return "slider.horizontal.3"
-        case .requests: return "arrow.left.arrow.right.circle"
+        case .activity: return "waveform.path.ecg"
         case .modules: return "shippingbox"
-        case .logs: return "terminal"
-        case .access: return "checkmark.shield"
         case .settings: return "gearshape"
+        }
+    }
+}
+
+enum ActivityTab: String, CaseIterable, Identifiable {
+    case requests
+    case queue
+    case logs
+
+    var id: String { rawValue }
+
+    func title(in lang: ResolvedStudioLanguage) -> String {
+        switch self {
+        case .requests: return lang.text(zh: "请求记录", en: "Requests")
+        case .queue: return lang.text(zh: "实时队列", en: "Queue")
+        case .logs: return lang.text(zh: "运行日志", en: "Logs")
         }
     }
 }
@@ -47,6 +53,7 @@ enum SidebarDestination: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Bindable var store: AppStore
     @State private var selection: SidebarDestination = .overview
+    @State private var activityTab: ActivityTab = .requests
     @State private var sidebarVisible: Bool = true
     @State private var hoveredNav: SidebarDestination?
     @State private var showStatusPopover: Bool = false
@@ -111,7 +118,7 @@ struct ContentView: View {
         .preferredColorScheme(appearanceMode.preferredColorScheme)
         .environment(\.studioLang, lang)
         .onAppear {
-            store.setViewingLogs(selection == .logs)
+            store.setViewingLogs(selection == .activity && activityTab == .logs)
         }
         .task(id: store.lastBanner) {
             guard store.lastBanner != nil else { return }
@@ -120,15 +127,18 @@ struct ContentView: View {
             store.clearBanner()
         }
         .onChange(of: selection) { _, newSelection in
-            store.setViewingLogs(newSelection == .logs)
+            store.setViewingLogs(newSelection == .activity && activityTab == .logs)
             if newSelection == .connect {
                 Task {
                     await store.refreshClientConnections()
                     await store.refreshModulesAndPermissions()
                 }
-            } else if newSelection == .modules || newSelection == .access || newSelection == .settings {
+            } else if newSelection == .modules || newSelection == .settings {
                 Task { await store.refreshModulesAndPermissions() }
             }
+        }
+        .onChange(of: activityTab) { _, newTab in
+            store.setViewingLogs(selection == .activity && newTab == .logs)
         }
     }
 
@@ -169,21 +179,6 @@ struct ContentView: View {
             // Primary navigation group (top, no section header — matching Gemini.app)
             VStack(spacing: 3) {
                 ForEach(SidebarDestination.primaryItems) { item in
-                    sidebarRow(item: item, palette: palette, lang: lang)
-                }
-            }
-            .padding(.horizontal, 10)
-
-            // Quiet Gemini.app-style section header ("系统与服务" / "Services")
-            Text(lang.text(zh: "系统与服务", en: "Services"))
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(palette.textTertiary)
-                .padding(.horizontal, 22)
-                .padding(.top, 18)
-                .padding(.bottom, 6)
-
-            VStack(spacing: 3) {
-                ForEach(SidebarDestination.serviceItems) { item in
                     sidebarRow(item: item, palette: palette, lang: lang)
                 }
             }
@@ -236,7 +231,7 @@ struct ContentView: View {
         let isHovered = hoveredNav == item
         let axOK = store.permissions?.accessibilityTrusted ?? true
         let fdaOK = store.permissions?.chromeCookiesReadable ?? true
-        let needsAccessAttention = item == .access && store.permissions != nil && (!axOK || !fdaOK)
+        let needsAccessAttention = item == .settings && store.permissions != nil && (!axOK || !fdaOK)
 
         return Button {
             withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
@@ -253,7 +248,7 @@ struct ContentView: View {
                     .foregroundStyle(isSelected ? palette.pillActiveText : palette.textPrimary)
                     .lineLimit(1)
                 Spacer()
-                if item == .queue {
+                if item == .activity {
                     let pending = (store.queue?.concurrency.active ?? 0) + (store.queue?.concurrency.queued ?? 0)
                     if pending > 0 {
                         Text("\(pending)")
@@ -336,6 +331,10 @@ struct ContentView: View {
                 if store.updateStatus?.hasEffectiveUpdate == true {
                     Circle()
                         .fill(palette.blue)
+                        .frame(width: 7, height: 7)
+                } else if let perms = store.permissions, (!perms.accessibilityTrusted || !perms.chromeCookiesReadable) {
+                    Circle()
+                        .fill(palette.warning)
                         .frame(width: 7, height: 7)
                 } else {
                     Image(systemName: "gearshape")
@@ -631,6 +630,11 @@ struct ContentView: View {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                     selection = dest
                 }
+            }, openActivityTab: { tab in
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    activityTab = tab
+                    selection = .activity
+                }
             })
         case .connect:
             ConnectView(store: store, openModules: {
@@ -638,30 +642,59 @@ struct ContentView: View {
                     selection = .modules
                 }
             })
-        case .queue:
-            QueueSchedulerView(store: store)
-        case .requests:
-            RequestsView(store: store, openServiceLogs: {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    selection = .logs
-                }
-            })
+        case .activity:
+            activityView(lang: resolvedLang)
         case .modules:
             ModulesView(store: store, openScheduler: {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    selection = .queue
+                    activityTab = .queue
+                    selection = .activity
                 }
             }, openRequests: {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    selection = .requests
+                    activityTab = .requests
+                    selection = .activity
                 }
             })
-        case .logs:
-            ServiceLogsView(store: store)
-        case .access:
-            PermissionsView(store: store)
         case .settings:
             SettingsView(store: store)
+        }
+    }
+
+    private func activityView(lang: ResolvedStudioLanguage) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(SidebarDestination.activity.title(in: lang))
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(GeminiPalette(scheme: effectiveScheme).textPrimary)
+                Spacer()
+                Picker("", selection: $activityTab) {
+                    ForEach(ActivityTab.allCases) { tab in
+                        Text(tab.title(in: lang)).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 280)
+            }
+            .frame(maxWidth: 860, alignment: .leading)
+            .padding(.horizontal, 28)
+            .padding(.top, 4)
+
+            Group {
+                switch activityTab {
+                case .requests:
+                    RequestsView(store: store, embedded: true, openServiceLogs: {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            activityTab = .logs
+                        }
+                    })
+                case .queue:
+                    QueueSchedulerView(store: store, embedded: true)
+                case .logs:
+                    ServiceLogsView(store: store, embedded: true)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }

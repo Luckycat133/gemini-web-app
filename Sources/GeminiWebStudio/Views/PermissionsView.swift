@@ -4,12 +4,14 @@ import SwiftUI
 
 struct PermissionsView: View {
     @Bindable var store: AppStore
+    var embedded: Bool = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) private var lang
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 16) {
+                if !embedded {
                 GeminiPageHeader(
                     title: lang.text(zh: "授权与凭据", en: "Auth & Access"),
                     subtitle: lang.text(
@@ -18,11 +20,14 @@ struct PermissionsView: View {
                     )
                 )
 
+                }
+
                 macOSPermissionsOverviewCard
                 cookieAuthCard
             }
-            .padding(.horizontal, 28)
-            .padding(.top, 8)
+            .frame(maxWidth: 860, alignment: .leading)
+            .padding(.horizontal, embedded ? 0 : 28)
+            .padding(.top, embedded ? 0 : 8)
             .padding(.bottom, 32)
         }
     }

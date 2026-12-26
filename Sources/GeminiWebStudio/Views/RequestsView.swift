@@ -4,6 +4,7 @@ import SwiftUI
 
 struct RequestsView: View {
     @Bindable var store: AppStore
+    var embedded: Bool = false
     var openServiceLogs: (() -> Void)? = nil
     @State private var searchText: String = ""
     @State private var modelFilter: String = "all"
@@ -17,14 +18,15 @@ struct RequestsView: View {
 
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
-        VStack(alignment: .leading, spacing: 18) {
-            GeminiPageHeader(
-                title: lang.text(zh: "请求记录", en: "Requests"),
-                subtitle: lang.text(
-                    zh: "实时网关请求遥测与延迟明细（仅元数据，不含任何提示词或 Cookie 内容）。",
-                    en: "Real-time gateway request telemetry and latency details (metadata only, zero prompt or cookie content)."
-                ),
-                trailing: {
+        VStack(alignment: .leading, spacing: 14) {
+            if !embedded {
+                GeminiPageHeader(
+                    title: lang.text(zh: "请求记录", en: "Requests"),
+                    subtitle: lang.text(
+                        zh: "实时网关请求遥测与延迟明细（仅元数据，不含任何提示词或 Cookie 内容）。",
+                        en: "Real-time gateway request telemetry and latency details (metadata only, zero prompt or cookie content)."
+                    ),
+                    trailing: {
                     let sourceRows = isPaused ? frozenRequests : store.recentRequests
                     let errorCount = sourceRows.filter { $0.status.lowercased() != "ok" }.count
                     HStack(spacing: 8) {
@@ -71,6 +73,7 @@ struct RequestsView: View {
             )
             .padding(.horizontal, 28)
             .padding(.top, 8)
+            }
 
             GeminiHeroPill {
                 HStack(spacing: 10) {
@@ -122,8 +125,8 @@ struct RequestsView: View {
                         Button(lang.text(zh: "成功", en: "OK")) { statusFilter = "ok" }
                         Button(lang.text(zh: "错误", en: "Error")) { statusFilter = "error" }
                     }
+                    }
                 }
-            }
             .padding(.horizontal, 28)
 
             structuredRequestsList(palette: palette)

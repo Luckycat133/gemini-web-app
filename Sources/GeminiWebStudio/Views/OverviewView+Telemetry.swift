@@ -99,8 +99,8 @@ extension OverviewView {
                             tone: .neutral
                         )
                     }
-                    Button(lang.text(zh: "查看请求记录", en: "View Requests")) {
-                        navigateTo(.requests)
+                    Button(lang.text(zh: "查看请求记录 ›", en: "View Requests ›")) {
+                        openActivityTab?(.requests)
                     }
                     .buttonStyle(.geminiGhost)
                 }
@@ -123,7 +123,7 @@ extension OverviewView {
                                 Text(model.lowercased().hasPrefix("gemini-") ? model : "gemini-4-\(model)")
                                     .font(.system(size: 13.5, weight: .medium))
                                     .foregroundStyle(palette.textPrimary)
-                                StatusBadge(
+                                InlineStatusDot(
                                     text: lang.text(
                                         zh: "成功 \(counters.requestsOK) · 失败 \(counters.requestsFailed)",
                                         en: "\(counters.requestsOK) ok · \(counters.requestsFailed) err"

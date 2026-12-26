@@ -1,42 +1,11 @@
 import SwiftUI
 
-/// Atmospheric deep midnight-indigo radial aura matching native `/Applications/Gemini.app` (Dark Mode only).
+/// Calm flat backdrop matching native `/Applications/Gemini.app` (pure `#131314` dark, pure `#FFFFFF` light).
 struct GeminiAuroraBackdrop: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let palette = GeminiPalette(scheme: colorScheme)
-        Group {
-            if colorScheme == .dark {
-                ZStack {
-                    RadialGradient(
-                        colors: [
-                            palette.glowPeak.opacity(0.58),
-                            palette.glowSecondary.opacity(0.28),
-                            Color.clear,
-                        ],
-                        center: UnitPoint(x: 0.54, y: 0.72),
-                        startRadius: 20,
-                        endRadius: 560
-                    )
-                    .scaleEffect(x: 1.55, y: 1.05, anchor: .center)
-
-                    RadialGradient(
-                        colors: [
-                            palette.glowPeak.opacity(0.22),
-                            Color.clear,
-                        ],
-                        center: UnitPoint(x: 0.82, y: 0.12),
-                        startRadius: 10,
-                        endRadius: 360
-                    )
-                }
-            } else {
-                Color.clear
-            }
-        }
-        .allowsHitTesting(false)
-        .ignoresSafeArea()
+        Color.clear
+            .allowsHitTesting(false)
+            .ignoresSafeArea()
     }
 }
 
@@ -101,6 +70,28 @@ struct GeminiSparkleView: View {
     }
 }
 
+/// Compact inline status indicator (6pt dot + muted 12pt text, no bordered capsule).
+struct InlineStatusDot: View {
+    let text: String
+    let tone: StatusTone
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
+        let accent = tone.color(in: palette)
+        HStack(spacing: 5) {
+            Circle()
+                .fill(accent)
+                .frame(width: 6, height: 6)
+            Text(text)
+                .font(.system(size: 12, weight: .regular))
+                .foregroundStyle(tone == .neutral ? palette.textTertiary : palette.textSecondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+    }
+}
+
 /// Soft glass tonal status pill with indicator dot.
 struct StatusBadge: View {
     let text: String
@@ -152,7 +143,7 @@ struct GeminiPageHeader<Trailing: View>: View {
         HStack(alignment: .bottom, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title)
-                    .font(.system(size: 28, weight: .light))
+                    .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
                 if let subtitle, !subtitle.isEmpty {
                     Text(subtitle)
@@ -304,15 +295,14 @@ struct SectionCard<HeaderTrailing: View, Content: View>: View {
             }
             content()
         }
-        .padding(18)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(palette.surface)
-                .shadow(color: palette.cardShadowColor, radius: colorScheme == .dark ? 14 : 4, x: 0, y: colorScheme == .dark ? 4 : 1)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(palette.glassStroke, lineWidth: 0.5)
         )
     }

@@ -5,6 +5,13 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1] - 2026-12-26
+
+### Changed
+- **Calm macOS HIG / Gemini.app Surface System (`DesignComponents.swift`)**: Removed dark-mode aurora radial glow wash in favor of pure `#131314` / `#FFFFFF` surfaces, added `InlineStatusDot`, tightened `SectionCard` (14pt radius, 16pt padding, hairline stroke, no drop shadows) and `GeminiPageHeader` (22pt semibold).
+- **4 + 1 Sidebar & Unified Activity View (`ContentView.swift`)**: Consolidated navigation into Overview, Connect, Activity (segmented Requests / Queue / Logs), and Modules, with Settings & Access pinned at the bottom.
+- **Screen-by-Screen Cleanups**: Streamlined Overview status strip, 2-column quota/load row, and model telemetry; put Endpoints, Clients, and collapsible LAN Sharing first in Connect; collapsed undetected MCP clients in Modules; added segmented Settings tabs with embedded Auth & Access.
+
 ## [0.5.0] - 2026-12-26
 
 ### Added & Redesigned
