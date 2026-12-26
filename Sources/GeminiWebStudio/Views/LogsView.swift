@@ -33,6 +33,7 @@ struct ServiceLogsView: View {
     @State private var frozenApproverLogs: [ParsedLogEntry] = []
     @State private var copiedLogID: Int?
     @State private var copiedDiagnostics: Bool = false
+    @State private var copyResetTask: Task<Void, Never>? = nil
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) private var lang
 
@@ -170,6 +171,7 @@ struct ServiceLogsView: View {
                             }
                             .buttonStyle(.plain)
                             .help(lang.text(zh: "清除搜索内容", en: "Clear search"))
+                            .accessibilityLabel(lang.text(zh: "清除搜索内容", en: "Clear search"))
                         }
                     }
                     .padding(.horizontal, 12)
@@ -289,8 +291,10 @@ struct ServiceLogsView: View {
                                         NSPasteboard.general.clearContents()
                                         NSPasteboard.general.setString(entry.rawLine, forType: .string)
                                         copiedLogID = entry.id
-                                        Task {
+                                        copyResetTask?.cancel()
+                                        copyResetTask = Task {
                                             try? await Task.sleep(for: .seconds(1.5))
+                                            guard !Task.isCancelled else { return }
                                             if copiedLogID == entry.id { copiedLogID = nil }
                                         }
                                     } label: {
@@ -302,6 +306,7 @@ struct ServiceLogsView: View {
                                     }
                                     .buttonStyle(.plain)
                                     .help(lang.text(zh: "复制原始日志行", en: "Copy raw log line"))
+                                    .accessibilityLabel(lang.text(zh: "复制原始日志行", en: "Copy raw log line"))
                                 }
                             }
                             .padding(.horizontal, 18)

@@ -113,7 +113,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchHealthDecodesAndSendsBearerToken() async throws {
-        let host = "health-\(UUID().uuidString.lowercased()).local"
+        let host = "health-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -170,7 +170,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQueueAndPatchConfig() async throws {
-        let host = "queue-\(UUID().uuidString.lowercased()).local"
+        let host = "queue-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -237,7 +237,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchRequestsQueryParametersAndErrorHandling() async throws {
-        let host = "reqs-\(UUID().uuidString.lowercased()).local"
+        let host = "reqs-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -288,7 +288,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQuotaParsesFlexibleSchema() async throws {
-        let host = "quota-\(UUID().uuidString.lowercased()).local"
+        let host = "quota-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -378,7 +378,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQuotaParsesLiveCore0111Schema() async throws {
-        let host = "quota-live-\(UUID().uuidString.lowercased()).local"
+        let host = "quota-live-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -432,7 +432,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQuotaDecodesHTTP503JSONErrorBody() async throws {
-        let host = "quota-503-\(UUID().uuidString.lowercased()).local"
+        let host = "quota-503-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -449,7 +449,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQuotaForcesNotOKOnHTTP503EvenIfJSONClaimsOKTrue() async throws {
-        let host = "quota-503-ok-\(UUID().uuidString.lowercased()).local"
+        let host = "quota-503-ok-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -466,7 +466,7 @@ final class GatewayClientTests: XCTestCase {
     }
 
     func testFetchQuotaThrowsHTTPErrorOnNonJSONHTML503() async throws {
-        let host = "quota-503-html-\(UUID().uuidString.lowercased()).local"
+        let host = "quota-503-html-\(UUID().uuidString.lowercased()).localhost"
         defer { MockURLProtocol.unregister(host: host) }
 
         MockURLProtocol.register(host: host) { req in
@@ -571,4 +571,115 @@ final class GatewayClientTests: XCTestCase {
         XCTAssertEqual(counters.toolAmnesiaRetries, 2)
         XCTAssertEqual(counters.cannedRefusalRetries, 1)
     }
+
+    func testFetchModels() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        let session = URLSession(configuration: config)
+
+        StubURLProtocol.handler = { request in
+            let url = try XCTUnwrap(request.url)
+            XCTAssertEqual(url.path, "/v1/models")
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            let json = """
+            {"data":[{"id":"gemini-4-neon","name":"Gemini 4 Neon","effort_levels":["low","medium","high"],"upstream_model_id":"797f3d0293f288ad"},{"id":"gemini-4-helium","name":"Gemini 4 Helium","effort_levels":["low","medium","high"],"upstream_model_id":"56fdd199312815e2"}]}
+            """
+            return (response, Data(json.utf8))
+        }
+        defer { StubURLProtocol.handler = nil }
+
+        let client = GatewayClient(baseURL: URL(string: "http://127.0.0.1:18090")!, session: session)
+        let models = try await client.fetchModels()
+        XCTAssertEqual(models, ["gemini-4-neon", "gemini-4-helium"])
+        let entries = try await client.fetchModelEntries()
+        XCTAssertEqual(entries.first?.name, "Gemini 4 Neon")
+        XCTAssertEqual(entries.last?.upstreamModelId, "56fdd199312815e2")
+    }
+
+    func testQuotaUses25SecondTimeoutAndStructuredErrorDetails() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        let session = URLSession(configuration: config)
+
+        StubURLProtocol.handler = { request in
+            let url = try XCTUnwrap(request.url)
+            if url.path == "/v1/quota" {
+                XCTAssertGreaterThanOrEqual(request.timeoutInterval, 25)
+                let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                return (response, Data(#"{"ok":true,"data":{"tier":"Ultra"}}"#.utf8))
+            }
+            let response = HTTPURLResponse(url: url, statusCode: 503, httpVersion: nil, headerFields: nil)!
+            let body = #"{"error":{"message":"Chat retries paused","retry_cooldown_seconds":120,"hint":"Switch model or wait"}}"#.utf8
+            return (response, Data(body))
+        }
+        defer { StubURLProtocol.handler = nil }
+
+        let client = GatewayClient(baseURL: URL(string: "http://127.0.0.1:18090")!, session: session)
+        let quota = try await client.fetchQuota()
+        XCTAssertTrue(quota.ok)
+
+        do {
+            _ = try await client.fetchHealth()
+            XCTFail("Expected 503 error")
+        } catch let GatewayClientError.httpError(code, msg) {
+            XCTAssertEqual(code, 503)
+            XCTAssertTrue(msg.contains("cooldown 120s"))
+            XCTAssertTrue(msg.contains("Switch model or wait"))
+        }
+    }
+
+    func testURLValidationAndResponseCap() async throws {
+        XCTAssertTrue(GatewayClient.isAllowedGatewayURL(URL(string: "http://127.0.0.1:18090")!))
+        XCTAssertTrue(GatewayClient.isAllowedGatewayURL(URL(string: "https://example.com")!))
+        XCTAssertFalse(GatewayClient.isAllowedGatewayURL(URL(string: "http://10.0.0.5:18090")!))
+        XCTAssertFalse(GatewayClient.isAllowedGatewayURL(URL(string: "http://evil.local:18090")!))
+        XCTAssertFalse(GatewayClient.isAllowedGatewayURL(URL(string: "file:///etc/passwd")!))
+
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        StubURLProtocol.handler = { request in
+            let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (resp, Data(repeating: 0x41, count: 2048))
+        }
+        let session = URLSession(configuration: config)
+        let client = GatewayClient(
+            baseURL: URL(string: "http://127.0.0.1:18090")!,
+            session: session,
+            maxResponseBytes: 1024
+        )
+
+        do {
+            _ = try await client.fetchHealth()
+            XCTFail("Expected responseTooLarge error")
+        } catch let error as GatewayClientError {
+            guard case .responseTooLarge(1024) = error else {
+                XCTFail("Unexpected error: \(error)")
+                return
+            }
+        }
+    }
+}
+
+private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var handler: (@Sendable (URLRequest) throws -> (HTTPURLResponse, Data))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let handler = Self.handler else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+            return
+        }
+        do {
+            let (response, data) = try handler(request)
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch {
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+
+    override func stopLoading() {}
 }

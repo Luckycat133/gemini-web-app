@@ -85,7 +85,7 @@ extension ModuleManager {
                 let url = URL(fileURLWithPath: client.configPath)
                 let data: Data
                 do {
-                    data = try Data(contentsOf: url)
+                    data = try SecureFileIO.readRegularFileNoFollow(url)
                 } catch {
                     parseErrors.append("\(client.name): \(error.localizedDescription)")
                     continue
@@ -96,13 +96,13 @@ extension ModuleManager {
                 }
                 let backup = url.appendingPathExtension("bak")
                 if !FileManager.default.fileExists(atPath: backup.path) {
-                    try data.write(to: backup, options: [.atomic])
+                    try SecureFileIO.writeAtomicPrivateFile(data, to: backup)
                 }
                 var servers = (root["mcpServers"] as? [String: Any]) ?? [:]
                 servers["gemini-web-mcp"] = ["command": bin.path, "args": []]
                 root["mcpServers"] = servers
                 let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
-                try out.write(to: url, options: [.atomic])
+                try SecureFileIO.writeAtomicPrivateFile(out, to: url)
                 updated += 1
             }
             if updated > 0 {
@@ -126,7 +126,7 @@ extension ModuleManager {
             var parseErrors: [String] = []
             for client in clients {
                 let url = URL(fileURLWithPath: client.configPath)
-                guard let data = try? Data(contentsOf: url) else {
+                guard let data = try? SecureFileIO.readRegularFileNoFollow(url) else {
                     parseErrors.append("\(client.name): unable to read \(url.lastPathComponent)")
                     continue
                 }
@@ -141,14 +141,14 @@ extension ModuleManager {
                 guard !matchingKeys.isEmpty else { continue }
                 let backup = url.appendingPathExtension("bak")
                 if !FileManager.default.fileExists(atPath: backup.path) {
-                    try data.write(to: backup, options: [.atomic])
+                    try SecureFileIO.writeAtomicPrivateFile(data, to: backup)
                 }
                 for k in matchingKeys {
                     servers.removeValue(forKey: k)
                 }
                 root["mcpServers"] = servers
                 let out = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys])
-                try out.write(to: url, options: [.atomic])
+                try SecureFileIO.writeAtomicPrivateFile(out, to: url)
                 removed += 1
             }
             if removed > 0 {

@@ -93,4 +93,53 @@ final class MenuBarStatusHelperTests: XCTestCase {
         XCTAssertEqual(expiredSummary.iconState, .degraded)
         XCTAssertTrue(expiredSummary.authNeedsAttention)
     }
+
+    func testNegativeCountsAndDegradedBadge() throws {
+        let healthJSON = """
+        {
+          "status": "degraded",
+          "service": "gemini-web-api",
+          "version": "0.1.22",
+          "client_initialized": true,
+          "auth_status": "expired",
+          "web_task_approvals_enabled": false,
+          "task_approval_watcher_running": false,
+          "task_prefer_conversation_allow": true,
+          "mac_app_approvals_enabled": false,
+          "chat_only": false,
+          "automatic_transport_fallback": true,
+          "temporary_chat": false,
+          "process_session_models": [],
+          "process_session_max_prompt_bytes": 65536,
+          "process_session_cooldowns": {},
+          "auth_required": false,
+          "prompt_cache_ttl_seconds": 300,
+          "sticky_sessions": 0,
+          "sticky_chats": 0,
+          "sticky_hits": 0,
+          "sticky_misses": 0,
+          "concurrency": {"max": 4, "active": 2, "queued": 3, "rejected": 0}
+        }
+        """.data(using: .utf8)!
+        let decoder = JSONDecoder()
+        let health = try decoder.decode(GatewayHealth.self, from: healthJSON)
+        let degradedBusy = MenuBarStatusSummary.evaluate(isGatewayOnline: true, health: health, queue: nil)
+        XCTAssertEqual(degradedBusy.iconState, .degraded)
+        XCTAssertTrue(degradedBusy.authNeedsAttention)
+        XCTAssertEqual(degradedBusy.badgeLabel, "2·3")
+
+        let queueJSON = """
+        {
+          "concurrency": {"max": 4, "active": -1, "queued": 0, "rejected": 0},
+          "running": [],
+          "queued": []
+        }
+        """.data(using: .utf8)!
+        let queueNegative = try decoder.decode(GatewayQueueSnapshot.self, from: queueJSON)
+        let onlineIdle = MenuBarStatusSummary.evaluate(isGatewayOnline: true, health: nil, queue: queueNegative)
+        XCTAssertEqual(onlineIdle.iconState, .onlineIdle)
+        XCTAssertEqual(onlineIdle.activeCount, 0)
+        XCTAssertEqual(onlineIdle.queuedCount, 0)
+        XCTAssertNil(onlineIdle.badgeLabel)
+    }
 }

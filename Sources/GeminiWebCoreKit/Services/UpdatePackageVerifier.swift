@@ -98,7 +98,86 @@ public enum UpdatePackageVerifier {
     }
 
     public static func sha256Hex(of data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        let digest = SHA256.hash(data: data)
+        var hex = String()
+        hex.reserveCapacity(64)
+        for byte in digest {
+            hex.append(Self.hexDigits[Int(byte >> 4)])
+            hex.append(Self.hexDigits[Int(byte & 0x0f)])
+        }
+        return hex
+    }
+
+    private static let hexDigits: [Character] = Array("0123456789abcdef")
+
+    public static func verifySHA256(data: Data, expectedHex: String) -> Bool {
+        let normalized = expectedHex.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard normalized.count == 64,
+              normalized.allSatisfy({ ($0 >= "0" && $0 <= "9") || ($0 >= "a" && $0 <= "f") }) else {
+            return false
+        }
+        let actual = sha256Hex(of: data)
+        var diff: UInt8 = 0
+        for (a, b) in zip(actual.utf8, normalized.utf8) {
+            diff |= a ^ b
+        }
+        return diff == 0
+    }
+
+    public static func isSafeArchiveEntryPath(_ entryPath: String) -> Bool {
+        let trimmed = entryPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed.hasPrefix("/") || trimmed.contains("\\") {
+            return false
+        }
+        if trimmed.contains(":") {
+            return false
+        }
+        let components = trimmed.split(separator: "/")
+        if components.contains(where: { $0 == ".." }) {
+            return false
+        }
+        return true
+    }
+
+    public static func verifyExtractedDirectoryContainment(
+        rootDirectory: URL,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        let fm = fileManager
+        let rootResolved = URL(fileURLWithPath: rootDirectory.path).resolvingSymlinksInPath().standardizedFileURL
+        let rootPrefix = rootResolved.path.hasSuffix("/") ? rootResolved.path : rootResolved.path + "/"
+
+        guard let enumerator = fm.enumerator(
+            at: rootResolved,
+            includingPropertiesForKeys: [.isSymbolicLinkKey],
+            options: [.skipsPackageDescendants]
+        ) else {
+            return false
+        }
+
+        for case let itemURL as URL in enumerator {
+            let resolved = URL(fileURLWithPath: itemURL.path).resolvingSymlinksInPath().standardizedFileURL
+            if resolved.path != rootResolved.path && !resolved.path.hasPrefix(rootPrefix) {
+                return false
+            }
+            if let values = try? itemURL.resourceValues(forKeys: [.isSymbolicLinkKey]), values.isSymbolicLink == true {
+                guard let dest = try? fm.destinationOfSymbolicLink(atPath: itemURL.path) else {
+                    return false
+                }
+                let lexicalTarget = URL(fileURLWithPath: dest, relativeTo: itemURL.deletingLastPathComponent())
+                    .standardizedFileURL
+                if lexicalTarget.path != rootResolved.path && !lexicalTarget.path.hasPrefix(rootPrefix) {
+                    return false
+                }
+                let resolvedTarget = URL(fileURLWithPath: dest, relativeTo: itemURL.deletingLastPathComponent())
+                    .resolvingSymlinksInPath()
+                    .standardizedFileURL
+                if resolvedTarget.path != rootResolved.path && !resolvedTarget.path.hasPrefix(rootPrefix) {
+                    return false
+                }
+            }
+        }
+        return true
     }
 
     public static func parseCodeSigning(dvOutput: String, drOutput: String) -> CodeSigningStatus {
@@ -132,8 +211,8 @@ public enum UpdatePackageVerifier {
         return bid == expectedBundleID
     }
 
-    public static func findAppBundle(in directory: URL) -> URL? {
-        let fm = FileManager.default
+    public static func findAppBundle(in directory: URL, fileManager: FileManager = .default) -> URL? {
+        let fm = fileManager
         let direct = directory.appendingPathComponent("Gemini Web Studio.app")
         if fm.fileExists(atPath: direct.path) { return direct }
         guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }

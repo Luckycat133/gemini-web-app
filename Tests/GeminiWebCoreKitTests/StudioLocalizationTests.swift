@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import XCTest
 @testable import GeminiWebCoreKit
 
 struct StudioLocalizationTests {
@@ -143,5 +144,23 @@ struct StudioLocalizationTests {
                 }
             }
         }
+    }
+
+    @Test
+    func catalogFallbackAndPatternMatching() {
+        #expect(StudioLocalizationCatalog.translate("Raw English", to: .en) == "Raw English")
+        #expect(StudioLocalizationCatalog.translate("Raw English", to: .zhHans) == "Raw English")
+        #expect(StudioLocalizationCatalog.translate("Unmatched runtime message", to: .ja) == "Unmatched runtime message")
+
+        let translatedUpdate = StudioLocalizationCatalog.translate("Update 1.2.3 Available", to: .es)
+        #expect(!translatedUpdate.isEmpty)
+        #expect(translatedUpdate != "Update 1.2.3 Available")
+
+        #expect(AppLanguageMode.system.displayName(in: .en) == "Follow System")
+        #expect(AppLanguageMode.system.displayName(in: .zhHans) == "跟随系统")
+        #expect(AppLanguageMode.es.displayName(in: .es) == "Español")
+        #expect(ResolvedStudioLanguage.zhHans.isChinese)
+        #expect(ResolvedStudioLanguage.zhHant.isChinese)
+        #expect(!ResolvedStudioLanguage.en.isChinese)
     }
 }

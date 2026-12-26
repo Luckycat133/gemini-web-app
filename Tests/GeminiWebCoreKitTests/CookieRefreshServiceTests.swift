@@ -216,6 +216,20 @@ final class CookieRefreshServiceTests: XCTestCase {
         XCTAssertLessThan(elapsed, 3.0)
     }
 
+    func testCookieRefreshServiceRedactsSecretsInErrorSnippet() {
+        let status = CookieRefreshStatus(
+            checkedAt: "2026-12-20T00:00:00Z",
+            mode: "once",
+            ok: false,
+            pid: 1234,
+            verified: false,
+            error: "__Secure-1PSID=supersecretvalue1234567890"
+        )
+        let line = CookieRefreshService.formatHeadlessLogLine(for: status)
+        XCTAssertFalse(line.contains("supersecretvalue1234567890"))
+        XCTAssertTrue(line.contains("redacted"))
+    }
+
     func testRunOnceRetriesAfterChromeWakeOnAuthRejected() throws {
         let cli = tempDir.appendingPathComponent("flaky-auth-cli")
         let marker = tempDir.appendingPathComponent("woke.flag")

@@ -390,6 +390,11 @@ struct MenuBarView: View {
                 .background(palette.surfaceChip, in: Capsule())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(
+                copiedEndpoint
+                    ? lang.text(zh: "已复制网关地址", en: "Gateway URL copied")
+                    : lang.text(zh: "复制网关地址", en: "Copy gateway URL")
+            )
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)

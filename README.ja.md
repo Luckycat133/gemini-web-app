@@ -48,7 +48,7 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:18090 ANTHROPIC_API_KEY=local claude
 
 | 領域 | 概要 |
 | --- | --- |
-| **概要＆メニューバー** | ゲートウェイ稼働監視、ワンクリック接続テスト、クォータ残量、スティッキーキャッシュヒット率、トークン推計、**Gemini 4**（`Auto` / `Helium` / `Neon` / `Carbon`）モデル別レイテンシ計測。 |
+| **概要＆メニューバー** | ゲートウェイ稼働監視、ワンクリック接続テスト、クォータ残量、スティッキーキャッシュヒット率、トークン推計、**Gemini 4**（`Auto` / `Helium` / `Neon` / `Carbon`）モデル別レイテンシ計測（`helium` と `auto` は共有枠、`neon` と `carbon` はモデル別レーン）。 |
 | **リアルタイムキュー＆同時実行** | 再起動不要の `PATCH /v1/gateway/config` により `max_concurrency`（`1..16`）、`max_queue`、`queue_timeout_seconds` を即時調整。 |
 | **リクエスト＆サービスログ分離表示** | メタデータ専用の **リクエスト** テレメトリと **サービスログ**（`ゲートウェイ` / `承認`）を分離表示（プロンプト・Cookie は記録なし）。 |
 | **モジュール管理（`api` / `mcp` / `approve`）** | `uv tool` によるインストール／更新、起動・停止、MCP クライアント登録、Studio ネイティブホスト承認（`--run-approver`）。 |

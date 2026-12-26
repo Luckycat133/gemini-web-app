@@ -16,10 +16,9 @@ public final class AppStore {
     public var gatewayBaseURL: String {
         didSet {
             let trimmed = gatewayBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-            if Self.isValidGatewayURL(trimmed) {
-                userDefaults.set(trimmed, forKey: Self.baseURLDefaultsKey)
-            }
-            if gatewayBaseURL != oldValue {
+            guard Self.isValidGatewayURL(trimmed) else { return }
+            userDefaults.set(trimmed, forKey: Self.baseURLDefaultsKey)
+            if trimmed != oldValue.trimmingCharacters(in: .whitespacesAndNewlines) {
                 connectionGeneration &+= 1
                 clearTelemetryState()
             }
@@ -80,21 +79,24 @@ public final class AppStore {
 
     var fastPollTask: Task<Void, Never>?
     var slowPollTask: Task<Void, Never>?
+    var foregroundRefreshTask: Task<Void, Never>?
+    var logsRefreshTask: Task<Void, Never>?
     var isPollingFast: Bool = false
     var pendingFastRefresh: Bool = false
     var fastRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
     var isRefreshingModules: Bool = false
     var pendingModulesRefresh: Bool = false
     var modulesRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
+    var isRefreshingLogs: Bool = false
+    var pendingLogsRefresh: Bool = false
+    var logsRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
     var connectionGeneration: UInt64 = 0
     var connectRefreshGeneration: UInt64 = 0
     var approverConfigVersion: UInt64 = 0
     var lastErrorWasTelemetry: Bool = false
 
     func currentLanguage() -> ResolvedStudioLanguage {
-        let raw = userDefaults.string(forKey: "geminiStudioLanguage")
-            ?? UserDefaults.standard.string(forKey: "geminiStudioLanguage")
-            ?? ""
+        let raw = userDefaults.string(forKey: "geminiStudioLanguage") ?? ""
         return (AppLanguageMode(rawValue: raw) ?? .system).resolved()
     }
 
@@ -200,13 +202,21 @@ public final class AppStore {
         fastPollTask = nil
         slowPollTask?.cancel()
         slowPollTask = nil
+        foregroundRefreshTask?.cancel()
+        foregroundRefreshTask = nil
+        logsRefreshTask?.cancel()
+        logsRefreshTask = nil
     }
 
     public func setForegroundActive(_ active: Bool) {
         let wasInactive = !isForegroundActive
         isForegroundActive = active
         if active && wasInactive {
-            Task { await self.refreshAll() }
+            foregroundRefreshTask?.cancel()
+            foregroundRefreshTask = Task { [weak self] in
+                guard let self else { return }
+                await self.refreshAll()
+            }
         }
     }
 
@@ -214,7 +224,11 @@ public final class AppStore {
         let wasNotViewing = !isViewingLogs
         isViewingLogs = viewing
         if viewing && wasNotViewing {
-            Task { await self.refreshLogs() }
+            logsRefreshTask?.cancel()
+            logsRefreshTask = Task { [weak self] in
+                guard let self else { return }
+                await self.refreshLogs()
+            }
         }
     }
 

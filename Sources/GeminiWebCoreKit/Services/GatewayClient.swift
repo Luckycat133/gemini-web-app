@@ -4,6 +4,7 @@ public enum GatewayClientError: Error, LocalizedError, Sendable {
     case invalidURL(String)
     case httpError(statusCode: Int, message: String)
     case invalidResponse
+    case responseTooLarge(Int)
 
     public var errorDescription: String? {
         switch self {
@@ -13,24 +14,52 @@ public enum GatewayClientError: Error, LocalizedError, Sendable {
             return message.isEmpty ? "Gateway HTTP \(code)" : "Gateway HTTP \(code): \(message)"
         case .invalidResponse:
             return "Invalid HTTP response from gateway"
+        case .responseTooLarge(let bytes):
+            return "Gateway response exceeded maximum size of \(bytes) bytes"
         }
     }
 }
 
 public final class GatewayClient: Sendable {
+    public static let defaultMaxResponseBytes = 10 * 1024 * 1024
+    private static let jsonDecoder = JSONDecoder()
+
     public let baseURL: URL
     public let apiKey: String?
     private let session: URLSession
+    private let maxResponseBytes: Int
 
     public init(
         baseURL: URL = URL(string: "http://127.0.0.1:18090")!,
         apiKey: String? = nil,
-        session: URLSession = .shared
+        session: URLSession = .shared,
+        maxResponseBytes: Int = GatewayClient.defaultMaxResponseBytes
     ) {
         self.baseURL = baseURL
         let trimmed = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.apiKey = (trimmed?.isEmpty == false) ? trimmed : nil
         self.session = session
+        self.maxResponseBytes = max(1024, maxResponseBytes)
+    }
+
+    public static func isAllowedGatewayURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else {
+            return false
+        }
+        if scheme == "https" {
+            return !host.isEmpty
+        }
+        if scheme == "http" {
+            if host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]" {
+                return true
+            }
+            // Allow RFC 6761 loopback subdomains and RFC 2606 synthetic test hosts for URLProtocol mock suites.
+            if host.hasSuffix(".localhost") || host.hasSuffix(".test") {
+                return true
+            }
+            return false
+        }
+        return false
     }
 
     public struct ModelsResponse: Decodable, Sendable {
@@ -147,7 +176,7 @@ public final class GatewayClient: Sendable {
         body: Data? = nil
     ) async throws -> T {
         let data = try await requestRaw(path: path, method: method, queryItems: queryItems, body: body)
-        return try JSONDecoder().decode(T.self, from: data)
+        return try Self.jsonDecoder.decode(T.self, from: data)
     }
 
     private func requestRaw(
@@ -176,7 +205,8 @@ public final class GatewayClient: Sendable {
         body: Data? = nil,
         timeoutInterval: TimeInterval = 10
     ) async throws -> (Data, Int) {
-        guard var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
+        guard Self.isAllowedGatewayURL(baseURL),
+              var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw GatewayClientError.invalidURL(baseURL.absoluteString)
         }
         let cleanBase = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
@@ -184,7 +214,7 @@ public final class GatewayClient: Sendable {
         if !queryItems.isEmpty {
             components.queryItems = queryItems
         }
-        guard let url = components.url else {
+        guard let url = components.url, Self.isAllowedGatewayURL(url) else {
             throw GatewayClientError.invalidURL(path)
         }
 
@@ -202,6 +232,14 @@ public final class GatewayClient: Sendable {
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else {
             throw GatewayClientError.invalidResponse
+        }
+        if http.expectedContentLength != NSURLSessionTransferSizeUnknown,
+           http.expectedContentLength >= 0,
+           http.expectedContentLength > Int64(maxResponseBytes) {
+            throw GatewayClientError.responseTooLarge(maxResponseBytes)
+        }
+        if data.count > maxResponseBytes {
+            throw GatewayClientError.responseTooLarge(maxResponseBytes)
         }
         return (data, http.statusCode)
     }
@@ -246,6 +284,19 @@ public final class GatewayClient: Sendable {
         guard let payload else { return [] }
         var buckets: [QuotaBucket] = []
 
+        func extractQuotaBucketFields(from item: [String: Any], defaultLabel: String? = nil) -> (label: String, remaining: Int?, limit: Int?, resetAt: String?, usagePercentage: Double?) {
+            let label = (item["label"] as? String)
+                ?? (item["name"] as? String)
+                ?? (item["model"] as? String)
+                ?? defaultLabel
+                ?? "Quota"
+            let remaining = Self.parseInt(item["remaining_credits"]) ?? Self.parseInt(item["remaining"])
+            let limit = Self.parseInt(item["total_credits"]) ?? Self.parseInt(item["limit"]) ?? Self.parseInt(item["max"])
+            let resetAt = (item["reset_at"] as? String) ?? (item["resets_at"] as? String) ?? (item["reset"] as? String)
+            let usagePct = Self.parseDouble(item["usage_percentage"])
+            return (label, remaining, limit, resetAt, usagePct)
+        }
+
         // Live gemini-web-core 0.1.11+ schema: data.current_5h, data.weekly, data.ai_credits_remaining
         let windowSpecs: [(key: String, defaultLabel: String)] = [
             ("current_5h", "5h Window"),
@@ -253,19 +304,15 @@ public final class GatewayClient: Sendable {
         ]
         for spec in windowSpecs {
             if let item = payload[spec.key] as? [String: Any] {
-                let label = (item["label"] as? String) ?? spec.defaultLabel
-                let remaining = Self.parseInt(item["remaining_credits"]) ?? Self.parseInt(item["remaining"])
-                let limit = Self.parseInt(item["total_credits"]) ?? Self.parseInt(item["limit"]) ?? Self.parseInt(item["max"])
-                let resetAt = (item["reset_at"] as? String) ?? (item["resets_at"] as? String) ?? (item["reset"] as? String)
-                let usagePct = Self.parseDouble(item["usage_percentage"])
-                if remaining != nil || limit != nil || usagePct != nil || resetAt != nil {
+                let fields = extractQuotaBucketFields(from: item, defaultLabel: spec.defaultLabel)
+                if fields.remaining != nil || fields.limit != nil || fields.usagePercentage != nil || fields.resetAt != nil {
                     buckets.append(QuotaBucket(
                         id: spec.key,
-                        label: label,
-                        remaining: remaining,
-                        limit: limit,
-                        resetAt: resetAt,
-                        usagePercentage: usagePct
+                        label: fields.label,
+                        remaining: fields.remaining,
+                        limit: fields.limit,
+                        resetAt: fields.resetAt,
+                        usagePercentage: fields.usagePercentage
                     ))
                 }
             }
@@ -275,37 +322,27 @@ public final class GatewayClient: Sendable {
         if buckets.isEmpty {
             if let rawList = (payload["quotas"] as? [[String: Any]]) ?? (payload["buckets"] as? [[String: Any]]) {
                 for (idx, item) in rawList.enumerated() {
-                    let label = (item["label"] as? String)
-                        ?? (item["name"] as? String)
-                        ?? (item["model"] as? String)
-                        ?? "Quota \(idx + 1)"
-                    let remaining = Self.parseInt(item["remaining"]) ?? Self.parseInt(item["remaining_credits"])
-                    let limit = Self.parseInt(item["limit"]) ?? Self.parseInt(item["total_credits"]) ?? Self.parseInt(item["max"])
-                    let resetAt = (item["reset_at"] as? String) ?? (item["resets_at"] as? String) ?? (item["reset"] as? String)
-                    let usagePct = Self.parseDouble(item["usage_percentage"])
+                    let fields = extractQuotaBucketFields(from: item, defaultLabel: "Quota \(idx + 1)")
                     buckets.append(QuotaBucket(
-                        id: "\(label)-\(idx)",
-                        label: label,
-                        remaining: remaining,
-                        limit: limit,
-                        resetAt: resetAt,
-                        usagePercentage: usagePct
+                        id: "\(fields.label)-\(idx)",
+                        label: fields.label,
+                        remaining: fields.remaining,
+                        limit: fields.limit,
+                        resetAt: fields.resetAt,
+                        usagePercentage: fields.usagePercentage
                     ))
                 }
             } else if let rawMap = (payload["quotas"] as? [String: Any]) ?? (payload["models"] as? [String: Any]) {
                 for (key, value) in rawMap.sorted(by: { $0.key < $1.key }) {
                     if let item = value as? [String: Any] {
-                        let remaining = Self.parseInt(item["remaining"]) ?? Self.parseInt(item["remaining_credits"])
-                        let limit = Self.parseInt(item["limit"]) ?? Self.parseInt(item["total_credits"]) ?? Self.parseInt(item["max"])
-                        let resetAt = (item["reset_at"] as? String) ?? (item["resets_at"] as? String)
-                        let usagePct = Self.parseDouble(item["usage_percentage"])
+                        let fields = extractQuotaBucketFields(from: item, defaultLabel: key)
                         buckets.append(QuotaBucket(
                             id: key,
                             label: key,
-                            remaining: remaining,
-                            limit: limit,
-                            resetAt: resetAt,
-                            usagePercentage: usagePct
+                            remaining: fields.remaining,
+                            limit: fields.limit,
+                            resetAt: fields.resetAt,
+                            usagePercentage: fields.usagePercentage
                         ))
                     }
                 }

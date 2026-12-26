@@ -1,3 +1,4 @@
+import os
 import Darwin
 import Foundation
 
@@ -102,9 +103,10 @@ public enum ApproverHostService {
 
     public static func runApproverHostSync(
         arguments: [String] = CommandLine.arguments,
-        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> Int32 {
-        guard let binaryURL = resolveApproverBinary(homeDirectory: homeDirectory) else {
+        guard let binaryURL = resolveApproverBinary(homeDirectory: homeDirectory, environment: environment) else {
             fputs("ApproverHostService: gemini-auto-approve binary not found.\n", stderr)
             return 127
         }
@@ -123,12 +125,11 @@ public enum ApproverHostService {
         proc.standardOutput = FileHandle.standardOutput
         proc.standardError = FileHandle.standardError
 
-        let signalState = SignalForwardingState(process: proc)
+        let signalState = SignalForwardingState()
         let sigtermSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global(qos: .userInitiated))
         let sigintSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global(qos: .userInitiated))
 
-        signal(SIGTERM, SIG_IGN)
-        signal(SIGINT, SIG_IGN)
+        SignalHandlerGuard.shared.acquire()
 
         sigtermSource.setEventHandler { signalState.forwardSignal(SIGTERM) }
         sigintSource.setEventHandler { signalState.forwardSignal(SIGINT) }
@@ -138,14 +139,15 @@ public enum ApproverHostService {
         defer {
             sigtermSource.cancel()
             sigintSource.cancel()
-            signal(SIGTERM, SIG_DFL)
-            signal(SIGINT, SIG_DFL)
+            SignalHandlerGuard.shared.release()
         }
 
         do {
             try proc.run()
+            signalState.registerLaunched(pid: proc.processIdentifier)
         } catch {
             fputs("ApproverHostService: failed to launch gemini-auto-approve: \(error.localizedDescription)\n", stderr)
+            signalState.markExited()
             return 1
         }
 
@@ -154,25 +156,75 @@ public enum ApproverHostService {
         return proc.terminationStatus
     }
 
-    private final class SignalForwardingState: @unchecked Sendable {
-        private let lock = NSLock()
-        private weak var process: Process?
-        private var exited = false
+    private final class SignalHandlerGuard: @unchecked Sendable {
+        static let shared = SignalHandlerGuard()
+        private let state = OSAllocatedUnfairLock(initialState: GuardState())
 
-        init(process: Process) { self.process = process }
+        private struct GuardState: Sendable {
+            var activeCount = 0
+            var previousTermHandler: (@convention(c) (Int32) -> Void)?
+            var previousIntHandler: (@convention(c) (Int32) -> Void)?
+        }
+
+        func acquire() {
+            state.withLock { guardState in
+                if guardState.activeCount == 0 {
+                    guardState.previousTermHandler = signal(SIGTERM, SIG_IGN)
+                    guardState.previousIntHandler = signal(SIGINT, SIG_IGN)
+                }
+                guardState.activeCount += 1
+            }
+        }
+
+        func release() {
+            state.withLock { guardState in
+                guard guardState.activeCount > 0 else { return }
+                guardState.activeCount -= 1
+                if guardState.activeCount == 0 {
+                    if let prevTerm = guardState.previousTermHandler {
+                        _ = signal(SIGTERM, prevTerm)
+                    }
+                    if let prevInt = guardState.previousIntHandler {
+                        _ = signal(SIGINT, prevInt)
+                    }
+                    guardState.previousTermHandler = nil
+                    guardState.previousIntHandler = nil
+                }
+            }
+        }
+    }
+
+    private struct SignalForwardingState: Sendable {
+        private struct Target: Sendable {
+            var pid: pid_t = 0
+            var exited = false
+        }
+
+        private let state = OSAllocatedUnfairLock(initialState: Target())
+
+        func registerLaunched(pid: pid_t) {
+            state.withLock { target in
+                if !target.exited {
+                    target.pid = pid
+                }
+            }
+        }
 
         func forwardSignal(_ sig: Int32) {
-            lock.lock()
-            defer { lock.unlock() }
-            guard !exited, let proc = process, proc.isRunning else { return }
-            let pid = proc.processIdentifier
-            if pid > 0 { kill(pid, sig) }
+            let pid = state.withLock { target -> pid_t in
+                guard !target.exited, target.pid > 0 else { return 0 }
+                return target.pid
+            }
+            if pid > 0 {
+                kill(pid, sig)
+            }
         }
 
         func markExited() {
-            lock.lock()
-            exited = true
-            lock.unlock()
+            state.withLock { target in
+                target.exited = true
+                target.pid = 0
+            }
         }
     }
 }

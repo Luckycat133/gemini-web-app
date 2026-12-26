@@ -10,6 +10,7 @@ struct ModulesView: View {
     @State private var draftApproverConfig = ApproverConfig()
     @State private var showMCPSheet = false
     @State private var copiedMCPSnippet = false
+    @State private var copyResetTask: Task<Void, Never>? = nil
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) private var lang
 
@@ -329,8 +330,10 @@ struct ModulesView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(snippet, forType: .string)
                     copiedMCPSnippet = true
-                    Task {
+                    copyResetTask?.cancel()
+                    copyResetTask = Task {
                         try? await Task.sleep(for: .seconds(1.5))
+                        guard !Task.isCancelled else { return }
                         copiedMCPSnippet = false
                     }
                 } label: {

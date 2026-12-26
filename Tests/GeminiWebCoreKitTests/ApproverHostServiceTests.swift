@@ -314,4 +314,34 @@ struct ApproverHostServiceTests {
         #expect(!secretLine.contains("SECRET_VALUE"))
         #expect(secretLine.contains("redacted"))
     }
+
+    @Test
+    func runApproverHostSyncReturns127WhenBinaryMissingAndPropagatesNonZeroExitStatus() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("approver-sync-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let emptyHome = tempDir.appendingPathComponent("empty-home")
+        try FileManager.default.createDirectory(at: emptyHome, withIntermediateDirectories: true)
+
+        let missingExitCode = ApproverHostService.runApproverHostSync(
+            arguments: ["GeminiWebStudio", "--run-approver", "doctor"],
+            homeDirectory: emptyHome,
+            environment: ["PATH": "/nonexistent"]
+        )
+        #expect(missingExitCode == 127)
+
+        let failingHome = tempDir.appendingPathComponent("failing-home")
+        let localBin = failingHome.appendingPathComponent(".local/bin")
+        try FileManager.default.createDirectory(at: localBin, withIntermediateDirectories: true)
+        let failingBinary = localBin.appendingPathComponent("gemini-auto-approve")
+        try Data("#!/bin/sh\nexit 23\n".utf8).write(to: failingBinary)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: failingBinary.path)
+
+        let failingExitCode = ApproverHostService.runApproverHostSync(
+            arguments: ["GeminiWebStudio", "--run-approver", "once"],
+            homeDirectory: failingHome
+        )
+        #expect(failingExitCode == 23)
+    }
 }

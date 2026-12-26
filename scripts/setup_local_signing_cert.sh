@@ -38,17 +38,22 @@ openssl req -x509 -newkey rsa:2048 -nodes \
   -days 3650 \
   -config "$TMP_DIR/cert.cfg" 2>/dev/null
 
+P12_PASS_FILE="$TMP_DIR/p12.pass"
+(umask 077 && LC_ALL=C tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 32 > "$P12_PASS_FILE")
+
 openssl pkcs12 -export \
   -inkey "$TMP_DIR/key.pem" \
   -in "$TMP_DIR/cert.pem" \
   -out "$TMP_DIR/cert.p12" \
-  -passout pass:local-studio-cert 2>/dev/null
+  -passout "file:$P12_PASS_FILE" 2>/dev/null
 
 echo "==> Importing into login keychain (allow codesign access)..."
+P12_PASS="$(<"$P12_PASS_FILE")"
 security import "$TMP_DIR/cert.p12" \
   -k "$HOME/Library/Keychains/login.keychain-db" \
-  -P local-studio-cert \
+  -P "$P12_PASS" \
   -T /usr/bin/codesign
+unset P12_PASS
 
 echo "==> Marking certificate as trusted for Code Signing (macOS will ask for your password once)..."
 security add-trusted-cert -p codeSign -k "$HOME/Library/Keychains/login.keychain-db" "$TMP_DIR/cert.pem"

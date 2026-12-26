@@ -236,4 +236,40 @@ final class UpdateServiceTests: XCTestCase {
         XCTAssertTrue(PermissionGuideKind.fullDiskAccess.settingsURLString.contains("Privacy_AllFiles"))
         XCTAssertTrue(PermissionGuideKind.automation.settingsURLString.contains("Privacy_Automation"))
     }
+
+    func testPackageVerifierPathTraversalAndSHA256() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("gwa-update-verifier-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        XCTAssertTrue(UpdatePackageVerifier.isSafeArchiveEntryPath("Gemini Web Studio.app/Contents/Info.plist"))
+        XCTAssertFalse(UpdatePackageVerifier.isSafeArchiveEntryPath("../outside.app"))
+        XCTAssertFalse(UpdatePackageVerifier.isSafeArchiveEntryPath("/etc/passwd"))
+        XCTAssertFalse(UpdatePackageVerifier.isSafeArchiveEntryPath("foo\\bar"))
+
+        let payload = Data("hello-update".utf8)
+        let hex = UpdatePackageVerifier.sha256Hex(of: payload)
+        XCTAssertTrue(UpdatePackageVerifier.verifySHA256(data: payload, expectedHex: hex.uppercased()))
+        XCTAssertFalse(UpdatePackageVerifier.verifySHA256(data: payload, expectedHex: String(repeating: "0", count: 64)))
+        XCTAssertFalse(UpdatePackageVerifier.verifySHA256(data: payload, expectedHex: "short"))
+
+        let safeDir = tempDir.appendingPathComponent("safe-extract")
+        try? FileManager.default.createDirectory(at: safeDir, withIntermediateDirectories: true)
+        try? "ok".write(to: safeDir.appendingPathComponent("file.txt"), atomically: true, encoding: .utf8)
+        XCTAssertTrue(UpdatePackageVerifier.verifyExtractedDirectoryContainment(rootDirectory: safeDir))
+
+        let escapeLink = safeDir.appendingPathComponent("escape")
+        try? FileManager.default.createSymbolicLink(at: escapeLink, withDestinationURL: URL(fileURLWithPath: "/etc/passwd"))
+        XCTAssertFalse(UpdatePackageVerifier.verifyExtractedDirectoryContainment(rootDirectory: safeDir))
+        try? FileManager.default.removeItem(at: escapeLink)
+
+        let danglingLink = safeDir.appendingPathComponent("dangling-escape")
+        try? FileManager.default.createSymbolicLink(atPath: danglingLink.path, withDestinationPath: "../../nonexistent-escape-target")
+        XCTAssertFalse(UpdatePackageVerifier.verifyExtractedDirectoryContainment(rootDirectory: safeDir))
+
+        XCTAssertTrue(UpdateService.isAllowedUpdateAssetURL(URL(string: "https://github.com/example/app.zip")!))
+        XCTAssertTrue(UpdateService.isAllowedUpdateAssetURL(URL(string: "http://127.0.0.1:8080/app.zip")!))
+        XCTAssertFalse(UpdateService.isAllowedUpdateAssetURL(URL(string: "http://example.com/app.zip")!))
+    }
 }

@@ -138,7 +138,7 @@ public struct ProcessResult: Sendable, Equatable {
     }
 }
 
-public final class UpdateService: @unchecked Sendable {
+public final class UpdateService: Sendable {
     public typealias CommandRunner = @Sendable (String, [String], String?, TimeInterval) async -> ProcessResult
     public typealias DataFetcher = @Sendable (URL, TimeInterval) async throws -> (Data, Int)
     public typealias ProgressHandler = @Sendable (String, Double?) -> Void
@@ -188,99 +188,20 @@ public final class UpdateService: @unchecked Sendable {
         workingDirectory: String?,
         timeoutSeconds: TimeInterval
     ) async -> ProcessResult {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                let proc = Process()
-                proc.executableURL = URL(fileURLWithPath: executable)
-                proc.arguments = arguments
-                var env = ProcessInfo.processInfo.environment
-                let home = NSHomeDirectory()
-                let basePath = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
-                env["PATH"] = "\(home)/.local/bin:/opt/homebrew/bin:/usr/local/bin:\(basePath)"
-                env["GIT_TERMINAL_PROMPT"] = "0"
-                proc.environment = env
-                if let wd = workingDirectory, !wd.isEmpty {
-                    proc.currentDirectoryURL = URL(fileURLWithPath: wd)
-                }
-                let outPipe = Pipe()
-                let errPipe = Pipe()
-                proc.standardOutput = outPipe
-                proc.standardError = errPipe
-
-                final class Buffer: @unchecked Sendable {
-                    let lock = NSLock()
-                    var out = Data()
-                    var err = Data()
-                    var timedOut = false
-                }
-                let buf = Buffer()
-
-                outPipe.fileHandleForReading.readabilityHandler = { handle in
-                    let chunk = handle.availableData
-                    if chunk.isEmpty {
-                        handle.readabilityHandler = nil
-                    } else {
-                        buf.lock.lock()
-                        buf.out.append(chunk)
-                        buf.lock.unlock()
-                    }
-                }
-                errPipe.fileHandleForReading.readabilityHandler = { handle in
-                    let chunk = handle.availableData
-                    if chunk.isEmpty {
-                        handle.readabilityHandler = nil
-                    } else {
-                        buf.lock.lock()
-                        buf.err.append(chunk)
-                        buf.lock.unlock()
-                    }
-                }
-
-                let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
-                timer.schedule(deadline: .now() + max(1.0, timeoutSeconds))
-                timer.setEventHandler {
-                    buf.lock.lock()
-                    buf.timedOut = true
-                    buf.lock.unlock()
-                    if proc.isRunning {
-                        proc.terminate()
-                        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2.0) {
-                            if proc.isRunning {
-                                kill(proc.processIdentifier, SIGKILL)
-                            }
-                        }
-                    }
-                }
-
-                do {
-                    try proc.run()
-                    timer.resume()
-                    proc.waitUntilExit()
-                    timer.cancel()
-                } catch {
-                    timer.cancel()
-                    outPipe.fileHandleForReading.readabilityHandler = nil
-                    errPipe.fileHandleForReading.readabilityHandler = nil
-                    continuation.resume(returning: ProcessResult(exitCode: 127, stdout: "", stderr: error.localizedDescription))
-                    return
-                }
-
-                outPipe.fileHandleForReading.readabilityHandler = nil
-                errPipe.fileHandleForReading.readabilityHandler = nil
-                let tailOut = (try? outPipe.fileHandleForReading.readToEnd()) ?? Data()
-                let tailErr = (try? errPipe.fileHandleForReading.readToEnd()) ?? Data()
-                buf.lock.lock()
-                buf.out.append(tailOut)
-                buf.err.append(tailErr)
-                let stdout = String(data: buf.out, encoding: .utf8) ?? ""
-                let stderr = String(data: buf.err, encoding: .utf8) ?? ""
-                let timedOut = buf.timedOut
-                buf.lock.unlock()
-
-                let code: Int32 = timedOut ? 124 : proc.terminationStatus
-                continuation.resume(returning: ProcessResult(exitCode: code, stdout: stdout, stderr: stderr))
-            }
-        }
+        let env = BoundedProcessRunner.defaultAugmentedEnvironment(
+            extra: ["GIT_TERMINAL_PROMPT": "0"]
+        )
+        let exec = await BoundedProcessRunner.run(
+            executable: executable,
+            arguments: arguments,
+            workingDirectory: workingDirectory,
+            environment: env,
+            timeoutSeconds: max(1.0, timeoutSeconds),
+            killGraceSeconds: 2.0,
+            launchFailureExitCode: 127,
+            timeoutExitCode: 124
+        )
+        return ProcessResult(exitCode: exec.exitCode, stdout: exec.stdout, stderr: exec.stderr)
     }
 
     // MARK: - Pure Parsers (Unit-Tested)
@@ -557,6 +478,19 @@ public final class UpdateService: @unchecked Sendable {
         return await rebuildFromSource()
     }
 
+    public static func isAllowedUpdateAssetURL(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), !host.isEmpty else {
+            return false
+        }
+        if scheme == "https" {
+            return true
+        }
+        if scheme == "http" {
+            return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+        }
+        return false
+    }
+
     public func installReleaseBinary(
         assetURL: URL,
         assetName: String,
@@ -570,6 +504,14 @@ public final class UpdateService: @unchecked Sendable {
         defer { try? fm.removeItem(at: tmpRoot) }
 
         do {
+            guard Self.isAllowedUpdateAssetURL(assetURL) else {
+                return UpdateApplyResult(ok: false, message: "Refusing untrusted update asset URL scheme.")
+            }
+            if let checksumURL {
+                guard Self.isAllowedUpdateAssetURL(checksumURL) else {
+                    return UpdateApplyResult(ok: false, message: "Refusing untrusted checksum URL scheme.")
+                }
+            }
             try fm.createDirectory(at: tmpRoot, withIntermediateDirectories: true)
             onProgress?("Downloading \(assetName)…", 0.20)
             let (zipData, code) = try await fetcher(assetURL, 120)
@@ -577,19 +519,28 @@ public final class UpdateService: @unchecked Sendable {
                 return UpdateApplyResult(ok: false, message: "Download failed for \(assetName) (HTTP \(code)).")
             }
 
+            let maxArchiveBytes = 512 * 1024 * 1024
+            if zipData.count > maxArchiveBytes {
+                return UpdateApplyResult(ok: false, message: "Downloaded archive exceeds maximum allowed size.")
+            }
+
             if let checksumURL {
                 onProgress?("Verifying SHA-256 digest…", 0.48)
                 let (sumData, sumCode) = try await fetcher(checksumURL, 20)
-                if (200..<300).contains(sumCode),
-                   let sumText = String(data: sumData, encoding: .utf8),
-                   let expected = Self.parseSHA256Sums(sumText, filename: assetName) {
-                    let actual = Self.sha256Hex(of: zipData)
-                    guard actual == expected else {
-                        return UpdateApplyResult(
-                            ok: false,
-                            message: "SHA-256 verification failed for \(assetName). Aborting update for safety."
-                        )
-                    }
+                guard (200..<300).contains(sumCode),
+                      sumData.count <= 1_048_576,
+                      let sumText = String(data: sumData, encoding: .utf8),
+                      let expected = Self.parseSHA256Sums(sumText, filename: assetName) else {
+                    return UpdateApplyResult(
+                        ok: false,
+                        message: "Unable to fetch or parse SHA-256 checksum for \(assetName). Aborting update for safety."
+                    )
+                }
+                guard UpdatePackageVerifier.verifySHA256(data: zipData, expectedHex: expected) else {
+                    return UpdateApplyResult(
+                        ok: false,
+                        message: "SHA-256 verification failed for \(assetName). Aborting update for safety."
+                    )
                 }
             }
 
@@ -602,6 +553,10 @@ public final class UpdateService: @unchecked Sendable {
             let unzip = await runner("/usr/bin/ditto", ["-xk", zipPath.path, extractDir.path], nil, 60)
             guard unzip.exitCode == 0 else {
                 return UpdateApplyResult(ok: false, message: "Unzip failed: \(unzip.stderr)")
+            }
+
+            guard UpdatePackageVerifier.verifyExtractedDirectoryContainment(rootDirectory: extractDir) else {
+                return UpdateApplyResult(ok: false, message: "Extracted archive contains unsafe symlinks or path traversal.")
             }
 
             guard let extractedApp = UpdatePackageVerifier.findAppBundle(in: extractDir) else {
@@ -642,8 +597,21 @@ public final class UpdateService: @unchecked Sendable {
                 return UpdateApplyResult(ok: false, message: "Staging copy failed: \(copyRes.stderr)")
             }
 
-            try? fm.removeItem(atPath: destPath)
-            try fm.moveItem(atPath: stagingPath, toPath: destPath)
+            let backupPath = (destDir as NSString).appendingPathComponent(".Gemini Web Studio.backup.app")
+            try? fm.removeItem(atPath: backupPath)
+            let hadExistingDest = fm.fileExists(atPath: destPath)
+            if hadExistingDest {
+                try fm.moveItem(atPath: destPath, toPath: backupPath)
+            }
+            do {
+                try fm.moveItem(atPath: stagingPath, toPath: destPath)
+                try? fm.removeItem(atPath: backupPath)
+            } catch {
+                if hadExistingDest {
+                    try? fm.moveItem(atPath: backupPath, toPath: destPath)
+                }
+                throw error
+            }
             onProgress?("Updated to \(versionLabel) — relaunching…", 1.0)
 
             return UpdateApplyResult(
@@ -718,19 +686,6 @@ public final class UpdateService: @unchecked Sendable {
             message: "Rebuilt and installed ~/Applications/Gemini Web Studio.app. Relaunching…",
             shouldRelaunch: true
         )
-    }
-
-    private func findAppBundle(in directory: URL) -> URL? {
-        let fm = FileManager.default
-        let direct = directory.appendingPathComponent("Gemini Web Studio.app")
-        if fm.fileExists(atPath: direct.path) { return direct }
-        guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return nil }
-        for item in items {
-            if item.pathExtension == "app" { return item }
-            let nested = item.appendingPathComponent("Gemini Web Studio.app")
-            if fm.fileExists(atPath: nested.path) { return nested }
-        }
-        return nil
     }
 
     public func resolvedInstallDestination() -> String {

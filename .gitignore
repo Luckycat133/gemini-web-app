@@ -3,5 +3,13 @@
 dist/
 *.xcodeproj
 *.xcworkspace
+xcuserdata/
 .DS_Store
 DerivedData/
+.coverage/
+*.profraw
+*.profdata
+*.swp
+*~
+*.o
+*.dSYM/
