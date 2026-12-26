@@ -360,6 +360,54 @@ final class ModuleManagerTests: XCTestCase {
         XCTAssertNotNil(servers["gemini-web-search"])
     }
 
+    func testMCPClientPrefersCanonicalAntigravityConfigAndPreservesSymlink() async throws {
+        _ = try makeExecutable("gemini-web-mcp")
+        let fm = FileManager.default
+        let canonicalDir = tempHome.appendingPathComponent(".gemini/config", isDirectory: true)
+        let legacyDir = tempHome.appendingPathComponent(".gemini/antigravity", isDirectory: true)
+        try fm.createDirectory(at: canonicalDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: legacyDir, withIntermediateDirectories: true)
+
+        let canonicalConfig = canonicalDir.appendingPathComponent("mcp_config.json")
+        let legacyLink = legacyDir.appendingPathComponent("mcp_config.json")
+        try Data(#"{"mcpServers":{"GitHub":{"command":"npx"}}}"#.utf8).write(to: canonicalConfig)
+        try fm.createSymbolicLink(at: legacyLink, withDestinationURL: canonicalConfig)
+
+        let mgr = ModuleManager(
+            homeDirectory: tempHome,
+            launchAgentsDirectory: launchAgentsDir,
+            binDirectory: binDir,
+            uid: 501
+        )
+
+        let before = mgr.detectMCPClients().first { $0.id == "antigravity" }
+        XCTAssertEqual(before?.detected, true)
+        XCTAssertEqual(before?.registered, false)
+        XCTAssertEqual(before?.configPath, canonicalConfig.path)
+
+        _ = try await mgr.perform(.mcp, action: .install)
+        let attrsAfterInstall = try fm.attributesOfItem(atPath: legacyLink.path)
+        XCTAssertEqual(attrsAfterInstall[.type] as? FileAttributeType, .typeSymbolicLink)
+
+        let installedRoot = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: canonicalConfig)) as? [String: Any]
+        )
+        let installedServers = try XCTUnwrap(installedRoot["mcpServers"] as? [String: Any])
+        XCTAssertNotNil(installedServers["GitHub"])
+        XCTAssertNotNil(installedServers["gemini-web-mcp"])
+
+        _ = try await mgr.perform(.mcp, action: .uninstall)
+        let attrsAfterUninstall = try fm.attributesOfItem(atPath: legacyLink.path)
+        XCTAssertEqual(attrsAfterUninstall[.type] as? FileAttributeType, .typeSymbolicLink)
+
+        let removedRoot = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: Data(contentsOf: canonicalConfig)) as? [String: Any]
+        )
+        let removedServers = try XCTUnwrap(removedRoot["mcpServers"] as? [String: Any])
+        XCTAssertNotNil(removedServers["GitHub"])
+        XCTAssertNil(removedServers["gemini-web-mcp"])
+    }
+
     func testReconcileGatewayApprovalFlagWithCustomBinaryPath() async throws {
         // Deliberately do NOT install default binDir/gemini-web-gateway; only custom path exists.
         _ = try makeExecutable("gemini-auto-approve")

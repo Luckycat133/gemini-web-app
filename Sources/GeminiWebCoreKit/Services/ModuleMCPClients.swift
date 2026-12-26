@@ -3,10 +3,13 @@ import Foundation
 /// MCP client detection and `gemini-web-mcp` registration across Claude Code, Claude Desktop, Antigravity, Grok Build, and Devin Desktop.
 extension ModuleManager {
     public func detectMCPClients() -> [MCPClientRegistration] {
+        let agyCanonical = homeDirectory.appendingPathComponent(".gemini/config/mcp_config.json")
+        let agyLegacy = homeDirectory.appendingPathComponent(".gemini/antigravity/mcp_config.json")
+        let agyURL = FileManager.default.fileExists(atPath: agyCanonical.path) ? agyCanonical : agyLegacy
         let candidates: [(String, String, URL)] = [
             ("claude-code", "Claude Code", homeDirectory.appendingPathComponent(".claude.json")),
             ("claude-desktop", "Claude Desktop", homeDirectory.appendingPathComponent("Library/Application Support/Claude/claude_desktop_config.json")),
-            ("antigravity", "Antigravity", homeDirectory.appendingPathComponent(".gemini/antigravity/mcp_config.json")),
+            ("antigravity", "Antigravity", agyURL),
             // Grok Build (formerly Cursor) and Devin Desktop (formerly Windsurf) desktop builds inherit these official MCP JSON paths.
             ("grok-build", "Grok Build", homeDirectory.appendingPathComponent(".cursor/mcp.json")),
             ("devin-desktop", "Devin Desktop", homeDirectory.appendingPathComponent(".codeium/windsurf/mcp_config.json")),
@@ -61,6 +64,14 @@ extension ModuleManager {
         return false
     }
 
+    private func resolvedMCPConfigURL(for path: String) -> URL {
+        let raw = URL(fileURLWithPath: path)
+        let resolved = raw.resolvingSymlinksInPath().standardizedFileURL
+        let homeRoot = homeDirectory.resolvingSymlinksInPath().standardizedFileURL.path
+        let prefix = homeRoot.hasSuffix("/") ? homeRoot : homeRoot + "/"
+        return resolved.path.hasPrefix(prefix) ? resolved : raw
+    }
+
     func performMCPAction(_ action: ModuleAction) throws -> String {
         let bin = binaryURL(for: .mcp)
         let clients = detectMCPClients().filter(\.detected)
@@ -82,7 +93,7 @@ extension ModuleManager {
                     alreadyRegistered += 1
                     continue
                 }
-                let url = URL(fileURLWithPath: client.configPath)
+                let url = resolvedMCPConfigURL(for: client.configPath)
                 let data: Data
                 do {
                     data = try SecureFileIO.readRegularFileNoFollow(url)
@@ -125,7 +136,7 @@ extension ModuleManager {
             var removed = 0
             var parseErrors: [String] = []
             for client in clients {
-                let url = URL(fileURLWithPath: client.configPath)
+                let url = resolvedMCPConfigURL(for: client.configPath)
                 guard let data = try? SecureFileIO.readRegularFileNoFollow(url) else {
                     parseErrors.append("\(client.name): unable to read \(url.lastPathComponent)")
                     continue
