@@ -51,8 +51,11 @@ struct ClientConnectServiceTests {
         #expect(updated.contains("[model_providers.gemini-web]"))
         #expect(updated.contains(#"base_url = "http://127.0.0.1:18090/v1""#))
         #expect(updated.contains(#"wire_api = "responses""#))
-        #expect(updated.contains("[profiles.gemini-web]"))
-        #expect(updated.contains(#"model = "gemini-4-helium""#))
+        #expect(!updated.contains("[profiles.gemini-web]"))
+        let standaloneURL = codexDir.appendingPathComponent("gemini-web.config.toml")
+        #expect(FileManager.default.fileExists(atPath: standaloneURL.path))
+        let standaloneText = try String(contentsOf: standaloneURL, encoding: .utf8)
+        #expect(standaloneText.contains(#"model = "gemini-4-helium""#))
 
         _ = try svc.remove(client: .codex)
         let removed = try String(contentsOf: configURL, encoding: .utf8)
