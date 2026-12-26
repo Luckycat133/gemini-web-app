@@ -47,6 +47,29 @@ extension ModuleManager {
         try SecureFileIO.writeAtomicPrivateFile(data, to: targetURL)
     }
 
+    /// Idempotently ensures the on-demand cookie-refresh LaunchAgent plist exists and is
+    /// bootstrapped into `launchd` when `studioExecutableURL` is configured.
+    @discardableResult
+    public func ensureCookieRefreshLaunchAgent() async throws -> Bool {
+        guard let studioExec = studioExecutableURL else {
+            return false
+        }
+        let plistURL = cookieRefreshPlistURL()
+        try writeCookieRefreshLaunchAgentPlist(to: plistURL)
+
+        let domainTarget = "gui/\(uid)/\(Self.cookieRefreshLabel)"
+        let probe = await runCommand("/bin/launchctl", ["print", domainTarget])
+        if probe.exitCode == 0 {
+            let liveProgram = Self.parseLaunchctlProgram(probe.stdout)
+            if liveProgram == studioExec.path {
+                return true
+            }
+            _ = await runCommand("/bin/launchctl", ["bootout", domainTarget])
+        }
+        try await bootstrapWithRetry(plistPath: plistURL.path)
+        return true
+    }
+
     func launchAgentDomainTarget(for kind: ModuleKind) -> String? {
         guard let label = kind.launchAgentLabel else { return nil }
         return "gui/\(uid)/\(label)"
