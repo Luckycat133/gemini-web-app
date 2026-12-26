@@ -344,4 +344,83 @@ struct ApproverHostServiceTests {
         )
         #expect(failingExitCode == 23)
     }
+
+    @Test
+    func apiInstallAndStartEnsureCookieRefreshLaunchAgentIdempotently() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cookie-refresh-api-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let home = tempDir.appendingPathComponent("home")
+        let binDir = home.appendingPathComponent(".local/bin")
+        let studioExec = tempDir.appendingPathComponent("GeminiWebStudio")
+        let apiBin = binDir.appendingPathComponent("gemini-web-gateway")
+        try FileManager.default.createDirectory(at: binDir, withIntermediateDirectories: true)
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: studioExec)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: studioExec.path)
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: apiBin)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: apiBin.path)
+
+        final class RecordedCalls: @unchecked Sendable {
+            private let lock = NSLock()
+            var calls: [[String]] = []
+            var cookieRefreshLoaded = false
+            func record(_ args: [String]) {
+                lock.lock()
+                defer { lock.unlock() }
+                calls.append(args)
+                if args.first == "bootstrap", let path = args.last, path.contains("cookie-refresh") {
+                    cookieRefreshLoaded = true
+                }
+                if args.first == "bootout", let target = args.last, target.contains("cookie-refresh") {
+                    cookieRefreshLoaded = false
+                }
+            }
+            func isLoaded() -> Bool {
+                lock.lock()
+                defer { lock.unlock() }
+                return cookieRefreshLoaded
+            }
+            func snapshot() -> [[String]] {
+                lock.lock()
+                defer { lock.unlock() }
+                return calls
+            }
+        }
+
+        let recorded = RecordedCalls()
+        let manager = ModuleManager(
+            homeDirectory: home,
+            launchAgentsDirectory: home.appendingPathComponent("Library/LaunchAgents"),
+            binDirectory: binDir,
+            studioExecutableURL: studioExec,
+            uid: 501,
+            retryBackoffMilliseconds: 0,
+            runCommand: { _, args in
+                recorded.record(args)
+                if args == ["print", "gui/501/com.gemini-web-mcp.cookie-refresh"] {
+                    if recorded.isLoaded() {
+                        return CommandOutput(
+                            exitCode: 0,
+                            stdout: "state = waiting\nprogram = \(studioExec.path)\n",
+                            stderr: ""
+                        )
+                    }
+                    return CommandOutput(exitCode: 1, stdout: "", stderr: "Could not find service")
+                }
+                return CommandOutput(exitCode: 0, stdout: "", stderr: "")
+            }
+        )
+
+        _ = try await manager.perform(.api, action: .install)
+        let cookiePlist = manager.cookieRefreshPlistURL()
+        #expect(FileManager.default.fileExists(atPath: cookiePlist.path))
+        #expect(recorded.snapshot().contains(["bootstrap", "gui/501", cookiePlist.path]))
+
+        let countAfterInstall = recorded.snapshot().count
+        _ = try await manager.perform(.api, action: .start)
+        let callsAfterStart = Array(recorded.snapshot().dropFirst(countAfterInstall))
+        #expect(!callsAfterStart.contains(["bootout", "gui/501/com.gemini-web-mcp.cookie-refresh"]))
+        #expect(!callsAfterStart.contains(["bootstrap", "gui/501", cookiePlist.path]))
+    }
 }

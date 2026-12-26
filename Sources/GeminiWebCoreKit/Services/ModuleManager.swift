@@ -192,6 +192,9 @@ public struct ModuleManager: Sendable {
             if kind == .approve {
                 try await reconcileGatewayApprovalFlag()
             }
+            if kind == .api {
+                try await ensureCookieRefreshLaunchAgent()
+            }
             return "\(kind.displayName) installed and started."
 
         case .uninstall:
@@ -214,6 +217,9 @@ public struct ModuleManager: Sendable {
                 if boot.exitCode != 0 {
                     throw ModuleManagerError.commandFailed("Failed to start \(kind.displayName): \(boot.stderr)")
                 }
+            }
+            if kind == .api {
+                try await ensureCookieRefreshLaunchAgent()
             }
             return "\(kind.displayName) started."
 
