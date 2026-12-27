@@ -5,7 +5,7 @@ import SwiftUI
 struct OverviewView: View {
     @Bindable var store: AppStore
     let navigateTo: (SidebarDestination) -> Void
-    var openActivityTab: ((ActivityTab) -> Void)? = nil
+    var openGatewayTab: ((GatewayTab) -> Void)? = nil
     @State private var copiedEndpoint: Bool = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) var lang
@@ -18,7 +18,6 @@ struct OverviewView: View {
                 gatewayAttentionBanner(palette: palette)
                 permissionSetupBanner(palette: palette)
                 balancedOverviewRow(palette: palette)
-                productLinesStrip(palette: palette)
 
                 if let health = store.health, health.isDegraded {
                     let reasons = health.degradedReasons ?? []
@@ -198,9 +197,9 @@ struct OverviewView: View {
                 title: lang.text(zh: "实时负载", en: "Live Load"),
                 trailing: {
                     Button {
-                        openActivityTab?(.queue)
+                        openGatewayTab?(.queue)
                     } label: {
-                        Text(lang.text(zh: "活动 ›", en: "Activity ›"))
+                        Text(lang.text(zh: "队列 ›", en: "Queue ›"))
                             .font(.system(size: 12))
                     }
                     .buttonStyle(.geminiGhost)
@@ -228,90 +227,6 @@ struct OverviewView: View {
                 .foregroundStyle(palette.textPrimary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func productLinesStrip(palette: GeminiPalette) -> some View {
-        let conc = store.queue?.concurrency ?? store.health?.concurrency
-        let apiStatus = store.isGatewayOnline
-            ? lang.text(zh: "在线", en: "Online")
-            : lang.text(zh: "离线", en: "Offline")
-        let apiSub = conc.map { "\($0.active)/\($0.max)" } ?? "—"
-
-        let mcpSummary = store.mcpMonitor?.operationsSummary
-        let mcpTotal = mcpSummary?.total ?? 0
-        let mcpActiveOrFailed = (mcpSummary?.running ?? 0) + (mcpSummary?.partial ?? 0) + (mcpSummary?.failed ?? 0)
-        let mcpStatus = mcpActiveOrFailed > 0
-            ? lang.text(zh: "\(mcpActiveOrFailed) 异常/进行中", en: "\(mcpActiveOrFailed) active/err")
-            : lang.text(zh: "就绪", en: "Ready")
-
-        let approverEnabled = store.runtimeConfig?.webTaskApprovalsEnabled
-            ?? store.health?.webTaskApprovalsEnabled
-            ?? false
-        let approverStatus = approverEnabled
-            ? lang.text(zh: "运行中", en: "Active")
-            : lang.text(zh: "已暂停", en: "Paused")
-
-        return HStack(spacing: 12) {
-            productLineTile(
-                title: lang.text(zh: "API 网关", en: "API Gateway"),
-                status: apiStatus,
-                detail: apiSub,
-                tone: store.isGatewayOnline ? .positive : .neutral,
-                palette: palette
-            ) { navigateTo(.connect) }
-
-            productLineTile(
-                title: lang.text(zh: "MCP 服务", en: "MCP Server"),
-                status: mcpStatus,
-                detail: "\(mcpTotal)",
-                tone: mcpActiveOrFailed > 0 ? .warning : .accent,
-                palette: palette
-            ) { openActivityTab?(.mcp) }
-
-            productLineTile(
-                title: lang.text(zh: "自动批准器", en: "Auto-Approver"),
-                status: approverStatus,
-                detail: approverEnabled ? "ON" : "OFF",
-                tone: approverEnabled ? .positive : .neutral,
-                palette: palette
-            ) { navigateTo(.settings) }
-        }
-    }
-
-    private func productLineTile(
-        title: String,
-        status: String,
-        detail: String,
-        tone: StatusTone,
-        palette: GeminiPalette,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(title)
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundStyle(palette.textPrimary)
-                    Spacer()
-                    InlineStatusDot(text: status, tone: tone)
-                }
-                Text(detail)
-                    .font(.system(size: 14, weight: .semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(palette.textSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(palette.surface)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
-            )
-        }
-        .buttonStyle(.plain)
     }
 
     static func localizedDegradedReason(_ raw: String, lang: ResolvedStudioLanguage) -> String {

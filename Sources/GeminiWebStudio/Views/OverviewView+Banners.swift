@@ -38,15 +38,15 @@ extension OverviewView {
                     .disabled(apiBusy)
                 } else {
                     Button {
-                        navigateTo(.modules)
+                        openGatewayTab?(.service) ?? navigateTo(.gateway)
                     } label: {
-                        Text(lang.text(zh: "前往服务模块", en: "Open Modules"))
+                        Text(lang.text(zh: "前往服务管理", en: "Open Service"))
                     }
                     .buttonStyle(.geminiPrimaryCompact)
                 }
 
                 Button {
-                    openActivityTab?(.logs) ?? navigateTo(.activity)
+                    openGatewayTab?(.logs) ?? navigateTo(.gateway)
                 } label: {
                     Text(lang.text(zh: "查看日志", en: "View Logs"))
                 }

@@ -4,17 +4,23 @@ import SwiftUI
 
 struct ModulesView: View {
     @Bindable var store: AppStore
+    var scope: ModuleKind? = nil
+    var embeddedInWorkspace: Bool = false
     let openScheduler: () -> Void
     let openRequests: (() -> Void)?
     var openMCPMonitor: (() -> Void)? = nil
 
     init(
         store: AppStore,
+        scope: ModuleKind? = nil,
+        embeddedInWorkspace: Bool = false,
         openScheduler: @escaping () -> Void,
         openRequests: (() -> Void)? = nil,
         openMCPMonitor: (() -> Void)? = nil
     ) {
         self.store = store
+        self.scope = scope
+        self.embeddedInWorkspace = embeddedInWorkspace
         self.openScheduler = openScheduler
         self.openRequests = openRequests
         self.openMCPMonitor = openMCPMonitor
@@ -37,13 +43,16 @@ struct ModulesView: View {
     @Environment(\.studioLang) private var lang
 
     var body: some View {
+        let kinds = scope.map { [$0] } ?? ModuleKind.allCases
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                GeminiPageHeader(
-                    title: lang.text(zh: "模块", en: "Modules")
-                )
+                if scope == nil && !embeddedInWorkspace {
+                    GeminiPageHeader(
+                        title: lang.text(zh: "模块", en: "Modules")
+                    )
+                }
 
-                ForEach(ModuleKind.allCases) { kind in
+                ForEach(kinds) { kind in
                     let status = store.modules.first(where: { $0.kind == kind }) ?? ModuleStatus(
                         kind: kind,
                         binaryPath: nil,
@@ -56,7 +65,7 @@ struct ModulesView: View {
             }
             .frame(maxWidth: 860, alignment: .leading)
             .padding(.horizontal, 28)
-            .padding(.top, 8)
+            .padding(.top, (scope != nil || embeddedInWorkspace) ? 4 : 8)
             .padding(.bottom, 32)
         }
         .sheet(isPresented: $showApproverSheet) {
@@ -151,7 +160,7 @@ struct ModulesView: View {
                             showMCPSheet = true
                         }
                         .buttonStyle(.geminiTonal)
-                        if let openMCPMonitor {
+                        if scope != .mcp, let openMCPMonitor {
                             Spacer()
                             Button(lang.text(zh: "查看监控", en: "Open Monitor"), action: openMCPMonitor)
                                 .buttonStyle(.geminiTonal)

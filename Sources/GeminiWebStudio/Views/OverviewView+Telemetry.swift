@@ -100,7 +100,7 @@ extension OverviewView {
                         )
                     }
                     Button(lang.text(zh: "查看请求记录 ›", en: "View Requests ›")) {
-                        openActivityTab?(.requests)
+                        openGatewayTab?(.requests)
                     }
                     .buttonStyle(.geminiGhost)
                 }

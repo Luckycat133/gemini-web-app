@@ -22,6 +22,7 @@ private enum MCPOperationFilter: String, CaseIterable, Identifiable {
 
 struct MCPMonitorView: View {
     let store: AppStore
+    var embeddedInWorkspace: Bool = false
     @State private var operationFilter: MCPOperationFilter = .all
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) private var lang
@@ -72,9 +73,11 @@ struct MCPMonitorView: View {
             : lang.text(zh: "远程网关", en: "Remote Gateway")
 
         return HStack(spacing: 10) {
-            Text(lang.text(zh: "MCP 运行监控", en: "MCP Monitor"))
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(palette.textPrimary)
+            if !embeddedInWorkspace {
+                Text(lang.text(zh: "MCP 运行监控", en: "MCP Monitor"))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(palette.textPrimary)
+            }
 
             StatusBadge(text: sourceText, tone: isLocal ? .accent : .positive)
 
@@ -90,23 +93,36 @@ struct MCPMonitorView: View {
     }
 
     private func emptyStateCard(palette: GeminiPalette) -> some View {
-        SectionCard(
-            title: lang.text(zh: "暂无 MCP 任务记录", en: "No MCP Operations Yet"),
-            subtitle: lang.text(
-                zh: "执行任意 MCP 工具后，任务统计、分布与产物将在此显示。",
-                en: "MCP operations will appear here once an MCP tool runs."
+        ContentUnavailableView {
+            Label(
+                lang.text(zh: "暂无 MCP 任务记录", en: "No MCP Operations Yet"),
+                systemImage: "puzzlepiece.extension"
             )
-        ) {
-            HStack(spacing: 10) {
-                Button {
-                    Task { await store.refreshMCPMonitor() }
-                } label: {
-                    Label(lang.text(zh: "立即刷新", en: "Refresh Now"), systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(.geminiPrimaryCompact)
-                Spacer()
+        } description: {
+            Text(
+                lang.text(
+                    zh: "执行任意 MCP 工具后，任务统计、分布与产物将在此显示。",
+                    en: "MCP operations will appear here once an MCP tool runs."
+                )
+            )
+        } actions: {
+            Button {
+                Task { await store.refreshMCPMonitor() }
+            } label: {
+                Label(lang.text(zh: "立即刷新", en: "Refresh Now"), systemImage: "arrow.clockwise")
             }
+            .buttonStyle(.geminiPrimaryCompact)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 28)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(palette.surface)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+        )
     }
 
     private func kpiRow(
@@ -233,15 +249,11 @@ struct MCPMonitorView: View {
                             .monospacedDigit()
                             .foregroundStyle(palette.textSecondary)
                         }
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(palette.surfaceChip)
-                                Capsule()
-                                    .fill(item.failed > 0 ? palette.warning : palette.blue)
-                                    .frame(width: geo.size.width * max(0.03, Double(item.total) / Double(maxTotal)))
-                            }
-                        }
-                        .frame(height: 4)
+                        let fraction = max(0.03, min(1.0, Double(item.total) / Double(maxTotal)))
+                        ProgressView(value: fraction)
+                            .progressViewStyle(.linear)
+                            .tint(item.failed > 0 ? palette.warning : palette.blue)
+                            .scaleEffect(y: 0.85, anchor: .center)
                     }
                 }
             }

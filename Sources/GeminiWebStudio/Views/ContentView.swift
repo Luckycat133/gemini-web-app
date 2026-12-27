@@ -5,20 +5,23 @@ import SwiftUI
 enum SidebarDestination: String, CaseIterable, Identifiable {
     case overview
     case connect
-    case activity
-    case modules
+    case gateway
+    case mcp
+    case approver
     case settings
 
     var id: String { rawValue }
 
-    static let primaryItems: [SidebarDestination] = [.overview, .connect, .activity, .modules]
+    static let topItems: [SidebarDestination] = [.overview, .connect]
+    static let productItems: [SidebarDestination] = [.gateway, .mcp, .approver]
 
     func title(in lang: ResolvedStudioLanguage) -> String {
         switch self {
         case .overview: return lang.text(zh: "概览", en: "Overview")
         case .connect: return lang.text(zh: "接入", en: "Connect")
-        case .activity: return lang.text(zh: "活动", en: "Activity")
-        case .modules: return lang.text(zh: "模块", en: "Modules")
+        case .gateway: return lang.text(zh: "API 网关", en: "API Gateway")
+        case .mcp: return lang.text(zh: "MCP 服务", en: "MCP Server")
+        case .approver: return lang.text(zh: "自动批准", en: "Auto-Approver")
         case .settings: return lang.text(zh: "设置与授权", en: "Settings & Access")
         }
     }
@@ -27,18 +30,30 @@ enum SidebarDestination: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "sparkles.rectangle.stack"
         case .connect: return "cable.connector"
-        case .activity: return "waveform.path.ecg"
-        case .modules: return "shippingbox"
+        case .gateway: return "waveform.path.ecg"
+        case .mcp: return "puzzlepiece.extension"
+        case .approver: return "checkmark.shield"
         case .settings: return "gearshape"
+        }
+    }
+
+    var shortcutKey: KeyEquivalent? {
+        switch self {
+        case .overview: return "1"
+        case .connect: return "2"
+        case .gateway: return "3"
+        case .mcp: return "4"
+        case .approver: return "5"
+        case .settings: return ","
         }
     }
 }
 
-enum ActivityTab: String, CaseIterable, Identifiable {
+enum GatewayTab: String, CaseIterable, Identifiable {
     case requests
     case queue
     case logs
-    case mcp
+    case service
 
     var id: String { rawValue }
 
@@ -47,7 +62,21 @@ enum ActivityTab: String, CaseIterable, Identifiable {
         case .requests: return lang.text(zh: "请求记录", en: "Requests")
         case .queue: return lang.text(zh: "实时队列", en: "Queue")
         case .logs: return lang.text(zh: "运行日志", en: "Logs")
-        case .mcp: return lang.text(zh: "MCP", en: "MCP")
+        case .service: return lang.text(zh: "服务管理", en: "Service")
+        }
+    }
+}
+
+enum MCPTab: String, CaseIterable, Identifiable {
+    case monitor
+    case clients
+
+    var id: String { rawValue }
+
+    func title(in lang: ResolvedStudioLanguage) -> String {
+        switch self {
+        case .monitor: return lang.text(zh: "运行监控", en: "Monitor")
+        case .clients: return lang.text(zh: "客户端注册", en: "Clients")
         }
     }
 }
@@ -55,7 +84,8 @@ enum ActivityTab: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Bindable var store: AppStore
     @State private var selection: SidebarDestination = .overview
-    @State private var activityTab: ActivityTab = .requests
+    @State private var gatewayTab: GatewayTab = .requests
+    @State private var mcpTab: MCPTab = .monitor
     @State private var sidebarVisible: Bool = true
     @State private var hoveredNav: SidebarDestination?
     @State private var showStatusPopover: Bool = false
@@ -119,7 +149,7 @@ struct ContentView: View {
         .preferredColorScheme(appearanceMode.preferredColorScheme)
         .environment(\.studioLang, lang)
         .onAppear {
-            store.setViewingLogs(selection == .activity && activityTab == .logs)
+            store.setViewingLogs(selection == .gateway && gatewayTab == .logs)
         }
         .task(id: store.lastBanner) {
             guard store.lastBanner != nil else { return }
@@ -128,18 +158,26 @@ struct ContentView: View {
             store.clearBanner()
         }
         .onChange(of: selection) { _, newSelection in
-            store.setViewingLogs(newSelection == .activity && activityTab == .logs)
+            store.setViewingLogs(newSelection == .gateway && gatewayTab == .logs)
             if newSelection == .connect {
                 Task {
                     await store.refreshClientConnections()
                     await store.refreshModulesAndPermissions()
                 }
-            } else if newSelection == .modules || newSelection == .settings {
+            } else if newSelection == .mcp {
+                Task {
+                    await store.refreshMCPMonitor()
+                    await store.refreshModulesAndPermissions()
+                }
+            } else if newSelection == .gateway || newSelection == .approver || newSelection == .settings {
                 Task { await store.refreshModulesAndPermissions() }
             }
         }
-        .onChange(of: activityTab) { _, newTab in
-            store.setViewingLogs(selection == .activity && newTab == .logs)
+        .onChange(of: gatewayTab) { _, newTab in
+            store.setViewingLogs(selection == .gateway && newTab == .logs)
+        }
+        .background {
+            keyboardShortcutButtons
         }
     }
 
@@ -179,7 +217,21 @@ struct ContentView: View {
 
             // Primary navigation group (top, no section header — matching Gemini.app)
             VStack(spacing: 3) {
-                ForEach(SidebarDestination.primaryItems) { item in
+                ForEach(SidebarDestination.topItems) { item in
+                    sidebarRow(item: item, palette: palette, lang: lang)
+                }
+            }
+            .padding(.horizontal, 10)
+
+            Text(lang.text(zh: "产品线", en: "Products"))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(palette.textTertiary)
+                .padding(.top, 14)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 4)
+
+            VStack(spacing: 3) {
+                ForEach(SidebarDestination.productItems) { item in
                     sidebarRow(item: item, palette: palette, lang: lang)
                 }
             }
@@ -249,7 +301,7 @@ struct ContentView: View {
                     .foregroundStyle(isSelected ? palette.pillActiveText : palette.textPrimary)
                     .lineLimit(1)
                 Spacer()
-                if item == .activity {
+                if item == .gateway {
                     let pending = (store.queue?.concurrency.active ?? 0) + (store.queue?.concurrency.queued ?? 0)
                     if pending > 0 {
                         Text("\(pending)")
@@ -259,6 +311,30 @@ struct ContentView: View {
                             .padding(.vertical, 2)
                             .background(palette.primaryFill, in: Capsule())
                             .foregroundStyle(palette.onPrimary)
+                    }
+                } else if item == .mcp {
+                    let summary = store.mcpMonitor?.operationsSummary
+                    let issuesOrRunning = (summary?.failed ?? 0) + (summary?.running ?? 0)
+                    if issuesOrRunning > 0 {
+                        Text("\(issuesOrRunning)")
+                            .font(.system(size: 11, weight: .medium))
+                            .monospacedDigit()
+                            .padding(.horizontal, 7.5)
+                            .padding(.vertical, 2)
+                            .background(
+                                (summary?.failed ?? 0) > 0 ? palette.warning : palette.primaryFill,
+                                in: Capsule()
+                            )
+                            .foregroundStyle((summary?.failed ?? 0) > 0 ? Color.black : palette.onPrimary)
+                    }
+                } else if item == .approver {
+                    let approverEnabled = store.runtimeConfig?.webTaskApprovalsEnabled
+                        ?? store.health?.webTaskApprovalsEnabled
+                        ?? false
+                    if approverEnabled {
+                        Circle()
+                            .fill(palette.positive)
+                            .frame(width: 6.5, height: 6.5)
                     }
                 } else if needsAccessAttention {
                     Circle()
@@ -623,6 +699,24 @@ struct ContentView: View {
         }
     }
 
+    private var keyboardShortcutButtons: some View {
+        Group {
+            ForEach(SidebarDestination.allCases) { dest in
+                if let key = dest.shortcutKey {
+                    Button("") {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            selection = dest
+                        }
+                    }
+                    .keyboardShortcut(key, modifiers: .command)
+                }
+            }
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .accessibilityHidden(true)
+    }
+
     @ViewBuilder
     private var detailView: some View {
         switch selection {
@@ -631,77 +725,147 @@ struct ContentView: View {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
                     selection = dest
                 }
-            }, openActivityTab: { tab in
+            }, openGatewayTab: { tab in
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    activityTab = tab
-                    selection = .activity
+                    gatewayTab = tab
+                    selection = .gateway
                 }
             })
         case .connect:
             ConnectView(store: store, openModules: {
                 withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    selection = .modules
+                    gatewayTab = .service
+                    selection = .gateway
                 }
             })
-        case .activity:
-            activityView(lang: resolvedLang)
-        case .modules:
-            ModulesView(store: store, openScheduler: {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    activityTab = .queue
-                    selection = .activity
-                }
-            }, openRequests: {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    activityTab = .requests
-                    selection = .activity
-                }
-            }, openMCPMonitor: {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                    activityTab = .mcp
-                    selection = .activity
-                }
-            })
+        case .gateway:
+            gatewayView(lang: resolvedLang)
+        case .mcp:
+            mcpView(lang: resolvedLang)
+        case .approver:
+            approverView(lang: resolvedLang)
         case .settings:
             SettingsView(store: store)
         }
     }
 
-    private func activityView(lang: ResolvedStudioLanguage) -> some View {
+    private func gatewayView(lang: ResolvedStudioLanguage) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(SidebarDestination.activity.title(in: lang))
+                Text(SidebarDestination.gateway.title(in: lang))
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(GeminiPalette(scheme: effectiveScheme).textPrimary)
                 Spacer()
-                Picker("", selection: $activityTab) {
-                    ForEach(ActivityTab.allCases) { tab in
+                Picker("", selection: $gatewayTab) {
+                    ForEach(GatewayTab.allCases) { tab in
                         Text(tab.title(in: lang)).tag(tab)
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(maxWidth: 280)
+                .frame(maxWidth: 320)
             }
             .frame(maxWidth: 860, alignment: .leading)
             .padding(.horizontal, 28)
             .padding(.top, 4)
 
             Group {
-                switch activityTab {
+                switch gatewayTab {
                 case .requests:
                     RequestsView(store: store, embedded: true, openServiceLogs: {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                            activityTab = .logs
+                            gatewayTab = .logs
                         }
                     })
                 case .queue:
                     QueueSchedulerView(store: store, embedded: true)
                 case .logs:
                     ServiceLogsView(store: store, embedded: true)
-                case .mcp:
-                    MCPMonitorView(store: store)
+                case .service:
+                    ModulesView(
+                        store: store,
+                        scope: .api,
+                        embeddedInWorkspace: true,
+                        openScheduler: {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                gatewayTab = .queue
+                            }
+                        },
+                        openRequests: {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                gatewayTab = .requests
+                            }
+                        }
+                    )
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func mcpView(lang: ResolvedStudioLanguage) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(SidebarDestination.mcp.title(in: lang))
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(GeminiPalette(scheme: effectiveScheme).textPrimary)
+                Spacer()
+                Picker("", selection: $mcpTab) {
+                    ForEach(MCPTab.allCases) { tab in
+                        Text(tab.title(in: lang)).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 220)
+            }
+            .frame(maxWidth: 860, alignment: .leading)
+            .padding(.horizontal, 28)
+            .padding(.top, 4)
+
+            Group {
+                switch mcpTab {
+                case .monitor:
+                    MCPMonitorView(store: store, embeddedInWorkspace: true)
+                case .clients:
+                    ModulesView(
+                        store: store,
+                        scope: .mcp,
+                        embeddedInWorkspace: true,
+                        openScheduler: {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                                gatewayTab = .queue
+                                selection = .gateway
+                            }
+                        }
+                    )
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private func approverView(lang: ResolvedStudioLanguage) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(SidebarDestination.approver.title(in: lang))
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(GeminiPalette(scheme: effectiveScheme).textPrimary)
+                Spacer()
+            }
+            .frame(maxWidth: 860, alignment: .leading)
+            .padding(.horizontal, 28)
+            .padding(.top, 4)
+
+            ModulesView(
+                store: store,
+                scope: .approve,
+                embeddedInWorkspace: true,
+                openScheduler: {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        gatewayTab = .queue
+                        selection = .gateway
+                    }
+                }
+            )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
