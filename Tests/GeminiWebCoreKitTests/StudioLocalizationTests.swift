@@ -163,4 +163,84 @@ struct StudioLocalizationTests {
         #expect(ResolvedStudioLanguage.zhHant.isChinese)
         #expect(!ResolvedStudioLanguage.en.isChinese)
     }
+
+    @Test
+    func everyInterpolatedTextCallMatchesCatalogPatternAcrossAllAddedLanguages() throws {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let repoRoot = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let sourcesDir = repoRoot.appendingPathComponent("Sources")
+
+        let fm = FileManager.default
+        let enumerator = try #require(fm.enumerator(at: sourcesDir, includingPropertiesForKeys: nil))
+        let callPattern = #"\.text\(\s*zh:\s*"((?:[^"\\]|\\.|\\\([^)]*\))*)"\s*,\s*en:\s*"((?:[^"\\]|\\.|\\\([^)]*\))*)"\s*\)"#
+        let callRegex = try NSRegularExpression(pattern: callPattern, options: [.dotMatchesLineSeparators])
+        let interpRegex = try NSRegularExpression(pattern: #"\\\([^)]*\)"#)
+
+        var interpolatedEN = Set<String>()
+        while let item = enumerator.nextObject() as? URL {
+            guard item.pathExtension == "swift" else { continue }
+            let content = try String(contentsOf: item, encoding: .utf8)
+            let range = NSRange(content.startIndex..., in: content)
+            for match in callRegex.matches(in: content, range: range) {
+                guard let zhRange = Range(match.range(at: 1), in: content),
+                      let enRange = Range(match.range(at: 2), in: content)
+                else { continue }
+                let zhRaw = String(content[zhRange])
+                let enRaw = String(content[enRange])
+                guard zhRaw.contains(#"\("#) || enRaw.contains(#"\("#) else { continue }
+                let unescapedEN = enRaw
+                    .replacingOccurrences(of: #"\\"#, with: "\"")
+                    .replacingOccurrences(of: #"\\\\"#, with: "\\")
+                interpolatedEN.insert(unescapedEN)
+            }
+        }
+
+        #expect(interpolatedEN.count >= 40)
+
+        let compiledPatterns: [(source: String, regex: NSRegularExpression)] = try StudioLocalizationCatalog.patternRegexes.map { source in
+            (source, try NSRegularExpression(pattern: source))
+        }
+
+        var unmatched: [String] = []
+        var untranslated: [String] = []
+        var leftoverTokens: [String] = []
+
+        for template in interpolatedEN.sorted() {
+            let sampleRange = NSRange(template.startIndex..., in: template)
+            let sampleNum = interpRegex.stringByReplacingMatches(in: template, range: sampleRange, withTemplate: "42")
+            let sampleStr = interpRegex.stringByReplacingMatches(in: template, range: sampleRange, withTemplate: "sample")
+
+            let matchedSource = compiledPatterns.first { _, regex in
+                let r1 = NSRange(sampleNum.startIndex..., in: sampleNum)
+                let r2 = NSRange(sampleStr.startIndex..., in: sampleStr)
+                return regex.firstMatch(in: sampleNum, range: r1) != nil || regex.firstMatch(in: sampleStr, range: r2) != nil
+            }?.source
+
+            guard let matchedSource else {
+                unmatched.append(template)
+                continue
+            }
+
+            for lang in [ResolvedStudioLanguage.zhHant, .ja, .ko, .es] {
+                let patternTemplate = StudioLocalizationCatalog.patternTable(for: lang)?[matchedSource] ?? ""
+                if patternTemplate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    untranslated.append("\(lang.rawValue): \(template)")
+                }
+                let translatedNum = StudioLocalizationCatalog.translate(sampleNum, to: lang)
+                if translatedNum.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || translatedNum == sampleNum {
+                    untranslated.append("\(lang.rawValue): \(sampleNum)")
+                }
+                if translatedNum.contains("$1") || translatedNum.contains("$2") || translatedNum.contains("$3") {
+                    leftoverTokens.append("\(lang.rawValue): \(translatedNum)")
+                }
+            }
+        }
+
+        #expect(unmatched.isEmpty, "Unmatched interpolated .text() calls: \(unmatched)")
+        #expect(untranslated.isEmpty, "Untranslated interpolated .text() calls: \(untranslated)")
+        #expect(leftoverTokens.isEmpty, "Leftover capture tokens: \(leftoverTokens)")
+    }
 }

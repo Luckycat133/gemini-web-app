@@ -103,6 +103,12 @@ public enum StudioLocalizationCatalog {
         #"^Up to date with GitHub Releases (.+)$"#,
         #"^Certificate: (.+)\. Future hot updates re-sign with this identity so macOS preserves permissions\.$"#,
         #"^Failed to launch Terminal for signing setup: (.+)$"#,
+        #"^Other undetected clients \((\d+)\)$"#,
+        #"^(\d+)% left$"#,
+        #"^up (.+)$"#,
+        #"^Launch at Login state mismatch \(expected (.+), observed (.+)\)\.$"#,
+        #"^current state: (.+)$"#,
+        #"^If System Settings stopped on Privacy & Security, click \\"Full Disk Access\\" first, then drag (.+) up into the list\.$"#,
     ]
 
     static func exactTable(for language: ResolvedStudioLanguage) -> [String: String]? {

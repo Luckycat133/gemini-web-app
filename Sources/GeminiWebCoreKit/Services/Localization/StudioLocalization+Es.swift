@@ -487,5 +487,11 @@ extension StudioLocalizationCatalog {
         #"^Up to date with GitHub Releases (.+)$"#: "Al día con GitHub Releases ($1)",
         #"^Certificate: (.+)\. Future hot updates re-sign with this identity so macOS preserves permissions\.$"#: "Certificado: $1. Las futuras actualizaciones reutilizarán esta identidad para conservar los permisos de macOS.",
         #"^Failed to launch Terminal for signing setup: (.+)$"#: "No se pudo abrir Terminal para configurar la firma: $1",
+        #"^Other undetected clients \((\d+)\)$"#: "Otros clientes no detectados ($1)",
+        #"^(\d+)% left$"#: "$1 % restante",
+        #"^up (.+)$"#: "Activo $1",
+        #"^Launch at Login state mismatch \(expected (.+), observed (.+)\)\.$"#: "No coincide el estado de Iniciar al arrancar (esperado: $1, observado: $2).",
+        #"^current state: (.+)$"#: "estado actual: $1",
+        #"^If System Settings stopped on Privacy & Security, click \\"Full Disk Access\\" first, then drag (.+) up into the list\.$"#: "Si Ajustes se detuvo en Privacidad y seguridad, haz clic primero en \"Acceso total al disco\" y luego arrastra $1 a la lista.",
     ]
 }
