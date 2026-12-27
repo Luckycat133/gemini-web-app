@@ -175,9 +175,9 @@ struct StudioLocalizationTests {
 
         let fm = FileManager.default
         let enumerator = try #require(fm.enumerator(at: sourcesDir, includingPropertiesForKeys: nil))
-        let callPattern = #"\.text\(\s*zh:\s*"((?:[^"\\]|\\.|\\\([^)]*\))*)"\s*,\s*en:\s*"((?:[^"\\]|\\.|\\\([^)]*\))*)"\s*\)"#
+        let callPattern = #"\.text\(\s*zh:\s*"((?:[^"\\]|\\.|\\\((?:[^()]|\((?:[^()]|\([^)]*\))*\))*\))*)"\s*,\s*en:\s*"((?:[^"\\]|\\.|\\\((?:[^()]|\((?:[^()]|\([^)]*\))*\))*\))*)"\s*\)"#
         let callRegex = try NSRegularExpression(pattern: callPattern, options: [.dotMatchesLineSeparators])
-        let interpRegex = try NSRegularExpression(pattern: #"\\\([^)]*\)"#)
+        let interpRegex = try NSRegularExpression(pattern: #"\\\((?:[^()]|\((?:[^()]|\([^)]*\))*\))*\)"#)
 
         var interpolatedEN = Set<String>()
         while let item = enumerator.nextObject() as? URL {
@@ -192,7 +192,7 @@ struct StudioLocalizationTests {
                 let enRaw = String(content[enRange])
                 guard zhRaw.contains(#"\("#) || enRaw.contains(#"\("#) else { continue }
                 let unescapedEN = enRaw
-                    .replacingOccurrences(of: #"\\"#, with: "\"")
+                    .replacingOccurrences(of: #"\""#, with: "\"")
                     .replacingOccurrences(of: #"\\\\"#, with: "\\")
                 interpolatedEN.insert(unescapedEN)
             }
