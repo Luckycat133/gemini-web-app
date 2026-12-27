@@ -211,9 +211,10 @@ public struct MCPMonitorService: Sendable {
         var db: OpaquePointer?
         let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
         guard sqlite3_open_v2(url.path, &db, flags, nil) == SQLITE_OK else {
-            if let db { sqlite3_close(db) }
+            if let db { sqlite3_close_v2(db) }
             return nil
         }
+        sqlite3_busy_timeout(db, 1500)
         return db
     }
 
@@ -241,7 +242,7 @@ public struct MCPMonitorService: Sendable {
         ) -> Void
     ) {
         guard let db = openReadOnly(url: url) else { return }
-        defer { sqlite3_close(db) }
+        defer { sqlite3_close_v2(db) }
 
         var ops: [OperationRecord] = []
         if tableExists(db: db, name: "operations") {
@@ -341,7 +342,7 @@ public struct MCPMonitorService: Sendable {
 
     private func readCleanupDB(at url: URL, now: TimeInterval) -> MCPCleanupSummary {
         guard let db = openReadOnly(url: url) else { return MCPCleanupSummary() }
-        defer { sqlite3_close(db) }
+        defer { sqlite3_close_v2(db) }
         guard tableExists(db: db, name: "cleanup") else { return MCPCleanupSummary() }
 
         let sql = """
@@ -379,7 +380,9 @@ public struct MCPMonitorService: Sendable {
               let ptr = sqlite3_column_text(stmt, idx) else {
             return nil
         }
-        return String(cString: ptr)
+        let byteCount = max(0, Int(sqlite3_column_bytes(stmt, idx)))
+        let data = Data(bytes: ptr, count: byteCount)
+        return String(decoding: data, as: UTF8.self)
     }
 
     private func columnOptionalDouble(_ stmt: OpaquePointer?, _ idx: Int32) -> Double? {

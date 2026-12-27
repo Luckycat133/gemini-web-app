@@ -101,6 +101,7 @@ public final class AppStore {
     var isRefreshingLogs: Bool = false
     var pendingLogsRefresh: Bool = false
     var logsRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
+    var isRefreshingMCPMonitor: Bool = false
     var connectionGeneration: UInt64 = 0
     var connectRefreshGeneration: UInt64 = 0
     var approverConfigVersion: UInt64 = 0
@@ -360,6 +361,10 @@ public final class AppStore {
     }
 
     public func refreshMCPMonitor() async {
+        guard !isRefreshingMCPMonitor else { return }
+        isRefreshingMCPMonitor = true
+        defer { isRefreshingMCPMonitor = false }
+
         let homeDir = moduleManager.homeDirectory
         let client = makeClient()
         let isRemoteGateway = client.map { !Self.isLoopbackHost($0.baseURL) } ?? false

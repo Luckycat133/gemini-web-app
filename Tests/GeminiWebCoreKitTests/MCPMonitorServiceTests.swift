@@ -87,6 +87,70 @@ final class MCPMonitorServiceTests: XCTestCase {
         XCTAssertEqual(snap.cleanupQueue.retained, 1)
     }
 
+    func testDecodesLiveGatewayMCPStatusJSONPayload() throws {
+        let json = """
+        {
+          "available": true,
+          "operations_summary": {
+            "total": 2,
+            "running": 1,
+            "partial": 0,
+            "completed": 1,
+            "failed": 0,
+            "cancelled": 0
+          },
+          "by_tool": [
+            {"operation": "generate-image", "total": 2, "completed": 1, "partial": 0, "running": 1, "failed": 0}
+          ],
+          "recent_operations": [
+            {
+              "operation_id": "op-10",
+              "operation": "generate-image",
+              "state": "running",
+              "artifact_count": 0
+            }
+          ],
+          "media_guards": {
+            "active_cooldowns": [
+              {"media_type": "image", "expires_at": 1700000100.0, "remaining_seconds": 42.5}
+            ],
+            "active_slots": [
+              {"media_type": "image", "operation_id": "op-10", "expires_at": 1700000060.0}
+            ]
+          },
+          "cleanup_queue": {
+            "pending": 3,
+            "due_pending": 1,
+            "completed": 5,
+            "retained": 2
+          },
+          "web_task_approval_claims": 1,
+          "mac_attached_task_chats": 2,
+          "artifacts_total": 4
+        }
+        """.data(using: .utf8)!
+
+        let decoder = JSONDecoder()
+        let snap = try decoder.decode(MCPMonitorSnapshot.self, from: json)
+
+        XCTAssertTrue(snap.available)
+        XCTAssertEqual(snap.sourceLabel, "gateway")
+        XCTAssertEqual(snap.operationsSummary.total, 2)
+        XCTAssertEqual(snap.recentOperations.first?.operationId, "op-10")
+        XCTAssertNil(snap.recentOperations.first?.artifactPath)
+        XCTAssertEqual(snap.activeCooldowns.count, 1)
+        XCTAssertEqual(snap.activeCooldowns.first?.mediaType, "image")
+        XCTAssertEqual(snap.activeCooldowns.first?.remainingSeconds, 43)
+        XCTAssertEqual(snap.activeSlots.count, 1)
+        XCTAssertEqual(snap.cleanupQueue.pending, 3)
+        XCTAssertEqual(snap.cleanupQueue.duePending, 1)
+        XCTAssertEqual(snap.cleanupQueue.completed, 5)
+        XCTAssertEqual(snap.cleanupQueue.retained, 2)
+        XCTAssertEqual(snap.webApprovalClaims, 1)
+        XCTAssertEqual(snap.macAttachedTaskChats, 2)
+        XCTAssertEqual(snap.artifactsTotal, 4)
+    }
+
     private func exec(_ db: OpaquePointer?, _ sql: String) {
         XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
     }

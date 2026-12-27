@@ -131,6 +131,19 @@ public struct MCPMediaCooldown: Sendable, Codable, Equatable, Identifiable {
         self.expiresAt = expiresAt
         self.remainingSeconds = remainingSeconds
     }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        mediaType = try container.decode(String.self, forKey: .mediaType)
+        expiresAt = try container.decode(Double.self, forKey: .expiresAt)
+        if let intVal = try? container.decode(Int.self, forKey: .remainingSeconds) {
+            remainingSeconds = intVal
+        } else if let doubleVal = try? container.decode(Double.self, forKey: .remainingSeconds) {
+            remainingSeconds = Int(doubleVal.rounded())
+        } else {
+            remainingSeconds = 0
+        }
+    }
 }
 
 public struct MCPMediaSlot: Sendable, Codable, Equatable, Identifiable {
@@ -195,11 +208,18 @@ public struct MCPMonitorSnapshot: Sendable, Codable, Equatable {
         case recentOperations = "recent_operations"
         case activeCooldowns = "active_cooldowns"
         case activeSlots = "active_slots"
+        case mediaGuards = "media_guards"
         case cleanupQueue = "cleanup_queue"
         case webApprovalClaims = "web_approval_claims"
+        case webApprovalClaimsAlt = "web_task_approval_claims"
         case macAttachedTaskChats = "mac_attached_task_chats"
         case artifactsTotal = "artifacts_total"
         case observedAt = "observed_at"
+    }
+
+    private enum MediaGuardsKeys: String, CodingKey {
+        case activeCooldowns = "active_cooldowns"
+        case activeSlots = "active_slots"
     }
 
     public init(
@@ -228,5 +248,46 @@ public struct MCPMonitorSnapshot: Sendable, Codable, Equatable {
         self.macAttachedTaskChats = macAttachedTaskChats
         self.artifactsTotal = artifactsTotal
         self.observedAt = observedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        available = try container.decodeIfPresent(Bool.self, forKey: .available) ?? true
+        sourceLabel = try container.decodeIfPresent(String.self, forKey: .sourceLabel) ?? "gateway"
+        operationsSummary = try container.decodeIfPresent(MCPOperationsSummary.self, forKey: .operationsSummary) ?? MCPOperationsSummary()
+        byTool = try container.decodeIfPresent([MCPToolBreakdown].self, forKey: .byTool) ?? []
+        recentOperations = try container.decodeIfPresent([MCPOperationItem].self, forKey: .recentOperations) ?? []
+
+        if let guardsContainer = try? container.nestedContainer(keyedBy: MediaGuardsKeys.self, forKey: .mediaGuards) {
+            activeCooldowns = try guardsContainer.decodeIfPresent([MCPMediaCooldown].self, forKey: .activeCooldowns) ?? []
+            activeSlots = try guardsContainer.decodeIfPresent([MCPMediaSlot].self, forKey: .activeSlots) ?? []
+        } else {
+            activeCooldowns = try container.decodeIfPresent([MCPMediaCooldown].self, forKey: .activeCooldowns) ?? []
+            activeSlots = try container.decodeIfPresent([MCPMediaSlot].self, forKey: .activeSlots) ?? []
+        }
+
+        cleanupQueue = try container.decodeIfPresent(MCPCleanupSummary.self, forKey: .cleanupQueue) ?? MCPCleanupSummary()
+        webApprovalClaims = try container.decodeIfPresent(Int.self, forKey: .webApprovalClaims)
+            ?? (try? container.decodeIfPresent(Int.self, forKey: .webApprovalClaimsAlt))
+            ?? 0
+        macAttachedTaskChats = try container.decodeIfPresent(Int.self, forKey: .macAttachedTaskChats) ?? 0
+        artifactsTotal = try container.decodeIfPresent(Int.self, forKey: .artifactsTotal) ?? 0
+        observedAt = try container.decodeIfPresent(Date.self, forKey: .observedAt) ?? Date()
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(available, forKey: .available)
+        try container.encode(sourceLabel, forKey: .sourceLabel)
+        try container.encode(operationsSummary, forKey: .operationsSummary)
+        try container.encode(byTool, forKey: .byTool)
+        try container.encode(recentOperations, forKey: .recentOperations)
+        try container.encode(activeCooldowns, forKey: .activeCooldowns)
+        try container.encode(activeSlots, forKey: .activeSlots)
+        try container.encode(cleanupQueue, forKey: .cleanupQueue)
+        try container.encode(webApprovalClaims, forKey: .webApprovalClaims)
+        try container.encode(macAttachedTaskChats, forKey: .macAttachedTaskChats)
+        try container.encode(artifactsTotal, forKey: .artifactsTotal)
+        try container.encode(observedAt, forKey: .observedAt)
     }
 }
