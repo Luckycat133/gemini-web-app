@@ -317,3 +317,32 @@ struct ClientConnectServiceTests {
         #expect(statusCRLF.matchesCurrentGateway == true)
     }
 }
+
+    @Test
+    func topLevelTOMLHelpersExtractSetAndRemoveKeysWithoutTouchingTables() {
+        let toml = """
+        # top comment
+        model = "gemini-4-neon"
+        custom_flag = true
+
+        [model_providers.gemini-web]
+        base_url = "httphttp://127.0.0.1:18090/v1"
+        """
+
+        let topBody = ClientConnectService.extractTopLevelTOMLBody(from: toml)
+        #expect(topBody.contains(#"model = "gemini-4-neon""#))
+        #expect(topBody.contains("custom_flag = true"))
+        #expect(!topBody.contains("[model_providers.gemini-web]"))
+
+        let updated = ClientConnectService.setTopLevelTOMLKey(in: toml, key: "custom_flag", value: "false")
+        #expect(updated.contains("custom_flag = false"))
+        #expect(updated.contains("[model_providers.gemini-web]"))
+
+        let inserted = ClientConnectService.setTopLevelTOMLKey(in: toml, key: "extra_key", value: "\"ok\"")
+        #expect(inserted.contains("extra_key = \"ok\""))
+        #expect(inserted.contains("[model_providers.gemini-web]"))
+
+        let removed = ClientConnectService.removeTOMLKey(in: updated, key: "custom_flag")
+        #expect(!removed.contains("custom_flag"))
+        #expect(removed.contains("[model_providers.gemini-web]"))
+    }
