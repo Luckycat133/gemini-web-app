@@ -145,14 +145,17 @@ public struct MCPMonitorService: Sendable {
         if let operationDBURLs {
             return deduplicateURLs(operationDBURLs)
         }
-        var urls: [URL] = [
+        let plistEnv = readLaunchAgentEnvironment()
+        if let raw = plistEnv["GEMINI_OPERATION_DB_PATH"], !raw.isEmpty {
+            let configuredURL = URL(fileURLWithPath: expandTilde(raw))
+            if FileManager.default.fileExists(atPath: configuredURL.path) {
+                return deduplicateURLs([configuredURL])
+            }
+        }
+        let urls: [URL] = [
             homeDirectory.appendingPathComponent(".local/state/gemini-web-mcp/dsh/operations.sqlite3"),
             homeDirectory.appendingPathComponent(".local/state/gemini-web-mcp/operations.sqlite3"),
         ]
-        let plistEnv = readLaunchAgentEnvironment()
-        if let raw = plistEnv["GEMINI_OPERATION_DB_PATH"], !raw.isEmpty {
-            urls.append(URL(fileURLWithPath: expandTilde(raw)))
-        }
         return deduplicateURLs(urls)
     }
 
@@ -160,14 +163,17 @@ public struct MCPMonitorService: Sendable {
         if let cleanupDBURLs {
             return deduplicateURLs(cleanupDBURLs)
         }
-        var urls: [URL] = [
+        let plistEnv = readLaunchAgentEnvironment()
+        if let raw = plistEnv["GEMINI_CLEANUP_DB_PATH"], !raw.isEmpty {
+            let configuredURL = URL(fileURLWithPath: expandTilde(raw))
+            if FileManager.default.fileExists(atPath: configuredURL.path) {
+                return deduplicateURLs([configuredURL])
+            }
+        }
+        let urls: [URL] = [
             homeDirectory.appendingPathComponent(".local/state/gemini-web-mcp/dsh/cleanup.sqlite3"),
             homeDirectory.appendingPathComponent(".local/state/gemini-web-mcp/cleanup.sqlite3"),
         ]
-        let plistEnv = readLaunchAgentEnvironment()
-        if let raw = plistEnv["GEMINI_CLEANUP_DB_PATH"], !raw.isEmpty {
-            urls.append(URL(fileURLWithPath: expandTilde(raw)))
-        }
         return deduplicateURLs(urls)
     }
 
@@ -208,14 +214,37 @@ public struct MCPMonitorService: Sendable {
     }
 
     private func openReadOnly(url: URL) -> OpaquePointer? {
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return nil
+        }
+
         var db: OpaquePointer?
-        let flags = SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX
-        guard sqlite3_open_v2(url.path, &db, flags, nil) == SQLITE_OK else {
+        let rwFlags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_NOMUTEX
+        if sqlite3_open_v2(url.path, &db, rwFlags, nil) == SQLITE_OK, let opened = db {
+            _ = sqlite3_exec(opened, "PRAGMA query_only = ON;", nil, nil, nil)
+            sqlite3_busy_timeout(opened, 1500)
+            return opened
+        }
+        if let opened = db {
+            sqlite3_close_v2(opened)
+            db = nil
+        }
+
+        let escapedPath = escapeSQLiteURIPath(url.path)
+        let uri = "file:\(escapedPath)?mode=ro&immutable=1"
+        let roFlags = SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_NOMUTEX
+        guard sqlite3_open_v2(uri, &db, roFlags, nil) == SQLITE_OK, let opened = db else {
             if let db { sqlite3_close_v2(db) }
             return nil
         }
-        sqlite3_busy_timeout(db, 1500)
-        return db
+        sqlite3_busy_timeout(opened, 1500)
+        return opened
+    }
+
+    private func escapeSQLiteURIPath(_ path: String) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "?#")
+        return path.addingPercentEncoding(withAllowedCharacters: allowed) ?? path
     }
 
     private func tableExists(db: OpaquePointer, name: String) -> Bool {

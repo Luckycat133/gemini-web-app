@@ -151,6 +151,46 @@ final class MCPMonitorServiceTests: XCTestCase {
         XCTAssertEqual(snap.artifactsTotal, 4)
     }
 
+    func testWALModeOperationsDBReadsAfterWriterCloses() throws {
+        let walDB = tempDir.appendingPathComponent("operations.sqlite3")
+
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(walDB.path, &db), SQLITE_OK)
+        exec(db, "PRAGMA journal_mode = WAL;")
+        exec(db, """
+        CREATE TABLE operations (operation_id TEXT, operation TEXT, state TEXT, phase TEXT, requested_model TEXT, effective_backend TEXT, error_code TEXT, artifact_state TEXT, created_at REAL, updated_at REAL);
+        CREATE TABLE operation_artifacts (operation_id TEXT, local_path TEXT, mime_type TEXT, created_at REAL, updated_at REAL);
+        CREATE TABLE media_quota_cooldowns (media_type TEXT, expires_at REAL);
+        CREATE TABLE media_concurrency_slots (media_type TEXT, operation_id TEXT, expires_at REAL);
+        CREATE TABLE web_task_approval_claims (claim_id TEXT);
+        CREATE TABLE mac_attached_task_chats (chat_id TEXT);
+        """)
+        exec(db, "INSERT INTO operations VALUES ('op-wal-1', 'ask-gemini', 'completed', 'done', 'neon', 'web', NULL, 'ready', 100, 200)")
+        exec(db, "INSERT INTO operations VALUES ('op-wal-2', 'generate-image', 'running', 'draft', 'neon', 'web', NULL, 'pending', 150, 250)")
+        exec(db, "PRAGMA wal_checkpoint(TRUNCATE);")
+        sqlite3_close(db)
+
+        for suffix in ["-wal", "-shm"] {
+            let sidecar = URL(fileURLWithPath: walDB.path + suffix)
+            if FileManager.default.fileExists(atPath: sidecar.path) {
+                try FileManager.default.removeItem(at: sidecar)
+            }
+        }
+
+        let service = MCPMonitorService(
+            homeDirectory: tempDir,
+            operationDBURLs: [walDB],
+            cleanupDBURLs: []
+        )
+        let snap = service.snapshot(limit: 10, now: 1_700_000_000)
+
+        XCTAssertTrue(snap.available)
+        XCTAssertEqual(snap.operationsSummary.total, 2)
+        XCTAssertEqual(snap.operationsSummary.completed, 1)
+        XCTAssertEqual(snap.operationsSummary.running, 1)
+        XCTAssertEqual(snap.recentOperations.first?.operationId, "op-wal-2")
+    }
+
     private func exec(_ db: OpaquePointer?, _ sql: String) {
         XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
     }
