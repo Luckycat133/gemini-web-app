@@ -1,6 +1,26 @@
 /// Spanish (Español) translations for Gemini Web Studio UI strings and runtime templates.
 extension StudioLocalizationCatalog {
     static let esExact: [String: String] = [
+        "Toggle": "Alternar",
+        "Active / Partial": "Activo / Parcial",
+        "Active Media Guard": "Guardia multimedia activa",
+        "All": "Todo",
+        "Cleanup Queue": "Cola de limpieza",
+        "Completed": "Completado",
+        "Failed": "Fallido",
+        "Guarded": "Protegido",
+        "Issues": "Problemas",
+        "Local DB": "BD local",
+        "MCP": "MCP",
+        "MCP Monitor": "Monitor MCP",
+        "MCP Tasks": "Tareas MCP",
+        "MCP operations will appear here once an MCP tool runs.": "Las operaciones MCP aparecerán aquí cuando se ejecute una herramienta MCP.",
+        "No MCP Operations Yet": "Sin operaciones MCP aún",
+        "No matching MCP tasks": "No hay tareas MCP coincidentes",
+        "Open Monitor": "Abrir monitor",
+        "Recent MCP Tasks": "Tareas MCP recientes",
+        "Remote Gateway": "Puerta de enlace remota",
+        "Tool Breakdown": "Desglose de herramientas",
         "/v1/messages (retry)": "/v1/messages (reintento)",
         "0 = unlimited wait": "0 = espera ilimitada",
         "1. Persistent Code Signing": "1. Firma de código persistente",
@@ -416,6 +436,11 @@ extension StudioLocalizationCatalog {
 
     /// Keyed by the English regex in `patternRegexes`; templates use `$1`, `$2`, ... capture groups.
     static let esPatterns: [String: String] = [
+        #"^(\d+) completed$"#: "$1 completadas",
+        #"^(\d+) ok · (\d+) partial · (\d+) err$"#: "$1 ok · $2 parciales · $3 errores",
+        #"^(\d+) active/err$"#: "$1 activas/errores",
+        #"^(\d+) cancelled$"#: "$1 canceladas",
+        #"^(\d+) running · (\d+) partial$"#: "$1 en curso · $2 parciales",
         #"^Invalid gateway URL \(must start with http:// or https://\): (.+)$"#: "URL de puerta de enlace no válida (debe empezar por http:// o https://): $1",
         #"^Gateway OK · (\d+)ms · (\d+) models ready \(v([^)]+)\)$"#: "Puerta de enlace OK · $1 ms · $2 modelos listos (v$3)",
         #"^Updated Web Task Auto-Approval \(enabled=(.+), prefer_conversation_allow=(.+)\)\.$"#: "Aprobación automática de tareas web actualizada (activo=$1, preferir_conversación=$2).",

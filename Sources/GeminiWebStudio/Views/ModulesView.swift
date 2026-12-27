@@ -6,15 +6,18 @@ struct ModulesView: View {
     @Bindable var store: AppStore
     let openScheduler: () -> Void
     let openRequests: (() -> Void)?
+    var openMCPMonitor: (() -> Void)? = nil
 
     init(
         store: AppStore,
         openScheduler: @escaping () -> Void,
-        openRequests: (() -> Void)? = nil
+        openRequests: (() -> Void)? = nil,
+        openMCPMonitor: (() -> Void)? = nil
     ) {
         self.store = store
         self.openScheduler = openScheduler
         self.openRequests = openRequests
+        self.openMCPMonitor = openMCPMonitor
     }
 
     @State private var showApproverSheet = false
@@ -148,6 +151,11 @@ struct ModulesView: View {
                             showMCPSheet = true
                         }
                         .buttonStyle(.geminiTonal)
+                        if let openMCPMonitor {
+                            Spacer()
+                            Button(lang.text(zh: "查看监控", en: "Open Monitor"), action: openMCPMonitor)
+                                .buttonStyle(.geminiTonal)
+                        }
                     } else {
                         if !mod.serviceInstalled {
                             Button(lang.text(zh: "安装服务", en: "Install Service")) {

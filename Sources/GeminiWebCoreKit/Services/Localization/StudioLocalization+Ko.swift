@@ -1,6 +1,27 @@
 /// Korean (한국어) translations for Gemini Web Studio UI strings and runtime templates.
 extension StudioLocalizationCatalog {
     static let koExact: [String: String] = [
+        "Toggle": "전환",
+
+        "Active / Partial": "Activo / Parcial",
+        "Active Media Guard": "Guardia multimedia activa",
+        "All": "Todo",
+        "Cleanup Queue": "Cola de limpieza",
+        "Completed": "Completado",
+        "Failed": "Fallido",
+        "Guarded": "Protegido",
+        "Issues": "Problemas",
+        "Local DB": "BD local",
+        "MCP": "MCP",
+        "MCP Monitor": "Monitor MCP",
+        "MCP Tasks": "Tareas MCP",
+        "MCP operations will appear here once an MCP tool runs.": "Las operaciones MCP aparecerán aquí cuando se ejecute una herramienta MCP.",
+        "No MCP Operations Yet": "Sin operaciones MCP aún",
+        "No matching MCP tasks": "No hay tareas MCP coincidentes",
+        "Open Monitor": "Abrir monitor",
+        "Recent MCP Tasks": "Tareas MCP recientes",
+        "Remote Gateway": "Puerta de enlace remota",
+        "Tool Breakdown": "Desglose de herramientas",
         "/v1/messages (retry)": "/v1/messages (재시도)",
         "0 = unlimited wait": "0 = 무제한 대기",
         "1. Persistent Code Signing": "1. 영구 코드 서명",
@@ -416,6 +437,12 @@ extension StudioLocalizationCatalog {
 
     /// Keyed by the English regex in `patternRegexes`; templates use `$1`, `$2`, ... capture groups.
     static let koPatterns: [String: String] = [
+
+        #"^(\d+) completed$"#: "$1 completadas",
+        #"^(\d+) ok · (\d+) partial · (\d+) err$"#: "$1 ok · $2 parciales · $3 errores",
+        #"^(\d+) active/err$"#: "$1 activas/errores",
+        #"^(\d+) cancelled$"#: "$1 canceladas",
+        #"^(\d+) running · (\d+) partial$"#: "$1 en curso · $2 parciales",
         #"^Invalid gateway URL \(must start with http:// or https://\): (.+)$"#: "잘못된 게이트웨이 URL(http:// 또는 https://로 시작해야 함): $1",
         #"^Gateway OK · (\d+)ms · (\d+) models ready \(v([^)]+)\)$"#: "게이트웨이 정상 · $1ms · 모델 $2개 준비됨 (v$3)",
         #"^Updated Web Task Auto-Approval \(enabled=(.+), prefer_conversation_allow=(.+)\)\.$"#: "웹 작업 자동 승인을 업데이트했습니다(활성=$1, 대화 허용 우선=$2).",

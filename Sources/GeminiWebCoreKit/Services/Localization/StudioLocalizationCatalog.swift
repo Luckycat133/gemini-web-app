@@ -110,6 +110,11 @@ public enum StudioLocalizationCatalog {
         #"^current state: (.+)$"#,
         #"^Active (.+)$"#,
         #"^Approved (.+)$"#,
+        #"^(\d+) completed$"#,
+        #"^(\d+) ok · (\d+) partial · (\d+) err$"#,
+        #"^(\d+) active/err$"#,
+        #"^(\d+) cancelled$"#,
+        #"^(\d+) running · (\d+) partial$"#,
     ]
 
     static func exactTable(for language: ResolvedStudioLanguage) -> [String: String]? {

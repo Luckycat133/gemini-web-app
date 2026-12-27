@@ -1,6 +1,27 @@
 /// Japanese (日本語) translations for Gemini Web Studio UI strings and runtime templates.
 extension StudioLocalizationCatalog {
     static let jaExact: [String: String] = [
+        "Toggle": "切り替え",
+
+        "Active / Partial": "활성 / 일부",
+        "Active Media Guard": "활성 미디어 가드",
+        "All": "전체",
+        "Cleanup Queue": "정리 큐",
+        "Completed": "완료",
+        "Failed": "실패",
+        "Guarded": "보호됨",
+        "Issues": "문제",
+        "Local DB": "로컬 DB",
+        "MCP": "MCP",
+        "MCP Monitor": "MCP 모니터",
+        "MCP Tasks": "MCP 작업",
+        "MCP operations will appear here once an MCP tool runs.": "MCP 도구가 실행되면 여기에 MCP 작업이 표시됩니다.",
+        "No MCP Operations Yet": "아직 MCP 작업 없음",
+        "No matching MCP tasks": "일치하는 MCP 작업 없음",
+        "Open Monitor": "모니터 열기",
+        "Recent MCP Tasks": "최근 MCP 작업",
+        "Remote Gateway": "원격 게이트웨이",
+        "Tool Breakdown": "도구 분석",
         "/v1/messages (retry)": "/v1/messages（再試行）",
         "0 = unlimited wait": "0 = 無制限に待機",
         "1. Persistent Code Signing": "1. 永続コード署名",
@@ -416,6 +437,12 @@ extension StudioLocalizationCatalog {
 
     /// Keyed by the English regex in `patternRegexes`; templates use `$1`, `$2`, ... capture groups.
     static let jaPatterns: [String: String] = [
+
+        #"^(\d+) completed$"#: "$1건 완료",
+        #"^(\d+) ok · (\d+) partial · (\d+) err$"#: "$1 성공 · $2 일부 · $3 오류",
+        #"^(\d+) active/err$"#: "$1 활성/오류",
+        #"^(\d+) cancelled$"#: "$1건 취소됨",
+        #"^(\d+) running · (\d+) partial$"#: "$1 실행 중 · $2 일부",
         #"^Invalid gateway URL \(must start with http:// or https://\): (.+)$"#: "ゲートウェイ URL が無効です（http:// または https:// で始めてください）：$1",
         #"^Gateway OK · (\d+)ms · (\d+) models ready \(v([^)]+)\)$"#: "ゲートウェイ正常 · $1ms · $2 モデル準備完了 (v$3)",
         #"^Updated Web Task Auto-Approval \(enabled=(.+), prefer_conversation_allow=(.+)\)\.$"#: "Web タスク自動承認を更新しました（有効=$1、会話内許可を優先=$2）。",

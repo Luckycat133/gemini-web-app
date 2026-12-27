@@ -38,6 +38,7 @@ enum ActivityTab: String, CaseIterable, Identifiable {
     case requests
     case queue
     case logs
+    case mcp
 
     var id: String { rawValue }
 
@@ -46,6 +47,7 @@ enum ActivityTab: String, CaseIterable, Identifiable {
         case .requests: return lang.text(zh: "请求记录", en: "Requests")
         case .queue: return lang.text(zh: "实时队列", en: "Queue")
         case .logs: return lang.text(zh: "运行日志", en: "Logs")
+        case .mcp: return lang.text(zh: "MCP", en: "MCP")
         }
     }
 }
@@ -654,6 +656,11 @@ struct ContentView: View {
                     activityTab = .requests
                     selection = .activity
                 }
+            }, openMCPMonitor: {
+                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    activityTab = .mcp
+                    selection = .activity
+                }
             })
         case .settings:
             SettingsView(store: store)
@@ -691,6 +698,8 @@ struct ContentView: View {
                     QueueSchedulerView(store: store, embedded: true)
                 case .logs:
                     ServiceLogsView(store: store, embedded: true)
+                case .mcp:
+                    MCPMonitorView(store: store)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
