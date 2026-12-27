@@ -5,6 +5,7 @@ import SwiftUI
 struct ConnectView: View {
     @Bindable var store: AppStore
     let openModules: () -> Void
+    var embeddedInShell: Bool = false
 
     @State private var copiedKey: String?
     @State private var copyResetTask: Task<Void, Never>?
@@ -27,18 +28,20 @@ struct ConnectView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                GeminiPageHeader(
-                    title: lang.text(zh: "接入", en: "Connect")
-                )
+                if !embeddedInShell {
+                    GeminiPageHeader(
+                        title: lang.text(zh: "接入", en: "Connect")
+                    )
+                }
 
                 endpointsCard(summary: summary, palette: palette)
                 clientsCard(palette: palette)
                 lanSharingCard(palette: palette)
                 genericClientCard(palette: palette)
             }
-            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: 920, alignment: .leading)
             .padding(.horizontal, 28)
-            .padding(.top, 8)
+            .padding(.top, 16)
             .padding(.bottom, 28)
         }
         .task {

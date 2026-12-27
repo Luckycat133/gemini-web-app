@@ -267,19 +267,21 @@ struct RequestsView: View {
                             let outTokens = Formatters.tokens(req.outputTokensEst)
                             VStack(alignment: .leading, spacing: 10) {
                                 HStack(spacing: 12) {
+                                    Circle()
+                                        .fill(req.status == "ok" ? palette.positive : palette.negative)
+                                        .frame(width: 6, height: 6)
+
                                     Text(Formatters.clockTime(req.timestamp))
                                         .font(.system(size: 12, design: .monospaced))
                                         .foregroundStyle(palette.textTertiary)
                                         .frame(width: 64, alignment: .leading)
 
-                                    StatusBadge(
-                                        text: req.status == "ok"
-                                            ? lang.text(zh: "成功", en: "OK")
-                                            : (req.errorCode ?? lang.text(zh: "错误", en: "ERR")),
-                                        tone: req.status == "ok" ? .positive : .negative
-                                    )
-
-                                    StatusBadge(text: req.model, tone: .accent)
+                                    Text(req.model)
+                                        .font(.system(size: 11.5, weight: .medium))
+                                        .foregroundStyle(palette.textSecondary)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
 
                                     VStack(alignment: .leading, spacing: 2) {
                                         HStack(spacing: 8) {

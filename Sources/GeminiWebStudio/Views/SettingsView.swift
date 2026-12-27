@@ -22,6 +22,7 @@ private enum SettingsTab: String, CaseIterable, Identifiable {
 
 struct SettingsView: View {
     @Bindable var store: AppStore
+    var embeddedInShell: Bool = false
     @AppStorage("geminiStudioAppearance") private var appearanceRaw: String = GeminiAppearanceMode.system.rawValue
     @AppStorage("geminiStudioLanguage") private var languageRaw: String = AppLanguageMode.system.rawValue
     @State private var selectedTab: SettingsTab = .general
@@ -43,9 +44,11 @@ struct SettingsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                GeminiPageHeader(
-                    title: lang.text(zh: "设置与授权", en: "Settings & Access")
-                )
+                if !embeddedInShell {
+                    GeminiPageHeader(
+                        title: lang.text(zh: "设置与授权", en: "Settings & Access")
+                    )
+                }
 
                 Picker("", selection: $selectedTab) {
                     ForEach(SettingsTab.allCases) { tab in
@@ -67,9 +70,9 @@ struct SettingsView: View {
                     diagnosticsCard
                 }
             }
-            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: 920, alignment: .leading)
             .padding(.horizontal, 28)
-            .padding(.top, 8)
+            .padding(.top, 16)
             .padding(.bottom, 32)
         }
         .onAppear {

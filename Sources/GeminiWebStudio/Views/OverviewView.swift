@@ -58,11 +58,12 @@ struct OverviewView: View {
                 }
 
                 modelBreakdownCard(palette: palette)
+                servicesSummaryRow(palette: palette)
             }
-            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: 920, alignment: .leading)
             .padding(.horizontal, 28)
-            .padding(.top, 8)
-            .padding(.bottom, 24)
+            .padding(.top, 16)
+            .padding(.bottom, 28)
         }
     }
 
@@ -142,7 +143,7 @@ struct OverviewView: View {
         let avgLat = store.stats.map { Formatters.duration(ms: $0.totals.avgLatencyMs) } ?? "—"
 
         return HStack(alignment: .top, spacing: 14) {
-            SectionCard(title: lang.text(zh: "账号配额", en: "Account Quota")) {
+            SectionCard(title: lang.text(zh: "账号配额", en: "Account Quota"), fillHeight: true) {
                 if buckets.isEmpty {
                     Text(store.quota?.error ?? lang.text(zh: "暂无配额数据", en: "No quota data"))
                         .font(.system(size: 12.5))
@@ -176,25 +177,22 @@ struct OverviewView: View {
                                     }
                                 }
                                 if let remPct {
-                                    GeometryReader { geo in
-                                        ZStack(alignment: .leading) {
-                                            Capsule().fill(palette.surfaceChip)
-                                            Capsule()
-                                                .fill(remPct < 15 ? palette.warning : palette.blue)
-                                                .frame(width: geo.size.width * max(0.03, remPct / 100.0))
-                                        }
-                                    }
-                                    .frame(height: 3)
+                                    ProportionalBar(
+                                        fraction: remPct / 100.0,
+                                        fill: remPct < 15 ? palette.warning : palette.blue,
+                                        height: 4
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             SectionCard(
                 title: lang.text(zh: "实时负载", en: "Live Load"),
+                fillHeight: true,
                 trailing: {
                     Button {
                         openGatewayTab?(.queue)
@@ -212,8 +210,9 @@ struct OverviewView: View {
                     loadMetricCell(label: lang.text(zh: "均耗时", en: "Avg Latency"), value: avgLat, palette: palette)
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func loadMetricCell(label: String, value: String, palette: GeminiPalette) -> some View {

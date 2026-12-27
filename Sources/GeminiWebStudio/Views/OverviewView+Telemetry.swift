@@ -52,15 +52,11 @@ extension OverviewView {
                     }
                     if let pct = bucket.usagePercentage {
                         let fraction = max(0, min(1, 1.0 - (pct / 100.0)))
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(palette.dividerSubtle)
-                                Capsule()
-                                    .fill(pct > 85 ? palette.warning : palette.blue)
-                                    .frame(width: geo.size.width * fraction)
-                            }
-                        }
-                        .frame(height: 3)
+                        ProportionalBar(
+                            fraction: fraction,
+                            fill: pct > 85 ? palette.warning : palette.blue,
+                            height: 4
+                        )
                         Text(lang.text(zh: String(format: "已用 %.0f%%", pct), en: String(format: "%.0f%% used", pct)))
                             .font(.system(size: 10.5))
                             .foregroundStyle(palette.textTertiary)
@@ -156,17 +152,12 @@ extension OverviewView {
                                 .monospacedDigit()
                                 .foregroundStyle(palette.textTertiary)
                             }
-                            GeometryReader { geo in
-                                let fraction = CGFloat(counters.requestsTotal) / CGFloat(maxReqs)
-                                ZStack(alignment: .leading) {
-                                    Capsule()
-                                        .fill(palette.dividerSubtle)
-                                    Capsule()
-                                        .fill(modelColor(model, palette: palette))
-                                        .frame(width: max(10, geo.size.width * fraction))
-                                }
-                            }
-                            .frame(height: 3.5)
+                            let fraction = Double(counters.requestsTotal) / Double(maxReqs)
+                            ProportionalBar(
+                                fraction: fraction,
+                                fill: modelColor(model, palette: palette),
+                                height: 4
+                            )
                         }
                         .padding(.vertical, 11)
                     }
@@ -185,15 +176,116 @@ extension OverviewView {
         }
     }
 
+    func servicesSummaryRow(palette: GeminiPalette) -> some View {
+        let gatewayTotal = store.stats.map { "\($0.totals.requestsTotal)" } ?? "—"
+        let mcpTotal = store.mcpMonitor.map { "\($0.operationsSummary.total)" } ?? "—"
+        let mcpFailed = store.mcpMonitor?.operationsSummary.failed ?? 0
+        let approverEnabled = store.runtimeConfig?.webTaskApprovalsEnabled
+            ?? store.health?.webTaskApprovalsEnabled
+            ?? false
+
+        return HStack(spacing: 12) {
+            serviceSummaryCard(
+                title: lang.text(zh: "API 网关", en: "API Gateway"),
+                value: gatewayTotal,
+                subtitle: store.isGatewayOnline
+                    ? lang.text(zh: "运行中 · 累计请求", en: "Running · Requests")
+                    : lang.text(zh: "已离线", en: "Offline"),
+                tone: store.isGatewayOnline ? .positive : .negative,
+                palette: palette
+            ) {
+                navigateTo(.gateway)
+            }
+
+            serviceSummaryCard(
+                title: "MCP",
+                value: mcpTotal,
+                subtitle: mcpFailed > 0
+                    ? lang.text(zh: "失败 \(mcpFailed) 项", en: "\(mcpFailed) failed")
+                    : lang.text(zh: "操作记录", en: "Operations"),
+                tone: mcpFailed > 0 ? .warning : .accent,
+                palette: palette
+            ) {
+                navigateTo(.mcp)
+            }
+
+            serviceSummaryCard(
+                title: lang.text(zh: "自动批准", en: "Auto-Approver"),
+                value: approverEnabled
+                    ? lang.text(zh: "已启用", en: "Enabled")
+                    : lang.text(zh: "未启用", en: "Off"),
+                subtitle: lang.text(zh: "Web 任务自动批准", en: "Web task approval"),
+                tone: approverEnabled ? .positive : .neutral,
+                palette: palette
+            ) {
+                navigateTo(.approver)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func serviceSummaryCard(
+        title: String,
+        value: String,
+        subtitle: String,
+        tone: StatusTone,
+        palette: GeminiPalette,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(tone.color(in: palette))
+                        .frame(width: 6.5, height: 6.5)
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(palette.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(palette.textTertiary)
+                }
+                Text(value)
+                    .font(.system(size: 20, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(palette.textTertiary)
+                    .lineLimit(1)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(palette.surface)
+                    .shadow(
+                        color: palette.cardShadowColor,
+                        radius: 6,
+                        x: 0,
+                        y: 2
+                    )
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     func modelColor(_ model: String, palette: GeminiPalette) -> Color {
         var key = model.lowercased()
         if key.hasPrefix("gemini-4-") { key = String(key.dropFirst("gemini-4-".count)) }
         else if key.hasPrefix("gemini-") { key = String(key.dropFirst("gemini-".count)) }
         switch key {
-        case "auto": return palette.warning
-        case "helium", "hydrogen": return palette.blue
-        case "neon": return palette.purple
-        case "carbon", "argon": return palette.positive
+        case "auto": return palette.blue
+        case "helium", "hydrogen": return palette.teal
+        case "neon": return palette.indigo
+        case "carbon", "argon": return palette.textSecondary
         default: return palette.blue
         }
     }

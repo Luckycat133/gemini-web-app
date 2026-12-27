@@ -13,16 +13,16 @@ enum SidebarDestination: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     static let topItems: [SidebarDestination] = [.overview, .connect]
-    static let productItems: [SidebarDestination] = [.gateway, .mcp, .approver]
+    static let serviceItems: [SidebarDestination] = [.gateway, .mcp, .approver]
 
     func title(in lang: ResolvedStudioLanguage) -> String {
         switch self {
         case .overview: return lang.text(zh: "概览", en: "Overview")
         case .connect: return lang.text(zh: "接入", en: "Connect")
         case .gateway: return lang.text(zh: "API 网关", en: "API Gateway")
-        case .mcp: return lang.text(zh: "MCP 服务", en: "MCP Server")
+        case .mcp: return "MCP"
         case .approver: return lang.text(zh: "自动批准", en: "Auto-Approver")
-        case .settings: return lang.text(zh: "设置与授权", en: "Settings & Access")
+        case .settings: return lang.text(zh: "设置", en: "Settings")
         }
     }
 
@@ -150,6 +150,7 @@ struct ContentView: View {
         .environment(\.studioLang, lang)
         .onAppear {
             store.setViewingLogs(selection == .gateway && gatewayTab == .logs)
+            Task { await store.refreshMCPMonitor() }
         }
         .task(id: store.lastBanner) {
             guard store.lastBanner != nil else { return }
@@ -223,7 +224,7 @@ struct ContentView: View {
             }
             .padding(.horizontal, 10)
 
-            Text(lang.text(zh: "产品线", en: "Products"))
+            Text(lang.text(zh: "服务", en: "Services"))
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(palette.textTertiary)
                 .padding(.top, 14)
@@ -231,7 +232,7 @@ struct ContentView: View {
                 .padding(.bottom, 4)
 
             VStack(spacing: 3) {
-                ForEach(SidebarDestination.productItems) { item in
+                ForEach(SidebarDestination.serviceItems) { item in
                     sidebarRow(item: item, palette: palette, lang: lang)
                 }
             }
@@ -450,7 +451,42 @@ struct ContentView: View {
                 .accessibilityLabel(lang.text(zh: "展开侧边栏", en: "Show Sidebar"))
             }
 
+            Text(selection.title(in: lang))
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(palette.textPrimary)
+                .lineLimit(1)
+
             Spacer()
+
+            if selection == .gateway {
+                Picker("", selection: $gatewayTab) {
+                    ForEach(GatewayTab.allCases) { tab in
+                        Text(tab.title(in: lang)).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 310)
+            } else if selection == .mcp {
+                Picker("", selection: $mcpTab) {
+                    ForEach(MCPTab.allCases) { tab in
+                        Text(tab.title(in: lang)).tag(tab)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 200)
+
+                Button {
+                    Task { await store.refreshMCPMonitor() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(width: 28, height: 26)
+                        .background(palette.surfaceChip, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .help(lang.text(zh: "刷新 MCP 状态", en: "Refresh MCP"))
+            }
 
             // Single clean interactive status popover pill (renders native SwiftUI dot + glass capsule)
             let statusText = !store.isGatewayOnline
@@ -520,8 +556,12 @@ struct ContentView: View {
             }
         }
         .padding(.horizontal, 28)
-        .padding(.top, 14)
-        .padding(.bottom, 8)
+        .frame(height: 50)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(palette.dividerSubtle)
+                .frame(height: 0.5)
+        }
     }
 
     private func popoverMenuRow(
@@ -737,7 +777,7 @@ struct ContentView: View {
                     gatewayTab = .service
                     selection = .gateway
                 }
-            })
+            }, embeddedInShell: true)
         case .gateway:
             gatewayView(lang: resolvedLang)
         case .mcp:
@@ -745,128 +785,68 @@ struct ContentView: View {
         case .approver:
             approverView(lang: resolvedLang)
         case .settings:
-            SettingsView(store: store)
+            SettingsView(store: store, embeddedInShell: true)
         }
     }
 
     private func gatewayView(lang: ResolvedStudioLanguage) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(SidebarDestination.gateway.title(in: lang))
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(GeminiPalette(scheme: effectiveScheme).textPrimary)
-                Spacer()
-                Picker("", selection: $gatewayTab) {
-                    ForEach(GatewayTab.allCases) { tab in
-                        Text(tab.title(in: lang)).tag(tab)
+        Group {
+            switch gatewayTab {
+            case .requests:
+                RequestsView(store: store, embedded: true, openServiceLogs: {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        gatewayTab = .logs
                     }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 320)
-            }
-            .frame(maxWidth: 860, alignment: .leading)
-            .padding(.horizontal, 28)
-            .padding(.top, 4)
-
-            Group {
-                switch gatewayTab {
-                case .requests:
-                    RequestsView(store: store, embedded: true, openServiceLogs: {
+                })
+            case .queue:
+                QueueSchedulerView(store: store, embedded: true)
+            case .logs:
+                ServiceLogsView(store: store, embedded: true)
+            case .service:
+                ModulesView(
+                    store: store,
+                    scope: .api,
+                    embeddedInWorkspace: true,
+                    openScheduler: {
                         withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                            gatewayTab = .logs
+                            gatewayTab = .queue
                         }
-                    })
-                case .queue:
-                    QueueSchedulerView(store: store, embedded: true)
-                case .logs:
-                    ServiceLogsView(store: store, embedded: true)
-                case .service:
-                    ModulesView(
-                        store: store,
-                        scope: .api,
-                        embeddedInWorkspace: true,
-                        openScheduler: {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                gatewayTab = .queue
-                            }
-                        },
-                        openRequests: {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                gatewayTab = .requests
-                            }
+                    },
+                    openRequests: {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            gatewayTab = .requests
                         }
-                    )
-                }
+                    }
+                )
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func mcpView(lang: ResolvedStudioLanguage) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(SidebarDestination.mcp.title(in: lang))
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(GeminiPalette(scheme: effectiveScheme).textPrimary)
-                Spacer()
-                Picker("", selection: $mcpTab) {
-                    ForEach(MCPTab.allCases) { tab in
-                        Text(tab.title(in: lang)).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 220)
-            }
-            .frame(maxWidth: 860, alignment: .leading)
-            .padding(.horizontal, 28)
-            .padding(.top, 4)
-
-            Group {
-                switch mcpTab {
-                case .monitor:
-                    MCPMonitorView(store: store, embeddedInWorkspace: true)
-                case .clients:
-                    ModulesView(
-                        store: store,
-                        scope: .mcp,
-                        embeddedInWorkspace: true,
-                        openScheduler: {
-                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                                gatewayTab = .queue
-                                selection = .gateway
-                            }
+        Group {
+            switch mcpTab {
+            case .monitor:
+                MCPMonitorView(store: store, embeddedInWorkspace: true)
+            case .clients:
+                ModulesView(
+                    store: store,
+                    scope: .mcp,
+                    embeddedInWorkspace: true,
+                    openScheduler: {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                            gatewayTab = .queue
+                            selection = .gateway
                         }
-                    )
-                }
+                    }
+                )
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func approverView(lang: ResolvedStudioLanguage) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text(SidebarDestination.approver.title(in: lang))
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(GeminiPalette(scheme: effectiveScheme).textPrimary)
-                Spacer()
-            }
-            .frame(maxWidth: 860, alignment: .leading)
-            .padding(.horizontal, 28)
-            .padding(.top, 4)
-
-            ModulesView(
-                store: store,
-                scope: .approve,
-                embeddedInWorkspace: true,
-                openScheduler: {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
-                        gatewayTab = .queue
-                        selection = .gateway
-                    }
-                }
-            )
+        ApproverWorkspaceView(store: store)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
     }
 }

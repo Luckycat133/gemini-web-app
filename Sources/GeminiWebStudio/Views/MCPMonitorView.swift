@@ -38,28 +38,27 @@ struct MCPMonitorView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                headerRow(snapshot: snap, palette: palette)
+                if !embeddedInWorkspace {
+                    headerRow(snapshot: snap, palette: palette)
+                }
 
                 if snap == nil || (snap?.available == false && summary.total == 0) {
                     emptyStateCard(palette: palette)
                 } else {
-                    kpiRow(summary: summary, cleanup: snap?.cleanupQueue ?? MCPCleanupSummary(), palette: palette)
+                    let cleanup = snap?.cleanupQueue ?? MCPCleanupSummary()
+                    kpiRow(summary: summary, cleanup: cleanup, palette: palette)
 
-                    if let snap, !snap.activeCooldowns.isEmpty || !snap.activeSlots.isEmpty {
-                        activeMediaGuardBanner(snapshot: snap, palette: palette)
-                    }
-
-                    if let snap, !snap.byTool.isEmpty {
-                        toolBreakdownCard(tools: snap.byTool, palette: palette)
+                    if let snap {
+                        bentoMiddleRow(snapshot: snap, cleanup: cleanup, palette: palette)
                     }
 
                     recentOperationsSection(operations: snap?.recentOperations ?? [], palette: palette)
                 }
             }
-            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: 920, alignment: .leading)
             .padding(.horizontal, 28)
-            .padding(.top, 4)
-            .padding(.bottom, 24)
+            .padding(.top, 14)
+            .padding(.bottom, 28)
         }
         .task {
             await store.refreshMCPMonitor()
@@ -69,17 +68,15 @@ struct MCPMonitorView: View {
     private func headerRow(snapshot: MCPMonitorSnapshot?, palette: GeminiPalette) -> some View {
         let isLocal = snapshot?.sourceLabel.lowercased().contains("remote") != true
         let sourceText = isLocal
-            ? lang.text(zh: "本地状态库", en: "Local DB")
+            ? lang.text(zh: "本地实时", en: "Local Live")
             : lang.text(zh: "远程网关", en: "Remote Gateway")
 
         return HStack(spacing: 10) {
-            if !embeddedInWorkspace {
-                Text(lang.text(zh: "MCP 运行监控", en: "MCP Monitor"))
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
-            }
+            Text(lang.text(zh: "MCP 运行监控", en: "MCP Monitor"))
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(palette.textPrimary)
 
-            StatusBadge(text: sourceText, tone: isLocal ? .accent : .positive)
+            InlineStatusDot(text: sourceText, tone: isLocal ? .accent : .positive)
 
             Spacer()
 
@@ -118,6 +115,7 @@ struct MCPMonitorView: View {
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(palette.surface)
+                .shadow(color: palette.cardShadowColor, radius: colorScheme == .dark ? 10 : 6, x: 0, y: colorScheme == .dark ? 3 : 2)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -131,33 +129,37 @@ struct MCPMonitorView: View {
         palette: GeminiPalette
     ) -> some View {
         let activeCount = summary.running + summary.partial
+        let activeIndicator: Color? = (activeCount > 0) ? palette.warning : nil
+        let failedIndicator: Color? = (summary.failed > 0) ? palette.negative : nil
+        let cleanupIndicator: Color? = (cleanup.duePending > 0) ? palette.warning : nil
+
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
             kpiTile(
-                title: lang.text(zh: "MCP 任务", en: "MCP Tasks"),
+                title: lang.text(zh: "总任务", en: "Total Tasks"),
                 value: "\(summary.total)",
                 subtitle: lang.text(zh: "已完成 \(summary.completed)", en: "\(summary.completed) completed"),
-                tone: .accent,
+                dotColor: nil,
                 palette: palette
             )
             kpiTile(
-                title: lang.text(zh: "进行中 / 部分完成", en: "Active / Partial"),
+                title: lang.text(zh: "进行中", en: "In Progress"),
                 value: "\(activeCount)",
-                subtitle: lang.text(zh: "运行 \(summary.running) · 部分 \(summary.partial)", en: "\(summary.running) running · \(summary.partial) partial"),
-                tone: activeCount > 0 ? .warning : .neutral,
+                subtitle: lang.text(zh: "运行 \(summary.running) · 待回读 \(summary.partial)", en: "\(summary.running) running · \(summary.partial) pending"),
+                dotColor: activeIndicator,
                 palette: palette
             )
             kpiTile(
                 title: lang.text(zh: "失败", en: "Failed"),
                 value: "\(summary.failed)",
                 subtitle: lang.text(zh: "已取消 \(summary.cancelled)", en: "\(summary.cancelled) cancelled"),
-                tone: summary.failed > 0 ? .negative : .neutral,
+                dotColor: failedIndicator,
                 palette: palette
             )
             kpiTile(
-                title: lang.text(zh: "远端清理队列", en: "Cleanup Queue"),
+                title: lang.text(zh: "会话清理", en: "Session Cleanup"),
                 value: "\(cleanup.duePending) / \(cleanup.pending)",
-                subtitle: lang.text(zh: "已完成 \(cleanup.completed)", en: "\(cleanup.completed) completed"),
-                tone: cleanup.duePending > 0 ? .warning : .neutral,
+                subtitle: lang.text(zh: "已归档 \(cleanup.completed)", en: "\(cleanup.completed) archived"),
+                dotColor: cleanupIndicator,
                 palette: palette
             )
         }
@@ -167,18 +169,25 @@ struct MCPMonitorView: View {
         title: String,
         value: String,
         subtitle: String,
-        tone: StatusTone,
+        dotColor: Color?,
         palette: GeminiPalette
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(palette.textSecondary)
-                .lineLimit(1)
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+                if let dotColor {
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: 6, height: 6)
+                }
+            }
             Text(value)
-                .font(.system(size: 20, weight: .semibold))
+                .font(.system(size: 22, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(tone == .neutral ? palette.textPrimary : tone.color(in: palette))
+                .foregroundStyle(palette.textPrimary)
             Text(subtitle)
                 .font(.system(size: 11.5))
                 .foregroundStyle(palette.textTertiary)
@@ -189,6 +198,7 @@ struct MCPMonitorView: View {
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(palette.surface)
+                .shadow(color: palette.cardShadowColor, radius: colorScheme == .dark ? 10 : 6, x: 0, y: colorScheme == .dark ? 3 : 2)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -196,33 +206,66 @@ struct MCPMonitorView: View {
         )
     }
 
-    private func activeMediaGuardBanner(snapshot: MCPMonitorSnapshot, palette: GeminiPalette) -> some View {
-        SectionCard(
-            title: lang.text(zh: "媒体冷却与槽位保护", en: "Active Media Guard"),
-            trailing: {
-                InlineStatusDot(text: lang.text(zh: "保护中", en: "Guarded"), tone: .warning)
-            }
+    private func bentoMiddleRow(
+        snapshot: MCPMonitorSnapshot,
+        cleanup: MCPCleanupSummary,
+        palette: GeminiPalette
+    ) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            toolBreakdownCard(tools: snapshot.byTool, palette: palette)
+            runtimeSummaryCard(snapshot: snapshot, cleanup: cleanup, palette: palette)
+                .frame(width: 280)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func toolBreakdownCard(tools: [MCPToolBreakdown], palette: GeminiPalette) -> some View {
+        let maxTotal = max(tools.map(\.total).max() ?? 1, 1)
+        return SectionCard(
+            title: lang.text(zh: "工具分布", en: "By Tool"),
+            fillHeight: true
         ) {
-            VStack(alignment: .leading, spacing: 8) {
-                if !snapshot.activeCooldowns.isEmpty {
-                    HStack(spacing: 10) {
-                        ForEach(snapshot.activeCooldowns) { cd in
-                            InlineStatusDot(
-                                text: lang.text(
-                                    zh: "\(cd.mediaType): \(cd.remainingSeconds) 秒",
-                                    en: "\(cd.mediaType): \(cd.remainingSeconds)s"
-                                ),
-                                tone: .warning
+            if tools.isEmpty {
+                Text(lang.text(zh: "暂无工具统计", en: "No tool breakdown yet"))
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(palette.textTertiary)
+            } else {
+                VStack(spacing: 11) {
+                    ForEach(tools) { item in
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 8) {
+                                Text(localizedToolName(item.operation))
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(palette.textPrimary)
+                                Spacer()
+                                if item.failed > 0 {
+                                    Text(lang.text(
+                                        zh: "完成 \(item.completed) · 失败 \(item.failed)",
+                                        en: "\(item.completed) ok · \(item.failed) err"
+                                    ))
+                                    .font(.system(size: 11.5))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.textTertiary)
+                                } else if item.completed > 0 {
+                                    Text(lang.text(
+                                        zh: "完成 \(item.completed)",
+                                        en: "\(item.completed) ok"
+                                    ))
+                                    .font(.system(size: 11.5))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.textTertiary)
+                                }
+                                Text("\(item.total)")
+                                    .font(.system(size: 12.5, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(palette.textPrimary)
+                            }
+                            let fraction = Double(item.total) / Double(maxTotal)
+                            ProportionalBar(
+                                fraction: fraction,
+                                fill: palette.blue,
+                                height: 4
                             )
-                        }
-                    }
-                }
-                if !snapshot.activeSlots.isEmpty {
-                    HStack(spacing: 10) {
-                        ForEach(snapshot.activeSlots) { slot in
-                            Text("\(slot.mediaType) · \(slot.operationId)")
-                                .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(palette.textSecondary)
                         }
                     }
                 }
@@ -230,34 +273,93 @@ struct MCPMonitorView: View {
         }
     }
 
-    private func toolBreakdownCard(tools: [MCPToolBreakdown], palette: GeminiPalette) -> some View {
-        let maxTotal = max(tools.map(\.total).max() ?? 1, 1)
-        return SectionCard(title: lang.text(zh: "工具调用分布", en: "Tool Breakdown")) {
-            VStack(spacing: 10) {
-                ForEach(tools) { item in
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(item.operation)
-                                .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                                .foregroundStyle(palette.textPrimary)
-                            Spacer()
-                            Text(lang.text(
-                                zh: "完成 \(item.completed) · 部分 \(item.partial) · 失败 \(item.failed)",
-                                en: "\(item.completed) ok · \(item.partial) partial · \(item.failed) err"
-                            ))
-                            .font(.system(size: 11.5))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.textSecondary)
-                        }
-                        let fraction = max(0.03, min(1.0, Double(item.total) / Double(maxTotal)))
-                        ProgressView(value: fraction)
-                            .progressViewStyle(.linear)
-                            .tint(item.failed > 0 ? palette.warning : palette.blue)
-                            .scaleEffect(y: 0.85, anchor: .center)
+    private func runtimeSummaryCard(
+        snapshot: MCPMonitorSnapshot,
+        cleanup: MCPCleanupSummary,
+        palette: GeminiPalette
+    ) -> some View {
+        let isLocal = snapshot.sourceLabel.lowercased().contains("remote") != true
+        let sourceText = isLocal
+            ? lang.text(zh: "本地实时", en: "Local Live")
+            : lang.text(zh: "远程网关", en: "Remote Gateway")
+        let guardSummary: String = {
+            if snapshot.activeCooldowns.isEmpty && snapshot.activeSlots.isEmpty {
+                return lang.text(zh: "正常", en: "Normal")
+            }
+            let parts = snapshot.activeCooldowns.map { cd in
+                lang.text(zh: "\(cd.mediaType) \(cd.remainingSeconds)s", en: "\(cd.mediaType) \(cd.remainingSeconds)s")
+            } + snapshot.activeSlots.map { slot in
+                "\(slot.mediaType) · \(slot.operationId)"
+            }
+            return parts.joined(separator: ", ")
+        }()
+
+        return SectionCard(
+            title: lang.text(zh: "运行概览", en: "Runtime Summary"),
+            fillHeight: true
+        ) {
+            VStack(spacing: 0) {
+                summaryRow(
+                    label: lang.text(zh: "数据源", en: "Data Source"),
+                    palette: palette
+                ) {
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(isLocal ? palette.positive : palette.blue)
+                            .frame(width: 6, height: 6)
+                        Text(sourceText)
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(palette.textPrimary)
                     }
+                }
+                Divider().overlay(palette.dividerSubtle)
+                summaryRow(
+                    label: lang.text(zh: "待清理会话", en: "Cleanup Pending"),
+                    palette: palette
+                ) {
+                    Text("\(cleanup.duePending) / \(cleanup.pending)")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.textPrimary)
+                }
+                Divider().overlay(palette.dividerSubtle)
+                summaryRow(
+                    label: lang.text(zh: "已归档清理", en: "Cleanup Archived"),
+                    palette: palette
+                ) {
+                    Text("\(cleanup.completed)")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.textPrimary)
+                }
+                Divider().overlay(palette.dividerSubtle)
+                summaryRow(
+                    label: lang.text(zh: "媒体保护", en: "Media Guard"),
+                    palette: palette
+                ) {
+                    Text(guardSummary)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(snapshot.activeCooldowns.isEmpty && snapshot.activeSlots.isEmpty ? palette.textSecondary : palette.warning)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.trailing)
                 }
             }
         }
+    }
+
+    private func summaryRow<Value: View>(
+        label: String,
+        palette: GeminiPalette,
+        @ViewBuilder value: () -> Value
+    ) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text(label)
+                .font(.system(size: 12.5))
+                .foregroundStyle(palette.textSecondary)
+            Spacer(minLength: 8)
+            value()
+        }
+        .padding(.vertical, 9)
     }
 
     private func recentOperationsSection(operations: [MCPOperationItem], palette: GeminiPalette) -> some View {
@@ -272,7 +374,7 @@ struct MCPMonitorView: View {
         }
 
         return SectionCard(
-            title: lang.text(zh: "最近 MCP 任务", en: "Recent MCP Tasks"),
+            title: lang.text(zh: "最近任务", en: "Recent Tasks"),
             trailing: {
                 Picker("", selection: $operationFilter) {
                     ForEach(MCPOperationFilter.allCases) { filter in
@@ -288,8 +390,11 @@ struct MCPMonitorView: View {
                     .font(.system(size: 12.5))
                     .foregroundStyle(palette.textTertiary)
             } else {
-                VStack(spacing: 8) {
-                    ForEach(filtered) { op in
+                VStack(spacing: 0) {
+                    ForEach(Array(filtered.enumerated()), id: \.element.id) { idx, op in
+                        if idx > 0 {
+                            Divider().overlay(palette.dividerSubtle)
+                        }
                         operationRow(op, palette: palette)
                     }
                 }
@@ -299,32 +404,44 @@ struct MCPMonitorView: View {
 
     private func operationRow(_ op: MCPOperationItem, palette: GeminiPalette) -> some View {
         let stateTone = tone(forState: op.state)
+        let stateColor = stateTone.color(in: palette)
+        let stateLabel = localizedStateLabel(op.state)
+        let phaseLabel = op.phase.flatMap { localizedPhaseLabel($0) }
+        let errorLabel = op.errorCode.flatMap { localizedErrorLabel($0) }
         let timestamp = op.updatedAt ?? op.createdAt
         let artifactExists = op.artifactPath.map { FileManager.default.fileExists(atPath: $0) } ?? false
 
-        return HStack(alignment: .center, spacing: 10) {
+        let showPhase = phaseLabel.map { phase in
+            phase.caseInsensitiveCompare(stateLabel) != .orderedSame
+        } ?? false
+
+        return HStack(alignment: .center, spacing: 12) {
+            Circle()
+                .fill(stateTone == .neutral ? palette.textTertiary : stateColor)
+                .frame(width: 6, height: 6)
+
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 8) {
-                    Text(op.operation)
-                        .font(.system(size: 12.5, weight: .semibold, design: .monospaced))
+                    Text(localizedToolName(op.operation))
+                        .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(palette.textPrimary)
                     if let model = op.requestedModel, !model.isEmpty {
                         Text(model)
                             .font(.system(size: 11.5))
                             .foregroundStyle(palette.textSecondary)
                     }
-                    StatusBadge(text: op.state, tone: stateTone)
+                    Text(stateLabel)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(stateTone == .neutral ? palette.textTertiary : stateColor)
                 }
+
                 HStack(spacing: 8) {
-                    if let phase = op.phase, !phase.isEmpty {
-                        Text(phase)
+                    if showPhase, let phaseLabel {
+                        Text(phaseLabel)
                     }
-                    if let err = op.errorCode, !err.isEmpty {
-                        Text(err)
+                    if let errorLabel {
+                        Text(errorLabel)
                             .foregroundStyle(palette.negative)
-                    }
-                    if let ts = timestamp {
-                        Text(relativeTimeString(epochSeconds: ts))
                     }
                 }
                 .font(.system(size: 11.5))
@@ -332,6 +449,13 @@ struct MCPMonitorView: View {
             }
 
             Spacer()
+
+            if let ts = timestamp {
+                Text(relativeTimeString(epochSeconds: ts))
+                    .font(.system(size: 11.5))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textTertiary)
+            }
 
             if artifactExists, let path = op.artifactPath {
                 Button {
@@ -344,12 +468,64 @@ struct MCPMonitorView: View {
                 .help(lang.text(zh: "在访达中显示", en: "Reveal in Finder"))
             }
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 10)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(palette.surfaceChip.opacity(0.45))
-        )
+        .padding(.vertical, 9)
+    }
+
+    private func localizedToolName(_ raw: String) -> String {
+        switch raw.lowercased() {
+        case "gemini_generate_image": return lang.text(zh: "图像生成", en: "Image Generation")
+        case "gemini_edit_image": return lang.text(zh: "图像编辑", en: "Image Editing")
+        case "gemini_generate_music": return lang.text(zh: "音乐生成", en: "Music Generation")
+        case "gemini_generate_video": return lang.text(zh: "视频生成", en: "Video Generation")
+        case "gemini_deep_research", "gemini_research", "research": return lang.text(zh: "深度研究", en: "Deep Research")
+        case "gemini_run_task": return lang.text(zh: "任务执行", en: "Task Execution")
+        case "gemini_ask": return lang.text(zh: "智能问答", en: "Ask Gemini")
+        case "gemini_check_quota": return lang.text(zh: "配额查询", en: "Quota Check")
+        default: return raw
+        }
+    }
+
+    private func localizedStateLabel(_ raw: String) -> String {
+        switch raw.lowercased() {
+        case "accepted": return lang.text(zh: "已受理", en: "Accepted")
+        case "completed", "succeeded", "done": return lang.text(zh: "已完成", en: "Completed")
+        case "running": return lang.text(zh: "运行中", en: "Running")
+        case "partial": return lang.text(zh: "待回读", en: "Awaiting Readback")
+        case "queued": return lang.text(zh: "排队中", en: "Queued")
+        case "failed", "error": return lang.text(zh: "失败", en: "Failed")
+        case "cancelled": return lang.text(zh: "已取消", en: "Cancelled")
+        default: return raw
+        }
+    }
+
+    private func localizedPhaseLabel(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return nil }
+        switch trimmed.lowercased() {
+        case "generation_observed": return lang.text(zh: "已检测到生成中", en: "Generation observed")
+        case "created": return lang.text(zh: "任务已创建", en: "Task created")
+        case "pending": return lang.text(zh: "等待执行", en: "Pending")
+        case "media_readback_paused": return lang.text(zh: "等待产物回读", en: "Paused for media readback")
+        case "media_artifact_not_observed": return lang.text(zh: "未检测到生成产物", en: "No media artifact observed")
+        case "completed", "done": return lang.text(zh: "已完成", en: "Completed")
+        case "submitted": return lang.text(zh: "已提交", en: "Submitted")
+        case "polling": return lang.text(zh: "轮询结果中", en: "Polling result")
+        case "downloading": return lang.text(zh: "下载产物中", en: "Downloading output")
+        default: return trimmed
+        }
+    }
+
+    private func localizedErrorLabel(_ raw: String) -> String? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return nil }
+        switch trimmed.lowercased() {
+        case "media_artifact_not_observed": return lang.text(zh: "未检测到生成产物", en: "No media artifact observed")
+        case "media_readback_paused": return lang.text(zh: "等待产物回读", en: "Paused for media readback")
+        case "timeout": return lang.text(zh: "等待超时", en: "Timed out")
+        case "rate_limited": return lang.text(zh: "触发限流", en: "Rate limited")
+        case "auth_required": return lang.text(zh: "需要重新登录", en: "Authentication required")
+        default: return trimmed
+        }
     }
 
     private func tone(forState raw: String) -> StatusTone {

@@ -250,6 +250,7 @@ struct KPICard: View {
 struct SectionCard<HeaderTrailing: View, Content: View>: View {
     let title: String
     let subtitle: String?
+    let fillHeight: Bool
     @ViewBuilder let trailing: () -> HeaderTrailing
     @ViewBuilder let content: () -> Content
     @Environment(\.colorScheme) private var colorScheme
@@ -257,11 +258,13 @@ struct SectionCard<HeaderTrailing: View, Content: View>: View {
     init(
         title: String,
         subtitle: String? = nil,
+        fillHeight: Bool = false,
         @ViewBuilder trailing: @escaping () -> HeaderTrailing = { EmptyView() },
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.title = title
         self.subtitle = subtitle
+        self.fillHeight = fillHeight
         self.trailing = trailing
         self.content = content
     }
@@ -287,10 +290,11 @@ struct SectionCard<HeaderTrailing: View, Content: View>: View {
             content()
         }
         .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(palette.surface)
+                .shadow(color: palette.cardShadowColor, radius: colorScheme == .dark ? 10 : 6, x: 0, y: colorScheme == .dark ? 3 : 2)
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -339,5 +343,27 @@ struct GeminiStatusRow: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(palette.glassStroke.opacity(0.6), lineWidth: 0.5)
         )
+    }
+}
+
+struct ProportionalBar: View {
+    let fraction: Double
+    let fill: Color
+    var height: CGFloat = 4
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
+        let clamped = max(0.03, min(1.0, fraction))
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.08) : palette.surfaceChip)
+                Capsule()
+                    .fill(fill)
+                    .frame(width: max(height, geo.size.width * clamped))
+            }
+        }
+        .frame(height: height)
     }
 }
