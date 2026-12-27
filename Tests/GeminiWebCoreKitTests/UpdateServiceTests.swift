@@ -273,3 +273,27 @@ final class UpdateServiceTests: XCTestCase {
         XCTAssertFalse(UpdateService.isAllowedUpdateAssetURL(URL(string: "http://example.com/app.zip")!))
     }
 }
+
+    func testResolvedInstallDestinationAndVerifierHelpers() {
+        let appService = UpdateService(appBundlePath: "/Applications/Gemini Web Studio.app")
+        XCTAssertEqual(appService.resolvedInstallDestination(), "/Applications/Gemini Web Studio.app")
+
+        let tempService = UpdateService(appBundlePath: "/tmp/Gemini Web Studio.app")
+        XCTAssertEqual(
+            tempService.resolvedInstallDestination(),
+            "\(NSHomeDirectory())/Applications/Gemini Web Studio.app"
+        )
+
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("gwa-bundle-\(UUID().uuidString)", isDirectory: true)
+        let nestedApp = dir.appendingPathComponent("nested/Gemini Web Studio.app", isDirectory: true)
+        try? fm.createDirectory(at: nestedApp, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        XCTAssertEqual(
+            UpdatePackageVerifier.findAppBundle(in: dir, fileManager: fm)?.path,
+            nestedApp.path
+        )
+        XCTAssertTrue(UpdatePackageVerifier.verifyBundleIdentifier(at: nestedApp, expectedBundleID: ""))
+        XCTAssertFalse(UpdatePackageVerifier.verifyBundleIdentifier(at: nestedApp, expectedBundleID: "com.gemini-web-mcp.studio"))
+    }
