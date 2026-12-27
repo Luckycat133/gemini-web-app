@@ -492,6 +492,8 @@ extension StudioLocalizationCatalog {
         #"^up (.+)$"#: "執行 $1",
         #"^Launch at Login state mismatch \(expected (.+), observed (.+)\)\.$"#: "登入自動啟動狀態與期望不符（期望 $1，實際 $2）。",
         #"^current state: (.+)$"#: "目前狀態：$1",
-        #"^If System Settings stopped on Privacy & Security, click \\"Full Disk Access\\" first, then drag (.+) up into the list\.$"#: "若系統設定停留在「隱私權與安全性」，請先點進「完全磁碟取用權」，再將下方 $1 向上拖入清單。",
+        #"^Active (.+)$"#: "進行中 $1",
+        #"^Approved (.+)$"#: "已核准 $1",
+
     ]
 }

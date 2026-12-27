@@ -492,6 +492,8 @@ extension StudioLocalizationCatalog {
         #"^up (.+)$"#: "稼働 $1",
         #"^Launch at Login state mismatch \(expected (.+), observed (.+)\)\.$"#: "ログイン時起動の状態が一致しません（期待値: $1、実際: $2）。",
         #"^current state: (.+)$"#: "現在の状態：$1",
-        #"^If System Settings stopped on Privacy & Security, click \\"Full Disk Access\\" first, then drag (.+) up into the list\.$"#: "システム設定が「プライバシーとセキュリティ」で止まっている場合は、先に「フルディスクアクセス」をクリックしてから $1 を上へドラッグしてください。",
+        #"^Active (.+)$"#: "進行中 $1",
+        #"^Approved (.+)$"#: "承認済み $1",
+
     ]
 }

@@ -108,7 +108,8 @@ public enum StudioLocalizationCatalog {
         #"^up (.+)$"#,
         #"^Launch at Login state mismatch \(expected (.+), observed (.+)\)\.$"#,
         #"^current state: (.+)$"#,
-        #"^If System Settings stopped on Privacy & Security, click \\"Full Disk Access\\" first, then drag (.+) up into the list\.$"#,
+        #"^Active (.+)$"#,
+        #"^Approved (.+)$"#,
     ]
 
     static func exactTable(for language: ResolvedStudioLanguage) -> [String: String]? {
