@@ -1,6 +1,7 @@
 /// Korean (한국어) UI translations (part 1) for Gemini Web Studio.
 extension StudioLocalizationCatalog {
     static let koExactPart1: [String: String] = [
+        "Upstream Rate Limited (Cooldown)": "업스트림 일시적 속도 제한 (쿨다운 중)",
         "Toggle": "전환",
         "Accepted": "접수됨",
         "Generation observed": "생성 감지됨",

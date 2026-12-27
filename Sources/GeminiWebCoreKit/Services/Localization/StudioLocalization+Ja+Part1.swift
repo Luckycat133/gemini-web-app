@@ -1,6 +1,7 @@
 /// Japanese (日本語) UI translations (part 1) for Gemini Web Studio.
 extension StudioLocalizationCatalog {
     static let jaExactPart1: [String: String] = [
+        "Upstream Rate Limited (Cooldown)": "上流の一時的なレート制限（クールダウン中）",
         "Toggle": "切り替え",
         "Accepted": "受理済み",
         "Generation observed": "生成を検出",

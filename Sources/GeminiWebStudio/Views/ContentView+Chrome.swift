@@ -280,21 +280,21 @@ extension ContentView {
             Spacer()
 
             if selection == .gateway {
-                Picker("", selection: $gatewayTab) {
-                    ForEach(GatewayTab.allCases) { tab in
-                        Text(tab.title(in: lang)).tag(tab)
+                let liveQueueCount = (store.queue?.concurrency.active ?? 0) + (store.queue?.concurrency.queued ?? 0)
+                StudioSegmentedControl(
+                    options: GatewayTab.allCases,
+                    selection: $gatewayTab,
+                    label: { $0.title(in: lang) },
+                    badge: { tab in
+                        tab == .queue && liveQueueCount > 0 ? liveQueueCount : nil
                     }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 310)
+                )
             } else if selection == .mcp {
-                Picker("", selection: $mcpTab) {
-                    ForEach(MCPTab.allCases) { tab in
-                        Text(tab.title(in: lang)).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 200)
+                StudioSegmentedControl(
+                    options: MCPTab.allCases,
+                    selection: $mcpTab,
+                    label: { $0.title(in: lang) }
+                )
 
                 Button {
                     Task { await store.refreshMCPMonitor() }

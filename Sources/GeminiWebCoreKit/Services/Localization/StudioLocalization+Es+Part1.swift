@@ -1,6 +1,7 @@
 /// Spanish (Español) UI translations (part 1) for Gemini Web Studio.
 extension StudioLocalizationCatalog {
     static let esExactPart1: [String: String] = [
+        "Upstream Rate Limited (Cooldown)": "Límite temporal del servicio (en enfriamiento)",
         "Toggle": "Alternar",
         "Accepted": "Aceptado",
         "Generation observed": "Generación detectada",

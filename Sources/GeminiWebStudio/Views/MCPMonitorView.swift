@@ -376,13 +376,12 @@ struct MCPMonitorView: View {
         return SectionCard(
             title: lang.text(zh: "最近任务", en: "Recent Tasks"),
             trailing: {
-                Picker("", selection: $operationFilter) {
-                    ForEach(MCPOperationFilter.allCases) { filter in
-                        Text(filter.title(in: lang)).tag(filter)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 240)
+                StudioSegmentedControl(
+                    options: MCPOperationFilter.allCases,
+                    selection: $operationFilter,
+                    label: { $0.title(in: lang) },
+                    compact: true
+                )
             }
         ) {
             if filtered.isEmpty {

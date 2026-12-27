@@ -50,8 +50,8 @@ enum SidebarDestination: String, CaseIterable, Identifiable {
 }
 
 enum GatewayTab: String, CaseIterable, Identifiable {
-    case requests
     case queue
+    case requests
     case logs
     case service
 
@@ -84,7 +84,7 @@ enum MCPTab: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @Bindable var store: AppStore
     @State var selection: SidebarDestination = .overview
-    @State var gatewayTab: GatewayTab = .requests
+    @State var gatewayTab: GatewayTab = .queue
     @State var mcpTab: MCPTab = .monitor
     @State var sidebarVisible: Bool = true
     @State var hoveredNav: SidebarDestination?

@@ -367,3 +367,97 @@ struct ProportionalBar: View {
         .frame(height: height)
     }
 }
+
+struct StudioSegmentedControl<Option: Hashable & Identifiable>: View {
+    let options: [Option]
+    @Binding var selection: Option
+    let label: (Option) -> String
+    var badge: ((Option) -> Int?)? = nil
+    var compact: Bool = false
+
+    @Namespace private var thumbNamespace
+    @State private var hoveredOption: Option?
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
+        let isDark = colorScheme == .dark
+        let trackRadius: CGFloat = compact ? 8 : 10
+        let thumbRadius: CGFloat = compact ? 6 : 7.5
+        let trackFill = isDark
+            ? Color.white.opacity(0.07)
+            : Color(red: 0.906, green: 0.914, blue: 0.933)
+        let thumbFill = isDark
+            ? Color(red: 0.20, green: 0.22, blue: 0.26)
+            : Color.white
+
+        HStack(spacing: 2) {
+            ForEach(options) { option in
+                let isSelected = selection == option
+                let isHovered = hoveredOption == option && !isSelected
+                let count = badge?(option) ?? 0
+
+                Button {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        selection = option
+                    }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(label(option))
+                            .font(.system(size: compact ? 11.5 : 12.5, weight: isSelected ? .medium : .regular))
+                            .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+
+                        if count > 0 {
+                            Text("\(count)")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(palette.blue)
+                                .padding(.horizontal, 5.5)
+                                .padding(.vertical, 1)
+                                .background(palette.blue.opacity(0.14), in: Capsule())
+                        }
+                    }
+                    .padding(.horizontal, compact ? 10 : 13)
+                    .padding(.vertical, compact ? 4.5 : 5.5)
+                    .background {
+                        if isSelected {
+                            RoundedRectangle(cornerRadius: thumbRadius, style: .continuous)
+                                .fill(thumbFill)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: thumbRadius, style: .continuous)
+                                        .strokeBorder(palette.glassStroke.opacity(0.8), lineWidth: 0.5)
+                                )
+                                .shadow(
+                                    color: Color.black.opacity(isDark ? 0.30 : 0.08),
+                                    radius: 2.5,
+                                    x: 0,
+                                    y: 1
+                                )
+                                .matchedGeometryEffect(id: "thumb", in: thumbNamespace)
+                        } else if isHovered {
+                            RoundedRectangle(cornerRadius: thumbRadius, style: .continuous)
+                                .fill(isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.035))
+                        }
+                    }
+                    .contentShape(RoundedRectangle(cornerRadius: thumbRadius, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    hoveredOption = hovering ? option : (hoveredOption == option ? nil : hoveredOption)
+                }
+            }
+        }
+        .padding(3)
+        .background(
+            RoundedRectangle(cornerRadius: trackRadius, style: .continuous)
+                .fill(trackFill)
+                .overlay(
+                    RoundedRectangle(cornerRadius: trackRadius, style: .continuous)
+                        .strokeBorder(palette.glassStroke.opacity(0.75), lineWidth: 0.5)
+                )
+        )
+    }
+}
+

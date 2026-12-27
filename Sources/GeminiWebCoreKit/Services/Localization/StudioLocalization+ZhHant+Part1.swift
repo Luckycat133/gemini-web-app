@@ -1,6 +1,7 @@
 /// Traditional Chinese (繁體中文) UI translations (part 1) for Gemini Web Studio.
 extension StudioLocalizationCatalog {
     static let zhHantExactPart1: [String: String] = [
+        "Upstream Rate Limited (Cooldown)": "上游暫時限流（冷卻中）",
         "Accepted": "已受理",
         "Guarded": "已防護",
         "/v1/messages (retry)": "/v1/messages（重試）",

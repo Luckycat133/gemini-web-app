@@ -14,7 +14,7 @@ struct QueueSchedulerView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 if !embedded {
                     GeminiPageHeader(
                         title: lang.text(zh: "调度与队列", en: "Queue & Scheduler"),
@@ -25,13 +25,13 @@ struct QueueSchedulerView: View {
                     )
                 }
 
-                schedulerConfigCard
                 liveQueueCard
+                schedulerConfigCard
             }
-            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: 920, alignment: .leading)
             .padding(.horizontal, 28)
-            .padding(.top, embedded ? 0 : 8)
-            .padding(.bottom, 32)
+            .padding(.top, 14)
+            .padding(.bottom, 28)
         }
         .onAppear {
             syncDraftFromStore(force: !didHydrateFromServer)

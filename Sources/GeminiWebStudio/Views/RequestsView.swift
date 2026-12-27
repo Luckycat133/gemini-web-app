@@ -75,58 +75,68 @@ struct RequestsView: View {
             .padding(.top, 8)
             }
 
-            GeminiHeroPill {
-                HStack(spacing: 10) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(palette.textTertiary)
-                        TextField(
-                            lang.text(zh: "搜索端点、模型或错误码…", en: "Search endpoint, model, or error…"),
-                            text: $searchText
-                        )
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13))
-                        .foregroundStyle(palette.textPrimary)
-                        if !searchText.isEmpty {
-                            Button {
-                                searchText = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 12.5))
-                                    .foregroundStyle(palette.textTertiary)
-                            }
-                            .buttonStyle(.plain)
-                            .help(lang.text(zh: "清除搜索内容", en: "Clear search"))
-                        }
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(palette.surfaceElevated, in: Capsule())
-                    .overlay(
-                        Capsule()
-                            .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(palette.textTertiary)
+                    TextField(
+                        lang.text(zh: "搜索端点、模型或错误码…", en: "Search endpoint, model, or error…"),
+                        text: $searchText
                     )
-
-                    geminiMenuPill(
-                        label: modelFilter == "all" ? lang.text(zh: "全部模型", en: "All Models") : modelFilter,
-                        palette: palette
-                    ) {
-                        ForEach(["all", "auto", "helium", "neon", "carbon"], id: \.self) { m in
-                            Button(m == "all" ? lang.text(zh: "全部模型", en: "All Models") : m) { modelFilter = m }
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13))
+                    .foregroundStyle(palette.textPrimary)
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 12.5))
+                                .foregroundStyle(palette.textTertiary)
                         }
-                    }
-
-                    geminiMenuPill(
-                        label: statusFilterLabel(statusFilter),
-                        palette: palette
-                    ) {
-                        Button(lang.text(zh: "全部状态", en: "All Status")) { statusFilter = "all" }
-                        Button(lang.text(zh: "成功", en: "OK")) { statusFilter = "ok" }
-                        Button(lang.text(zh: "错误", en: "Error")) { statusFilter = "error" }
-                    }
+                        .buttonStyle(.plain)
+                        .help(lang.text(zh: "清除搜索内容", en: "Clear search"))
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(palette.surfaceElevated, in: Capsule())
+                .overlay(
+                    Capsule()
+                        .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                )
+
+                geminiMenuPill(
+                    label: modelFilter == "all" ? lang.text(zh: "全部模型", en: "All Models") : modelFilter,
+                    palette: palette
+                ) {
+                    ForEach(["all", "auto", "helium", "neon", "carbon"], id: \.self) { m in
+                        Button(m == "all" ? lang.text(zh: "全部模型", en: "All Models") : m) { modelFilter = m }
+                    }
+                }
+
+                geminiMenuPill(
+                    label: statusFilterLabel(statusFilter),
+                    palette: palette
+                ) {
+                    Button(lang.text(zh: "全部状态", en: "All Status")) { statusFilter = "all" }
+                    Button(lang.text(zh: "成功", en: "OK")) { statusFilter = "ok" }
+                    Button(lang.text(zh: "错误", en: "Error")) { statusFilter = "error" }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(palette.surface)
+                    .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 3)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+            )
             .padding(.horizontal, 28)
 
             structuredRequestsList(palette: palette)

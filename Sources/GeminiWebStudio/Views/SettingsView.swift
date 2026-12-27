@@ -50,13 +50,11 @@ struct SettingsView: View {
                     )
                 }
 
-                Picker("", selection: $selectedTab) {
-                    ForEach(SettingsTab.allCases) { tab in
-                        Text(tab.title(in: lang)).tag(tab)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 420)
+                StudioSegmentedControl(
+                    options: SettingsTab.allCases,
+                    selection: $selectedTab,
+                    label: { $0.title(in: lang) }
+                )
 
                 switch selectedTab {
                 case .general:

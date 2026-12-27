@@ -240,6 +240,8 @@ struct OverviewView: View {
             return lang.text(zh: "存在长耗时卡顿请求", en: "Slow / Stalled Request")
         case "queue_backlog", "high_queue_wait", "queue_wait_high":
             return lang.text(zh: "请求排队等待过长", en: "High Queue Wait")
+        case "rate_limited":
+            return lang.text(zh: "上游临时限流（冷却中）", en: "Upstream Rate Limited (Cooldown)")
         default:
             return raw
         }
