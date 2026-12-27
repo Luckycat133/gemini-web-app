@@ -38,6 +38,7 @@ public final class AppStore {
     public var stats: GatewayStats?
     public var recentRequests: [GatewayRequestRecord] = []
     public var quota: QuotaSummary?
+    public private(set) var mcpMonitor: MCPMonitorSnapshot?
     public var modules: [ModuleStatus] = []
     public var mcpClients: [MCPClientRegistration] = []
     public var clientConnections: [ConnectClientStatus] = []
@@ -202,6 +203,7 @@ public final class AppStore {
                 slowTick &+= 1
                 if self.isForegroundActive {
                     await self.refreshQuota()
+                    await self.refreshMCPMonitor()
                     if self.isViewingLogs {
                         await self.refreshLogs()
                     }
@@ -210,6 +212,7 @@ public final class AppStore {
                     }
                 } else {
                     await self.refreshQuota()
+                    await self.refreshMCPMonitor()
                 }
             }
         }
@@ -354,5 +357,41 @@ public final class AppStore {
             lastErrorRequiresSettings = false
         }
         return false
+    }
+
+    public func refreshMCPMonitor() async {
+        let homeDir = moduleManager.homeDirectory
+        let client = makeClient()
+        let isRemoteGateway = client.map { !Self.isLoopbackHost($0.baseURL) } ?? false
+
+        if isRemoteGateway, let client {
+            if let remote = try? await client.fetchMCPStatus() {
+                mcpMonitor = remote
+                return
+            }
+        }
+
+        let localSnapshot = await Task.detached(priority: .utility) {
+            MCPMonitorService(homeDirectory: homeDir).snapshot()
+        }.value
+
+        if localSnapshot.available {
+            mcpMonitor = localSnapshot
+            return
+        }
+
+        if !isRemoteGateway, let client {
+            if let remote = try? await client.fetchMCPStatus() {
+                mcpMonitor = remote
+                return
+            }
+        }
+
+        mcpMonitor = localSnapshot
+    }
+
+    private nonisolated static func isLoopbackHost(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return true }
+        return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
     }
 }

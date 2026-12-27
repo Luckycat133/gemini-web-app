@@ -143,6 +143,11 @@ public final class GatewayClient: Sendable {
         return try await requestJSON(path: "/v1/gateway/requests", method: "GET", queryItems: queryItems)
     }
 
+    public func fetchMCPStatus(limit: Int = 30) async throws -> MCPMonitorSnapshot {
+        let queryItems = [URLQueryItem(name: "limit", value: String(max(1, min(200, limit))))]
+        return try await requestJSON(path: "/v1/gateway/mcp-status", method: "GET", queryItems: queryItems)
+    }
+
     public func fetchQuota() async throws -> QuotaSummary {
         let (data, statusCode) = try await requestRawWithStatus(path: "/v1/quota", method: "GET", timeoutInterval: 25)
         if statusCode == 503 {
