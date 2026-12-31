@@ -107,7 +107,7 @@ struct ModulesView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(palette.textSecondary)
 
-                Text(mod.binaryPath ?? lang.text(zh: "未在 ~/.local/bin 中找到可执行文件", en: "Binary not found in ~/.local/bin"))
+                Text(mod.binaryPath.map { ($0 as NSString).abbreviatingWithTildeInPath } ?? lang.text(zh: "未在 ~/.local/bin 中找到可执行文件", en: "Binary not found in ~/.local/bin"))
                     .font(.system(size: 11.5, design: .monospaced))
                     .foregroundStyle(palette.textTertiary)
                     .lineLimit(1)

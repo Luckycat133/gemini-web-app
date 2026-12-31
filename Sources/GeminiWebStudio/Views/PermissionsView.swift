@@ -48,6 +48,8 @@ struct PermissionsView: View {
         let fdaOK = perms?.chromeCookiesReadable ?? store.isPermissionGranted(.fullDiskAccess)
         let usingStudioHost = store.isApproverUsingStudioHost
         let trustedAuthority = store.updateStatus?.signing.authority ?? lang.text(zh: "受信任证书", en: "Trusted")
+        let rawAppPath = perms?.appBundlePath ?? "Gemini Web Studio.app"
+        let displayAppPath = (rawAppPath as NSString).abbreviatingWithTildeInPath
 
         return SectionCard(
             title: lang.text(zh: "macOS 系统权限与原生托管", en: "macOS Permissions & Native Hosting"),
@@ -107,8 +109,8 @@ struct PermissionsView: View {
                     title: lang.text(zh: "2. 辅助功能（系统与 App 保护覆盖）", en: "2. Accessibility (System & App Protection)"),
                     detail: axOK
                         ? lang.text(
-                            zh: "已为 \(perms?.appBundlePath ?? "Gemini Web Studio.app") 批准。",
-                            en: "Granted for \(perms?.appBundlePath ?? "Gemini Web Studio.app")."
+                            zh: "已为 \(displayAppPath) 批准。",
+                            en: "Granted for \(displayAppPath)."
                         )
                         : lang.text(
                             zh: "尚未批准 — 点击「批准辅助功能」弹出底部拖拽条，直接向上拖入列表即可。",

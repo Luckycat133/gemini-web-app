@@ -112,9 +112,26 @@ struct ContentView: View {
     @AppStorage("geminiStudioLanguage") private var languageRaw: String = AppLanguageMode.system.rawValue
     @AppStorage(AppStore.firstRunNoticeDismissedKey) var firstRunNoticeDismissed: Bool = false
     @Environment(\.colorScheme) private var systemColorScheme
+    let forcedAppearance: GeminiAppearanceMode?
+
+    init(
+        store: AppStore,
+        initialSelection: SidebarDestination = .overview,
+        initialGatewayTab: GatewayTab = .queue,
+        initialMCPTab: MCPTab = .monitor,
+        initialSettingsTab: SettingsTab = .general,
+        forcedAppearance: GeminiAppearanceMode? = nil
+    ) {
+        self.store = store
+        self._selection = State(initialValue: initialSelection)
+        self._gatewayTab = State(initialValue: initialGatewayTab)
+        self._mcpTab = State(initialValue: initialMCPTab)
+        self._settingsTab = State(initialValue: initialSettingsTab)
+        self.forcedAppearance = forcedAppearance
+    }
 
     private var appearanceMode: GeminiAppearanceMode {
-        GeminiAppearanceMode(rawValue: appearanceRaw) ?? .system
+        forcedAppearance ?? GeminiAppearanceMode(rawValue: appearanceRaw) ?? .system
     }
 
     private var languageMode: AppLanguageMode {

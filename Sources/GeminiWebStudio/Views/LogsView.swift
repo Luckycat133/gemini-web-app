@@ -29,6 +29,7 @@ struct ServiceLogsView: View {
     @State private var source: ServiceLogSource = .gateway
     @State private var searchText: String = ""
     @State private var minLevel: LogLevel = .info
+    @State private var showLevelPopover: Bool = false
     @State private var isPaused: Bool = false
     @State private var frozenGatewayLogs: [ParsedLogEntry] = []
     @State private var frozenApproverLogs: [ParsedLogEntry] = []
@@ -146,12 +147,10 @@ struct ServiceLogsView: View {
                     placeholder: lang.text(zh: "搜索日志分类或消息…", en: "Search category or message…"),
                     text: $searchText
                 )
+                .frame(minWidth: 180)
 
-                Menu {
-                    Button(lang.text(zh: "全部级别", en: "All Levels")) { minLevel = .debug }
-                    Button(lang.text(zh: "信息+", en: "Info+")) { minLevel = .info }
-                    Button(lang.text(zh: "警告+", en: "Warn+")) { minLevel = .warning }
-                    Button(lang.text(zh: "错误", en: "Error")) { minLevel = .error }
+                Button {
+                    showLevelPopover.toggle()
                 } label: {
                     HStack(spacing: 5) {
                         Text(levelLabel(minLevel))
@@ -173,9 +172,41 @@ struct ServiceLogsView: View {
                             .strokeBorder(palette.glassStroke, lineWidth: 0.5)
                     )
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
                 .fixedSize()
+                .popover(isPresented: $showLevelPopover, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach([LogLevel.debug, .info, .warning, .error], id: \.self) { lvl in
+                            Button {
+                                minLevel = lvl
+                                showLevelPopover = false
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Text(levelLabel(lvl))
+                                        .font(.system(size: 12.5, weight: minLevel == lvl ? .semibold : .regular))
+                                        .foregroundStyle(palette.textPrimary)
+                                    Spacer(minLength: 12)
+                                    if minLevel == lvl {
+                                        Image(systemName: "checkmark")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(palette.blue)
+                                    }
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(minLevel == lvl ? palette.blue.opacity(0.12) : Color.clear)
+                                )
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(6)
+                    .frame(minWidth: 148)
+                }
 
                 if embedded {
                     if warnOrErrorCount > 0 {
@@ -199,24 +230,42 @@ struct ServiceLogsView: View {
                             copiedDiagnostics = false
                         }
                     } label: {
-                        Label(
-                            copiedDiagnostics
-                                ? lang.text(zh: "已复制", en: "Copied")
-                                : lang.text(zh: "复制诊断", en: "Copy Diagnostics"),
-                            systemImage: copiedDiagnostics ? "checkmark" : "stethoscope"
-                        )
+                        Image(systemName: copiedDiagnostics ? "checkmark" : "stethoscope")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(copiedDiagnostics ? palette.positive : palette.textSecondary)
+                            .frame(width: 28, height: 28)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(palette.surfaceChip)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                            )
                     }
-                    .buttonStyle(.geminiTonalCompact)
+                    .buttonStyle(.plain)
+                    .help(lang.text(zh: "复制诊断", en: "Copy Diagnostics"))
+                    .accessibilityLabel(lang.text(zh: "复制诊断", en: "Copy Diagnostics"))
 
                     Button {
                         store.revealLogFile(source.logSource)
                     } label: {
-                        Label(
-                            lang.text(zh: "在访达中显示", en: "Reveal in Finder"),
-                            systemImage: "folder"
-                        )
+                        Image(systemName: "folder")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(width: 28, height: 28)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(palette.surfaceChip)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                            )
                     }
-                    .buttonStyle(.geminiTonalCompact)
+                    .buttonStyle(.plain)
+                    .help(lang.text(zh: "在访达中显示", en: "Reveal in Finder"))
+                    .accessibilityLabel(lang.text(zh: "在访达中显示", en: "Reveal in Finder"))
 
                     Button {
                         if isPaused {

@@ -28,7 +28,7 @@
 
 ## ¿Por qué Gemini Web Studio?
 
-| Capacidad | Gemini Web Studio (`v0.5.3`) | Scripts proxy sin procesar | API oficial de pago por uso |
+| Capacidad | Gemini Web Studio (`v0.5.4`) | Scripts proxy sin procesar | API oficial de pago por uso |
 | --- | :---: | :---: | :---: |
 | **Facturación API** | **$0 (usa tu plan Gemini Web actual)** | $0 | Por token |
 | **Configuración IDE en 1 clic (`.bak`)** | **Codex · Claude Code · OpenCode · Zed** | Edición manual JSON/TOML | Claves API manuales |

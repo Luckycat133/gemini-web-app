@@ -9,6 +9,8 @@ struct RequestsView: View {
     @State private var searchText: String = ""
     @State private var modelFilter: String = "all"
     @State private var statusFilter: String = "all"
+    @State private var showModelPopover: Bool = false
+    @State private var showStatusPopover: Bool = false
     @State private var isPaused: Bool = false
     @State private var frozenRequests: [GatewayRequestRecord] = []
     @State private var expandedRequestID: String?
@@ -84,22 +86,60 @@ struct RequestsView: View {
                     text: $searchText
                 )
 
-                geminiMenuPill(
+                geminiPopoverPill(
                     label: modelFilter == "all" ? lang.text(zh: "全部模型", en: "All Models") : modelFilter,
+                    isPresented: $showModelPopover,
                     palette: palette
                 ) {
-                    ForEach(["all", "auto", "helium", "neon", "carbon"], id: \.self) { m in
-                        Button(m == "all" ? lang.text(zh: "全部模型", en: "All Models") : m) { modelFilter = m }
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(["all", "auto", "helium", "neon", "carbon"], id: \.self) { m in
+                            popoverRow(
+                                title: m == "all" ? lang.text(zh: "全部模型", en: "All Models") : m,
+                                isSelected: modelFilter == m,
+                                palette: palette
+                            ) {
+                                modelFilter = m
+                                showModelPopover = false
+                            }
+                        }
                     }
+                    .padding(6)
+                    .frame(minWidth: 160)
                 }
 
-                geminiMenuPill(
+                geminiPopoverPill(
                     label: statusFilterLabel(statusFilter),
+                    isPresented: $showStatusPopover,
                     palette: palette
                 ) {
-                    Button(lang.text(zh: "全部状态", en: "All Status")) { statusFilter = "all" }
-                    Button(lang.text(zh: "成功", en: "OK")) { statusFilter = "ok" }
-                    Button(lang.text(zh: "错误", en: "Error")) { statusFilter = "error" }
+                    VStack(alignment: .leading, spacing: 2) {
+                        popoverRow(
+                            title: lang.text(zh: "全部状态", en: "All Status"),
+                            isSelected: statusFilter == "all",
+                            palette: palette
+                        ) {
+                            statusFilter = "all"
+                            showStatusPopover = false
+                        }
+                        popoverRow(
+                            title: lang.text(zh: "成功", en: "OK"),
+                            isSelected: statusFilter == "ok",
+                            palette: palette
+                        ) {
+                            statusFilter = "ok"
+                            showStatusPopover = false
+                        }
+                        popoverRow(
+                            title: lang.text(zh: "错误", en: "Error"),
+                            isSelected: statusFilter == "error",
+                            palette: palette
+                        ) {
+                            statusFilter = "error"
+                            showStatusPopover = false
+                        }
+                    }
+                    .padding(6)
+                    .frame(minWidth: 140)
                 }
 
                 if embedded {
@@ -164,13 +204,14 @@ struct RequestsView: View {
         }
     }
 
-    private func geminiMenuPill<Content: View>(
+    private func geminiPopoverPill<Content: View>(
         label: String,
+        isPresented: Binding<Bool>,
         palette: GeminiPalette,
-        @ViewBuilder content: () -> Content
+        @ViewBuilder content: @escaping () -> Content
     ) -> some View {
-        Menu {
-            content()
+        Button {
+            isPresented.wrappedValue.toggle()
         } label: {
             HStack(spacing: 5) {
                 Text(label)
@@ -192,9 +233,41 @@ struct RequestsView: View {
                     .strokeBorder(palette.glassStroke, lineWidth: 0.5)
             )
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
         .fixedSize()
+        .popover(isPresented: isPresented, arrowEdge: .bottom) {
+            content()
+        }
+    }
+
+    private func popoverRow(
+        title: String,
+        isSelected: Bool,
+        palette: GeminiPalette,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                    .foregroundStyle(palette.textPrimary)
+                Spacer(minLength: 12)
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(palette.blue)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSelected ? palette.blue.opacity(0.12) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func structuredRequestsList(palette: GeminiPalette) -> some View {

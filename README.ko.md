@@ -28,7 +28,7 @@
 
 ## Gemini Web Studio를 선택하는 이유
 
-| 기능 | Gemini Web Studio(`v0.5.3`) | raw 프록시 스크립트 | 종량제 공식 API |
+| 기능 | Gemini Web Studio(`v0.5.4`) | raw 프록시 스크립트 | 종량제 공식 API |
 | --- | :---: | :---: | :---: |
 | **API 과금** | **$0 (기존 Gemini Web 플랜 사용)** | $0 | 토큰당 과금 |
 | **원클릭 IDE 설정 (`.bak` 보호)** | **Codex · Claude Code · OpenCode · Zed** | 수동 JSON/TOML 편집 | 수동 API 키 |

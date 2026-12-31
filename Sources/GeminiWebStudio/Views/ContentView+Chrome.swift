@@ -546,6 +546,7 @@ extension ContentView {
         )
         .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 3)
         .padding(.horizontal, 28)
+        .padding(.top, 12)
         .padding(.bottom, 10)
     }
 

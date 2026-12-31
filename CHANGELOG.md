@@ -5,6 +5,12 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.4] - 2026-12-31
+
+### Changed
+- Bumped `Gemini Web Studio` version defaults to `0.5.4` (build `10`) across `UpdateService`, `AppStore`, `scripts/bundle_app.sh`, and `scripts/release.sh`.
+- Native macOS craft UI redesign: vibrancy sidebar, unified 12pt/8pt/7pt radius hierarchy, royal-blue dark/light accent, grouped `.switch` rows, `StudioTextField`/`StudioStepperControl`, hoisted Settings top-bar tabs, popover filter controls, MenuBar KPI layout fix, and privacy-safe `~/` path display.
+
 ## [0.5.3] - 2026-12-26
 
 ### Changed

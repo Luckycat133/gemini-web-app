@@ -10,9 +10,15 @@ struct MenuBarView: View {
     @State private var copyResetTask: Task<Void, Never>? = nil
     @Environment(\.openWindow) private var openWindow
     @Environment(\.colorScheme) private var systemColorScheme
+    let forcedAppearance: GeminiAppearanceMode?
+
+    init(store: AppStore, forcedAppearance: GeminiAppearanceMode? = nil) {
+        self.store = store
+        self.forcedAppearance = forcedAppearance
+    }
 
     private var appearanceMode: GeminiAppearanceMode {
-        GeminiAppearanceMode(rawValue: appearanceRaw) ?? .system
+        forcedAppearance ?? GeminiAppearanceMode(rawValue: appearanceRaw) ?? .system
     }
 
     private var resolvedLang: ResolvedStudioLanguage {
@@ -318,6 +324,7 @@ struct MenuBarView: View {
                 palette: palette
             )
         }
+        .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, 10)
         .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
