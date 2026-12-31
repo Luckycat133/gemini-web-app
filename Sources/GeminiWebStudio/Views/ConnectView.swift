@@ -39,7 +39,8 @@ struct ConnectView: View {
                 lanSharingCard(palette: palette)
                 genericClientCard(palette: palette)
             }
-            .frame(maxWidth: 920, alignment: .leading)
+            .frame(maxWidth: 960, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 28)
             .padding(.top, 16)
             .padding(.bottom, 28)
@@ -135,7 +136,7 @@ struct ConnectView: View {
                                     .padding(.vertical, 5)
                                     .background(
                                         selected ? palette.primaryFill : palette.surfaceChip,
-                                        in: Capsule()
+                                        in: RoundedRectangle(cornerRadius: 7, style: .continuous)
                                     )
                             }
                             .buttonStyle(.plain)
@@ -230,23 +231,19 @@ struct ConnectView: View {
         ) {
             if expanded {
                 VStack(alignment: .leading, spacing: 12) {
-                    Toggle(
-                        lang.text(zh: "局域网访问需要 API Key", en: "Require API Key for LAN Access"),
-                        isOn: $draftRequireAPIKey
+                    StudioToggleRow(
+                        title: lang.text(zh: "局域网访问需要 API Key", en: "Require API Key for LAN Access"),
+                        isOn: $draftRequireAPIKey,
+                        disabled: store.lanSharingBusy
                     )
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .disabled(store.lanSharingBusy)
-                    .font(.system(size: 12.5, weight: .medium))
 
                     if draftRequireAPIKey {
                         HStack(spacing: 8) {
-                            TextField(
-                                lang.text(zh: "输入自定义 API Key", en: "Enter custom API Key"),
-                                text: $draftLANKey
+                            StudioTextField(
+                                placeholder: lang.text(zh: "输入自定义 API Key", en: "Enter custom API Key"),
+                                text: $draftLANKey,
+                                monospaced: true
                             )
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(size: 12, design: .monospaced))
                             .disabled(store.lanSharingBusy)
 
                             Button {

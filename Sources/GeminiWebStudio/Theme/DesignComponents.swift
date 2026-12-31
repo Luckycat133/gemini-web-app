@@ -1,4 +1,25 @@
+import AppKit
 import SwiftUI
+
+struct VisualEffectBackground: NSViewRepresentable {
+    var material: NSVisualEffectView.Material = .sidebar
+    var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
+    var state: NSVisualEffectView.State = .followsWindowActiveState
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = blendingMode
+        view.state = state
+        return view
+    }
+
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
+        nsView.material = material
+        nsView.blendingMode = blendingMode
+        nsView.state = state
+    }
+}
 
 /// Sleek 4-point Gemini sparkle matching Google's Gemini macOS app geometry.
 struct GeminiSparkleShape: Shape {
@@ -83,7 +104,7 @@ struct InlineStatusDot: View {
     }
 }
 
-/// Soft glass tonal status pill with indicator dot.
+/// Compact tinted status pill with indicator dot.
 struct StatusBadge: View {
     let text: String
     let tone: StatusTone
@@ -92,22 +113,22 @@ struct StatusBadge: View {
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
         let accent = tone.color(in: palette)
-        HStack(spacing: 5.5) {
+        HStack(spacing: 5) {
             Circle()
                 .fill(accent)
                 .frame(width: 6, height: 6)
             Text(text)
-                .font(.system(size: 11.5, weight: .medium))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(tone == .neutral ? palette.textSecondary : palette.textPrimary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(palette.surfaceChip, in: Capsule())
+        .padding(.horizontal, 8.5)
+        .padding(.vertical, 3.5)
+        .background(palette.tintFill(for: tone), in: Capsule())
         .overlay(
             Capsule()
-                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                .strokeBorder(accent.opacity(tone == .neutral ? 0.14 : 0.25), lineWidth: 0.5)
         )
     }
 }
@@ -292,13 +313,13 @@ struct SectionCard<HeaderTrailing: View, Content: View>: View {
         .padding(16)
         .frame(maxWidth: .infinity, maxHeight: fillHeight ? .infinity : nil, alignment: .topLeading)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(palette.surface)
                 .shadow(color: palette.cardShadowColor, radius: colorScheme == .dark ? 10 : 6, x: 0, y: colorScheme == .dark ? 3 : 2)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
         )
     }
 }
@@ -382,8 +403,8 @@ struct StudioSegmentedControl<Option: Hashable & Identifiable>: View {
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
         let isDark = colorScheme == .dark
-        let trackRadius: CGFloat = compact ? 8 : 10
-        let thumbRadius: CGFloat = compact ? 6 : 7.5
+        let trackRadius: CGFloat = compact ? 8 : 9
+        let thumbRadius: CGFloat = compact ? 5.5 : 6.5
         let trackFill = isDark
             ? Color.white.opacity(0.07)
             : Color(red: 0.906, green: 0.914, blue: 0.933)
@@ -458,6 +479,204 @@ struct StudioSegmentedControl<Option: Hashable & Identifiable>: View {
                         .strokeBorder(palette.glassStroke.opacity(0.75), lineWidth: 0.5)
                 )
         )
+    }
+}
+
+struct StudioTextField: View {
+    let placeholder: String
+    @Binding var text: String
+    var monospaced: Bool = false
+
+    @FocusState private var isFocused: Bool
+    @State private var isHovered: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        TextField(placeholder, text: $text)
+            .textFieldStyle(.plain)
+            .font(.system(size: 12.5, design: monospaced ? .monospaced : .default))
+            .foregroundStyle(palette.textPrimary)
+            .focused($isFocused)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(palette.surfaceElevated, in: shape)
+            .overlay(
+                shape.strokeBorder(
+                    isFocused ? palette.blue : (isHovered ? palette.glassStroke.opacity(1.4) : palette.glassStroke),
+                    lineWidth: isFocused ? 1.5 : 0.75
+                )
+            )
+            .onHover { hovering in isHovered = hovering }
+    }
+}
+
+struct StudioSecureField: View {
+    let placeholder: String
+    @Binding var text: String
+
+    @FocusState private var isFocused: Bool
+    @State private var isHovered: Bool = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        SecureField(placeholder, text: $text)
+            .textFieldStyle(.plain)
+            .font(.system(size: 12.5))
+            .foregroundStyle(palette.textPrimary)
+            .focused($isFocused)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(palette.surfaceElevated, in: shape)
+            .overlay(
+                shape.strokeBorder(
+                    isFocused ? palette.blue : (isHovered ? palette.glassStroke.opacity(1.4) : palette.glassStroke),
+                    lineWidth: isFocused ? 1.5 : 0.75
+                )
+            )
+            .onHover { hovering in isHovered = hovering }
+    }
+}
+
+struct StudioSearchField: View {
+    let placeholder: String
+    @Binding var text: String
+
+    @FocusState private var isFocused: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(isFocused ? palette.blue : palette.textTertiary)
+            TextField(placeholder, text: $text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+                .foregroundStyle(palette.textPrimary)
+                .focused($isFocused)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(palette.textTertiary)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6.5)
+        .background(palette.surfaceElevated, in: shape)
+        .overlay(
+            shape.strokeBorder(
+                isFocused ? palette.blue : palette.glassStroke,
+                lineWidth: isFocused ? 1.5 : 0.75
+            )
+        )
+    }
+}
+
+struct StudioToggleRow: View {
+    let title: String
+    var subtitle: String? = nil
+    @Binding var isOn: Bool
+    var disabled: Bool = false
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundStyle(palette.textPrimary)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(palette.textSecondary)
+                }
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .tint(palette.blue)
+                .disabled(disabled)
+        }
+        .padding(.vertical, 6)
+        .opacity(disabled ? 0.55 : 1.0)
+    }
+}
+
+struct StudioStepperControl: View {
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let step: Double
+    let format: (Double) -> String
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        HStack(spacing: 0) {
+            Button {
+                value = max(range.lowerBound, (value - step).roundedToStep(step))
+            } label: {
+                Image(systemName: "minus")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(value <= range.lowerBound ? palette.textTertiary : palette.textPrimary)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(value <= range.lowerBound)
+
+            Divider()
+                .frame(height: 14)
+                .overlay(palette.dividerSubtle)
+
+            Text(format(value))
+                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(palette.textPrimary)
+                .frame(minWidth: 46)
+                .padding(.horizontal, 6)
+
+            Divider()
+                .frame(height: 14)
+                .overlay(palette.dividerSubtle)
+
+            Button {
+                value = min(range.upperBound, (value + step).roundedToStep(step))
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(value >= range.upperBound ? palette.textTertiary : palette.textPrimary)
+                    .frame(width: 26, height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(value >= range.upperBound)
+        }
+        .background(palette.surfaceElevated, in: shape)
+        .overlay(shape.strokeBorder(palette.glassStroke, lineWidth: 0.75))
+    }
+}
+
+private extension Double {
+    func roundedToStep(_ step: Double) -> Double {
+        guard step > 0 else { return self }
+        return (self / step).rounded() * step
     }
 }
 

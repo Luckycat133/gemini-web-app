@@ -2,30 +2,12 @@ import AppKit
 import GeminiWebCoreKit
 import SwiftUI
 
-private enum SettingsTab: String, CaseIterable, Identifiable {
-    case general
-    case access
-    case updates
-    case advanced
-
-    var id: String { rawValue }
-
-    func title(in lang: ResolvedStudioLanguage) -> String {
-        switch self {
-        case .general: return lang.text(zh: "通用", en: "General")
-        case .access: return lang.text(zh: "授权与凭据", en: "Auth & Access")
-        case .updates: return lang.text(zh: "更新与签名", en: "Updates")
-        case .advanced: return lang.text(zh: "高级", en: "Advanced")
-        }
-    }
-}
-
 struct SettingsView: View {
     @Bindable var store: AppStore
+    @Binding var selectedTab: SettingsTab
     var embeddedInShell: Bool = false
     @AppStorage("geminiStudioAppearance") private var appearanceRaw: String = GeminiAppearanceMode.system.rawValue
     @AppStorage("geminiStudioLanguage") private var languageRaw: String = AppLanguageMode.system.rawValue
-    @State private var selectedTab: SettingsTab = .general
     @State private var draftBaseURL: String = ""
     @State private var draftAPIKey: String = ""
     @State var copiedSigningCmd: Bool = false
@@ -48,13 +30,12 @@ struct SettingsView: View {
                     GeminiPageHeader(
                         title: lang.text(zh: "设置与授权", en: "Settings & Access")
                     )
+                    StudioSegmentedControl(
+                        options: SettingsTab.allCases,
+                        selection: $selectedTab,
+                        label: { $0.title(in: lang) }
+                    )
                 }
-
-                StudioSegmentedControl(
-                    options: SettingsTab.allCases,
-                    selection: $selectedTab,
-                    label: { $0.title(in: lang) }
-                )
 
                 switch selectedTab {
                 case .general:
@@ -68,8 +49,9 @@ struct SettingsView: View {
                     diagnosticsCard
                 }
             }
-            .frame(maxWidth: 920, alignment: .leading)
-            .padding(.horizontal, 28)
+            .frame(maxWidth: 960, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
             .padding(.top, 16)
             .padding(.bottom, 32)
         }
@@ -100,31 +82,15 @@ struct SettingsView: View {
                             .foregroundStyle(palette.textSecondary)
                     }
                     Spacer()
-                    HStack(spacing: 3) {
-                        ForEach(GeminiAppearanceMode.allCases) { mode in
-                            let active = appearanceMode == mode
-                            Button {
-                                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                                    appearanceRaw = mode.rawValue
-                                }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: mode.symbol)
-                                        .font(.system(size: 11.5))
-                                    Text(mode.label(in: lang))
-                                        .font(.system(size: 12, weight: active ? .medium : .regular))
-                                }
-                                .foregroundStyle(active ? palette.pillActiveText : palette.textSecondary)
-                                .padding(.horizontal, 11)
-                                .frame(height: 28)
-                                .background(active ? palette.pillActive : Color.clear, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(3)
-                    .background(palette.surfaceElevated, in: Capsule())
-                    .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.5))
+                    StudioSegmentedControl(
+                        options: GeminiAppearanceMode.allCases,
+                        selection: Binding(
+                            get: { appearanceMode },
+                            set: { appearanceRaw = $0.rawValue }
+                        ),
+                        label: { $0.label(in: lang) },
+                        compact: true
+                    )
                 }
                 .padding(.vertical, 10)
 
@@ -153,11 +119,11 @@ struct SettingsView: View {
                                 .foregroundStyle(palette.textTertiary)
                         }
                         .foregroundStyle(palette.textPrimary)
-                        .padding(.horizontal, 12)
-                        .frame(height: 30)
-                        .background(palette.surfaceElevated, in: Capsule())
-                        .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.6))
-                        .contentShape(Capsule())
+                        .padding(.horizontal, 11)
+                        .frame(height: 28)
+                        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(palette.glassStroke, lineWidth: 0.75))
+                        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                     }
                     .buttonStyle(.plain)
                     .fixedSize()
@@ -270,13 +236,7 @@ struct SettingsView: View {
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                         .frame(width: 96, alignment: .leading)
-                    TextField("http://127.0.0.1:18090", text: $draftBaseURL)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13.5, design: .monospaced))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(palette.surfaceElevated, in: Capsule())
-                        .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.6))
+                    StudioTextField(placeholder: "http://127.0.0.1:18090", text: $draftBaseURL, monospaced: true)
                     Button {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(draftBaseURL.trimmingCharacters(in: .whitespacesAndNewlines), forType: .string)
@@ -292,19 +252,13 @@ struct SettingsView: View {
                         .font(.system(size: 13.5, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                         .frame(width: 96, alignment: .leading)
-                    SecureField(
-                        lang.text(
+                    StudioSecureField(
+                        placeholder: lang.text(
                             zh: "可选（仅在配置 GEMINI_GATEWAY_API_KEY 时需要）",
                             en: "Optional (when GEMINI_GATEWAY_API_KEY is set)"
                         ),
                         text: $draftAPIKey
                     )
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13.5))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(palette.surfaceElevated, in: Capsule())
-                    .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.6))
                 }
                 HStack(spacing: 10) {
                     if !isDraftBaseURLValid {

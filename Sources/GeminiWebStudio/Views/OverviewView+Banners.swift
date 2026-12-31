@@ -55,12 +55,12 @@ extension OverviewView {
             .padding(.horizontal, 14)
             .frame(height: 48)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(palette.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(palette.warning.opacity(0.32), lineWidth: 0.75)
             )
         } else if let health = store.health,
                   !["ok", "ready"].contains(health.authStatus.lowercased()) {
@@ -104,12 +104,12 @@ extension OverviewView {
             .padding(.horizontal, 14)
             .frame(height: 48)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(palette.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(palette.warning.opacity(0.32), lineWidth: 0.75)
             )
         }
     }
@@ -167,12 +167,12 @@ extension OverviewView {
             .padding(.horizontal, 14)
             .frame(height: 48)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(palette.surface)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
             )
         }
     }

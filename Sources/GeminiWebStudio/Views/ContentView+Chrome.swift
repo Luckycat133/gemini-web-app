@@ -5,7 +5,7 @@ import SwiftUI
 extension ContentView {
     func sidebarView(palette: GeminiPalette, lang: ResolvedStudioLanguage) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Top bar inset aligned with macOS traffic lights (mirrors Gemini.app)
+            // Top bar inset aligned with macOS traffic lights (48pt height matching topBar)
             HStack {
                 Spacer()
                 Button {
@@ -14,28 +14,27 @@ extension ContentView {
                     }
                 } label: {
                     Image(systemName: "sidebar.leading")
-                        .font(.system(size: 14, weight: .regular))
+                        .font(.system(size: 13.5, weight: .regular))
                         .foregroundStyle(palette.textTertiary)
-                        .frame(width: 30, height: 30)
-                        .contentShape(Circle())
+                        .frame(width: 28, height: 28)
+                        .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help(lang.text(zh: "收起侧边栏", en: "Hide Sidebar"))
                 .accessibilityLabel(lang.text(zh: "收起侧边栏", en: "Hide Sidebar"))
             }
-            .padding(.top, 10)
             .padding(.trailing, 12)
-            .padding(.bottom, 10)
+            .frame(height: 48)
 
             // Native Gemini.app wordmark lockup
-            HStack(spacing: 10) {
-                GeminiSparkleView(size: 20)
+            HStack(spacing: 9) {
+                GeminiSparkleView(size: 18)
                 Text("Gemini Studio")
-                    .font(.system(size: 17.5, weight: .regular))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 16)
+            .padding(.bottom, 14)
 
             // Primary navigation group (top, no section header — matching Gemini.app)
             VStack(spacing: 3) {
@@ -113,13 +112,13 @@ extension ContentView {
                 selection = item
             }
         } label: {
-            HStack(spacing: 11) {
+            HStack(spacing: 9) {
                 Image(systemName: item.symbol)
-                    .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
+                    .font(.system(size: 13, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? palette.pillActiveText : palette.textSecondary)
-                    .frame(width: 20)
+                    .frame(width: 18)
                 Text(item.title(in: lang))
-                    .font(.system(size: 13.5, weight: isSelected ? .medium : .regular))
+                    .font(.system(size: 13, weight: isSelected ? .medium : .regular))
                     .foregroundStyle(isSelected ? palette.pillActiveText : palette.textPrimary)
                     .lineLimit(1)
                 Spacer()
@@ -127,10 +126,10 @@ extension ContentView {
                     let pending = (store.queue?.concurrency.active ?? 0) + (store.queue?.concurrency.queued ?? 0)
                     if pending > 0 {
                         Text("\(pending)")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: 10.5, weight: .medium))
                             .monospacedDigit()
-                            .padding(.horizontal, 7.5)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 1.5)
                             .background(palette.primaryFill, in: Capsule())
                             .foregroundStyle(palette.onPrimary)
                     }
@@ -139,10 +138,10 @@ extension ContentView {
                     let issuesOrRunning = (summary?.failed ?? 0) + (summary?.running ?? 0)
                     if issuesOrRunning > 0 {
                         Text("\(issuesOrRunning)")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: 10.5, weight: .medium))
                             .monospacedDigit()
-                            .padding(.horizontal, 7.5)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, 6.5)
+                            .padding(.vertical, 1.5)
                             .background(
                                 (summary?.failed ?? 0) > 0 ? palette.warning : palette.primaryFill,
                                 in: Capsule()
@@ -156,21 +155,21 @@ extension ContentView {
                     if approverEnabled {
                         Circle()
                             .fill(palette.positive)
-                            .frame(width: 6.5, height: 6.5)
+                            .frame(width: 6, height: 6)
                     }
                 } else if needsAccessAttention {
                     Circle()
                         .fill(palette.warning)
-                        .frame(width: 6.5, height: 6.5)
+                        .frame(width: 6, height: 6)
                 }
             }
-            .padding(.horizontal, 13)
-            .frame(height: 36)
+            .padding(.horizontal, 10)
+            .frame(height: 32)
             .background(
-                (isSelected ? palette.pillActive : (isHovered ? palette.surfaceChip.opacity(0.65) : Color.clear)),
-                in: Capsule()
+                (isSelected ? palette.pillActive : (isHovered ? palette.surfaceHover.opacity(0.65) : Color.clear)),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
-            .contentShape(Capsule())
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { hovering in
@@ -300,13 +299,15 @@ extension ContentView {
                     Task { await store.refreshMCPMonitor() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(palette.textSecondary)
-                        .frame(width: 28, height: 26)
-                        .background(palette.surfaceChip, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(GeminiIconCircleButtonStyle())
                 .help(lang.text(zh: "刷新 MCP 状态", en: "Refresh MCP"))
+            } else if selection == .settings {
+                StudioSegmentedControl(
+                    options: SettingsTab.allCases,
+                    selection: $settingsTab,
+                    label: { $0.title(in: lang) }
+                )
             }
 
             // Single clean interactive status popover pill (renders native SwiftUI dot + glass capsule)
@@ -376,8 +377,8 @@ extension ContentView {
                 .frame(minWidth: 210)
             }
         }
-        .padding(.horizontal, 28)
-        .frame(height: 50)
+        .padding(.horizontal, 24)
+        .frame(height: 48)
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(palette.dividerSubtle)

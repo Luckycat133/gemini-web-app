@@ -63,7 +63,8 @@ struct ModulesView: View {
                     moduleCard(status)
                 }
             }
-            .frame(maxWidth: 860, alignment: .leading)
+            .frame(maxWidth: 960, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 28)
             .padding(.top, (scope != nil || embeddedInWorkspace) ? 4 : 8)
             .padding(.bottom, 32)
@@ -266,12 +267,11 @@ struct ModulesView: View {
             }
 
             HStack(spacing: 8) {
-                TextField(
-                    lang.text(zh: "自定义配置路径（如 ~/.path/to/mcp.json）", en: "Custom config path (e.g. ~/.path/to/mcp.json)"),
-                    text: $customMCPPath
+                StudioTextField(
+                    placeholder: lang.text(zh: "自定义配置路径（如 ~/.path/to/mcp.json）", en: "Custom config path (e.g. ~/.path/to/mcp.json)"),
+                    text: $customMCPPath,
+                    monospaced: true
                 )
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12, design: .monospaced))
                 .disabled(isBusy)
 
                 Button(lang.text(zh: "写入", en: "Write")) {

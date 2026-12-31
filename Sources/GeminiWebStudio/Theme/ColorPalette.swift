@@ -40,53 +40,53 @@ struct GeminiPalette {
 
     private var dark: Bool { scheme == .dark }
 
-    /// Main content canvas: soft cool off-white `#F4F5F7` (Light) and obsidian `#0F1012` (Dark).
+    /// Main content canvas: cool off-white `#F5F6F8` (Light) and obsidian `#101216` (Dark).
     var canvas: Color {
-        dark ? Color(red: 0.059, green: 0.063, blue: 0.071) : Color(red: 0.957, green: 0.961, blue: 0.969)
+        dark ? Color(red: 0.063, green: 0.071, blue: 0.086) : Color(red: 0.961, green: 0.965, blue: 0.973)
     }
 
-    /// Left navigation rail: cooler mist `#ECEEF2` (Light), charcoal `#15171B` (Dark).
+    /// Left navigation rail: cooler mist `#ECEEF2` (Light), obsidian rail `#121419` (Dark).
     var sidebar: Color {
-        dark ? Color(red: 0.082, green: 0.090, blue: 0.106) : Color(red: 0.925, green: 0.933, blue: 0.949)
+        dark ? Color(red: 0.071, green: 0.078, blue: 0.098) : Color(red: 0.925, green: 0.933, blue: 0.949)
     }
 
-    /// Primary surface container: crisp pure `#FFFFFF` (Light), elevated `#1A1C21` (Dark).
+    /// Primary surface container: pure `#FFFFFF` (Light), elevated `#171920` (Dark).
     var surface: Color {
-        dark ? Color(red: 0.102, green: 0.110, blue: 0.129) : Color.white
+        dark ? Color(red: 0.090, green: 0.098, blue: 0.125) : Color.white
     }
 
     /// Hero floating Liquid Glass pill surface matching Gemini.app's prompt capsule.
     var surfaceHero: Color {
-        dark ? Color(red: 0.133, green: 0.145, blue: 0.173).opacity(0.88) : Color.white.opacity(0.92)
+        dark ? Color(red: 0.118, green: 0.129, blue: 0.169).opacity(0.90) : Color.white.opacity(0.94)
     }
 
     /// Subtle translucent hairline rim around glass cards & floating pills.
     var glassStroke: Color {
-        dark ? Color.white.opacity(0.09) : Color.black.opacity(0.08)
+        dark ? Color.white.opacity(0.08) : Color.black.opacity(0.075)
     }
 
-    /// Secondary chip & control pill fill: `#EAECEF` (Light), translucent glass `white@0.08` (Dark).
+    /// Secondary chip & control pill fill: `#F2F4F7` (Light), subtle hover `white@0.08` (Dark).
     var surfaceChip: Color {
-        dark ? Color.white.opacity(0.08) : Color(red: 0.918, green: 0.925, blue: 0.937)
+        dark ? Color.white.opacity(0.08) : Color(red: 0.949, green: 0.957, blue: 0.969)
     }
 
-    /// Nested row surface inside cards: `#F6F7F9` (Light), `#22252C` (Dark).
+    /// Recessed well / nested row surface inside cards: `#F2F4F7` (Light), `#1E212B` (Dark).
     var surfaceElevated: Color {
-        dark ? Color(red: 0.133, green: 0.145, blue: 0.173) : Color(red: 0.965, green: 0.969, blue: 0.976)
+        dark ? Color(red: 0.118, green: 0.129, blue: 0.169) : Color(red: 0.949, green: 0.957, blue: 0.969)
     }
 
     /// Hover fill for interactive pills and rows.
     var surfaceHover: Color {
-        dark ? Color.white.opacity(0.14) : Color(red: 0.886, green: 0.898, blue: 0.925)
+        dark ? Color.white.opacity(0.12) : Color(red: 0.898, green: 0.910, blue: 0.933)
     }
 
-    /// Active rail item capsule fill: `#DFE4EE` (Light), `white@0.11` (Dark).
+    /// Active rail item fill: subtle royal blue tint.
     var pillActive: Color {
-        dark ? Color.white.opacity(0.11) : Color(red: 0.875, green: 0.894, blue: 0.933)
+        dark ? Color(red: 0.231, green: 0.510, blue: 0.965).opacity(0.18) : Color(red: 0.145, green: 0.388, blue: 0.922).opacity(0.12)
     }
 
     var pillActiveText: Color {
-        dark ? Color(red: 0.945, green: 0.953, blue: 0.969) : Color(red: 0.067, green: 0.094, blue: 0.153)
+        dark ? Color(red: 0.576, green: 0.773, blue: 0.996) : Color(red: 0.145, green: 0.388, blue: 0.922)
     }
 
     /// Deep midnight-indigo ambient glow matching real `/Applications/Gemini.app` dark canvas.
@@ -99,7 +99,7 @@ struct GeminiPalette {
     }
 
     var dividerSubtle: Color {
-        dark ? Color.white.opacity(0.08) : Color.black.opacity(0.08)
+        dark ? Color.white.opacity(0.08) : Color.black.opacity(0.075)
     }
 
     // WCAG AA/AAA typography inks
@@ -119,17 +119,17 @@ struct GeminiPalette {
         dark ? Color(red: 0.490, green: 0.506, blue: 0.541) : Color(red: 0.420, green: 0.447, blue: 0.502)
     }
 
-    // Near-black ink primary fill in Light Mode; crisp slate-white in Dark Mode
+    // Refined royal blue primary fill (#3B82F6 dark / #2563EB light)
     var primaryFill: Color {
-        dark ? Color(red: 0.910, green: 0.925, blue: 0.961) : Color(red: 0.067, green: 0.094, blue: 0.153)
+        dark ? Color(red: 0.231, green: 0.510, blue: 0.965) : Color(red: 0.145, green: 0.388, blue: 0.922)
     }
 
     var onPrimary: Color {
-        dark ? Color(red: 0.059, green: 0.082, blue: 0.118) : Color.white
+        Color.white
     }
 
     var blue: Color {
-        dark ? Color(red: 0.478, green: 0.702, blue: 0.992) : Color(red: 0.145, green: 0.388, blue: 0.878)
+        dark ? Color(red: 0.231, green: 0.510, blue: 0.965) : Color(red: 0.145, green: 0.388, blue: 0.922)
     }
 
     var indigo: Color {
@@ -162,6 +162,32 @@ struct GeminiPalette {
 
     var pillShadowColor: Color {
         dark ? Color.black.opacity(0.38) : Color.black.opacity(0.06)
+    }
+
+    var cardBorderGradient: LinearGradient {
+        if dark {
+            return LinearGradient(
+                colors: [Color.white.opacity(0.13), Color.white.opacity(0.04)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        } else {
+            return LinearGradient(
+                colors: [Color.black.opacity(0.075), Color.black.opacity(0.075)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+    }
+
+    func tintFill(for tone: StatusTone) -> Color {
+        let base = tone.color(in: self)
+        switch tone {
+        case .neutral:
+            return dark ? Color.white.opacity(0.06) : Color.black.opacity(0.045)
+        default:
+            return base.opacity(dark ? 0.16 : 0.11)
+        }
     }
 }
 

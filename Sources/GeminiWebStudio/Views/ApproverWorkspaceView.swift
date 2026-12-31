@@ -50,8 +50,9 @@ struct ApproverWorkspaceView: View {
 
                 rulesAndPolicyCard(palette: palette)
             }
-            .frame(maxWidth: 920, alignment: .leading)
-            .padding(.horizontal, 28)
+            .frame(maxWidth: 960, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
             .padding(.top, 14)
             .padding(.bottom, 28)
         }
@@ -72,33 +73,34 @@ struct ApproverWorkspaceView: View {
             subtitle: lang.text(zh: "后台监听 Gemini.app 确认弹窗", en: "Watches Gemini.app confirmation prompts"),
             fillHeight: true,
             trailing: {
-                StatusBadge(text: badgeText(mod.state), tone: badgeTone(mod.state))
+                HStack(spacing: 8) {
+                    macApproverHeaderActions(mod: mod, palette: palette)
+                    StatusBadge(text: badgeText(mod.state), tone: badgeTone(mod.state))
+                }
             }
         ) {
-            VStack(alignment: .leading, spacing: 12) {
-                macApproverActionsRow(mod: mod, palette: palette)
-
-                Divider().overlay(palette.dividerSubtle)
-
-                VStack(alignment: .leading, spacing: 9) {
-                    Toggle(
-                        lang.text(zh: "优先持久允许", en: "Prefer Persistent Allow"),
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(spacing: 0) {
+                    StudioToggleRow(
+                        title: lang.text(zh: "优先持久允许", en: "Prefer Persistent Allow"),
                         isOn: $draftConfig.preferPersistentAllow
                     )
-                    Toggle(
-                        lang.text(zh: "跨语言结构化识别（Esc / ⌘↩）", en: "Cross-Language Structured Match (Esc / ⌘↩)"),
+                    Divider().overlay(palette.dividerSubtle)
+                    StudioToggleRow(
+                        title: lang.text(zh: "跨语言结构化识别（Esc / ⌘↩）", en: "Cross-Language Structured Match (Esc / ⌘↩)"),
                         isOn: $draftConfig.approveAllButtons
                     )
-                    Toggle(
-                        lang.text(zh: "跳过提问与选择卡片", en: "Skip Clarification Cards"),
+                    Divider().overlay(palette.dividerSubtle)
+                    StudioToggleRow(
+                        title: lang.text(zh: "跳过提问与选择卡片", en: "Skip Clarification Cards"),
                         isOn: $draftConfig.skipQuestions
                     )
-                    Toggle(
-                        lang.text(zh: "后台点击后恢复原标签页", en: "Restore Original Tab"),
+                    Divider().overlay(palette.dividerSubtle)
+                    StudioToggleRow(
+                        title: lang.text(zh: "后台点击后恢复原标签页", en: "Restore Original Tab"),
                         isOn: $draftConfig.restoreTab
                     )
                 }
-                .font(.system(size: 13))
 
                 Spacer(minLength: 2)
 
@@ -151,41 +153,35 @@ struct ApproverWorkspaceView: View {
     }
 
     @ViewBuilder
-    private func macApproverActionsRow(mod: ModuleStatus, palette: GeminiPalette) -> some View {
-        HStack(spacing: 8) {
+    private func macApproverHeaderActions(mod: ModuleStatus, palette: GeminiPalette) -> some View {
+        HStack(spacing: 6) {
             if isMutatingApprove {
                 ProgressView().controlSize(.small)
-                Text(lang.text(zh: "正在执行…", en: "Applying…"))
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(palette.textSecondary)
             } else if !mod.binaryInstalled {
-                Button {
+                Button(lang.text(zh: "安装 CLI", en: "Install CLI")) {
                     Task { await store.installModuleCLI(.approve) }
-                } label: {
-                    Label(lang.text(zh: "安装 CLI", en: "Install CLI"), systemImage: "arrow.down.circle")
                 }
-                .buttonStyle(.geminiPrimary)
+                .buttonStyle(.geminiPrimaryCompact)
             } else if !mod.serviceInstalled {
                 Button(lang.text(zh: "安装服务", en: "Install Service")) {
                     Task { await store.performModuleAction(.approve, action: .install) }
                 }
-                .buttonStyle(.geminiPrimary)
+                .buttonStyle(.geminiPrimaryCompact)
             } else if mod.state == .running {
                 Button(lang.text(zh: "重启", en: "Restart")) {
                     Task { await store.performModuleAction(.approve, action: .restart) }
                 }
-                .buttonStyle(.geminiPrimary)
+                .buttonStyle(.geminiTonalCompact)
                 Button(lang.text(zh: "停止", en: "Stop")) {
                     Task { await store.performModuleAction(.approve, action: .stop) }
                 }
-                .buttonStyle(.geminiTonal)
+                .buttonStyle(.geminiTonalCompact)
             } else {
                 Button(lang.text(zh: "启动", en: "Start")) {
                     Task { await store.performModuleAction(.approve, action: .start) }
                 }
-                .buttonStyle(.geminiPrimary)
+                .buttonStyle(.geminiPrimaryCompact)
             }
-            Spacer(minLength: 0)
         }
     }
 
@@ -246,9 +242,9 @@ struct ApproverWorkspaceView: View {
 
                 Divider().overlay(palette.dividerSubtle)
 
-                VStack(alignment: .leading, spacing: 9) {
-                    Toggle(
-                        lang.text(zh: "启用网页任务自动批准", en: "Enable Web Task Auto-Approval"),
+                VStack(spacing: 0) {
+                    StudioToggleRow(
+                        title: lang.text(zh: "启用网页任务自动批准", en: "Enable Web Task Auto-Approval"),
                         isOn: Binding(
                             get: { enabled },
                             set: { newValue in
@@ -258,12 +254,12 @@ struct ApproverWorkspaceView: View {
                                     )
                                 }
                             }
-                        )
+                        ),
+                        disabled: !isOnline || store.isSavingConfig
                     )
-                    .disabled(!isOnline || store.isSavingConfig)
-
-                    Toggle(
-                        lang.text(zh: "优先“在此对话中允许”", en: "Prefer \"Allow in this conversation\""),
+                    Divider().overlay(palette.dividerSubtle)
+                    StudioToggleRow(
+                        title: lang.text(zh: "优先“在此对话中允许”", en: "Prefer \"Allow in this conversation\""),
                         isOn: Binding(
                             get: { preferConv },
                             set: { newValue in
@@ -273,11 +269,10 @@ struct ApproverWorkspaceView: View {
                                     )
                                 }
                             }
-                        )
+                        ),
+                        disabled: !isOnline || store.isSavingConfig
                     )
-                    .disabled(!isOnline || store.isSavingConfig)
                 }
-                .font(.system(size: 13))
 
                 Spacer(minLength: 2)
 
@@ -319,10 +314,10 @@ struct ApproverWorkspaceView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(palette.glassStroke.opacity(0.6), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.glassStroke.opacity(0.6), lineWidth: 0.75)
         )
     }
 
@@ -342,6 +337,29 @@ struct ApproverWorkspaceView: View {
     }
 
     // MARK: - Bottom Rules & Policy Card
+
+    private enum ApproverBackendOption: String, CaseIterable, Identifiable {
+        case auto
+        case native
+        case cuaDriver = "cua-driver"
+
+        var id: String { rawValue }
+
+        func label(in lang: ResolvedStudioLanguage) -> String {
+            switch self {
+            case .auto: return lang.text(zh: "自动", en: "Auto")
+            case .native: return lang.text(zh: "原生 AX", en: "Native AX")
+            case .cuaDriver: return "cua-driver"
+            }
+        }
+    }
+
+    private var backendBinding: Binding<ApproverBackendOption> {
+        Binding(
+            get: { ApproverBackendOption(rawValue: draftConfig.backend) ?? .auto },
+            set: { draftConfig.backend = $0.rawValue }
+        )
+    }
 
     private func rulesAndPolicyCard(palette: GeminiPalette) -> some View {
         SectionCard(
@@ -365,44 +383,40 @@ struct ApproverWorkspaceView: View {
                         Text(lang.text(zh: "辅助功能后端", en: "Backend"))
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
-                        Picker("", selection: $draftConfig.backend) {
-                            Text(lang.text(zh: "自动", en: "Auto")).tag("auto")
-                            Text(lang.text(zh: "原生 AX", en: "Native AX")).tag("native")
-                            Text("cua-driver").tag("cua-driver")
-                        }
-                        .labelsHidden()
-                        .frame(width: 120)
+                        StudioSegmentedControl(
+                            options: ApproverBackendOption.allCases,
+                            selection: backendBinding,
+                            label: { $0.label(in: lang) },
+                            compact: true
+                        )
                     }
 
                     HStack(spacing: 8) {
                         Text(lang.text(zh: "轮询间隔", en: "Poll Interval"))
                             .font(.system(size: 12.5, weight: .medium))
                             .foregroundStyle(palette.textSecondary)
-                        Slider(value: $draftConfig.interval, in: 1.0...15.0, step: 0.5)
-                            .tint(palette.blue)
-                            .frame(width: 150)
-                        Text(String(format: "%.1fs", draftConfig.interval))
-                            .font(.system(size: 12, design: .monospaced))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.textPrimary)
-                            .frame(width: 40, alignment: .trailing)
+                        StudioStepperControl(
+                            value: $draftConfig.interval,
+                            range: 1.0...15.0,
+                            step: 0.5,
+                            format: { String(format: "%.1fs", $0) }
+                        )
                     }
 
                     Spacer(minLength: 0)
                 }
 
-                HStack(spacing: 20) {
-                    Toggle(
-                        lang.text(zh: "允许删除类分组卡片", en: "Allow Delete-Labeled Groups"),
+                VStack(spacing: 0) {
+                    StudioToggleRow(
+                        title: lang.text(zh: "允许删除类分组卡片", en: "Allow Delete-Labeled Groups"),
                         isOn: $draftConfig.allowDeleteGroup
                     )
-                    Toggle(
-                        lang.text(zh: "要求绑定本机上下文", en: "Require Local Context"),
+                    Divider().overlay(palette.dividerSubtle)
+                    StudioToggleRow(
+                        title: lang.text(zh: "要求绑定本机上下文", en: "Require Local Context"),
                         isOn: $draftConfig.requireLocalContext
                     )
-                    Spacer(minLength: 0)
                 }
-                .font(.system(size: 13))
 
                 LazyVGrid(
                     columns: [
@@ -494,9 +508,7 @@ struct ApproverWorkspaceView: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(showWarningDot ? palette.warning : palette.textSecondary)
             }
-            TextField(placeholder, text: text)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(size: 12, design: .monospaced))
+            StudioTextField(placeholder: placeholder, text: text, monospaced: true)
         }
     }
 

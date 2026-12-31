@@ -75,36 +75,13 @@ struct RequestsView: View {
             .padding(.top, 8)
             }
 
+            let sourceRows = isPaused ? frozenRequests : store.recentRequests
+            let errorCount = sourceRows.filter { $0.status.lowercased() != "ok" }.count
+
             HStack(spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(palette.textTertiary)
-                    TextField(
-                        lang.text(zh: "搜索端点、模型或错误码…", en: "Search endpoint, model, or error…"),
-                        text: $searchText
-                    )
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 13))
-                    .foregroundStyle(palette.textPrimary)
-                    if !searchText.isEmpty {
-                        Button {
-                            searchText = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 12.5))
-                                .foregroundStyle(palette.textTertiary)
-                        }
-                        .buttonStyle(.plain)
-                        .help(lang.text(zh: "清除搜索内容", en: "Clear search"))
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
-                .background(palette.surfaceElevated, in: Capsule())
-                .overlay(
-                    Capsule()
-                        .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                StudioSearchField(
+                    placeholder: lang.text(zh: "搜索端点、模型或错误码…", en: "Search endpoint, model, or error…"),
+                    text: $searchText
                 )
 
                 geminiMenuPill(
@@ -124,32 +101,63 @@ struct RequestsView: View {
                     Button(lang.text(zh: "成功", en: "OK")) { statusFilter = "ok" }
                     Button(lang.text(zh: "错误", en: "Error")) { statusFilter = "error" }
                 }
+
+                if embedded {
+                    if errorCount > 0 {
+                        Button {
+                            statusFilter = (statusFilter == "error") ? "all" : "error"
+                        } label: {
+                            Label(
+                                lang.text(zh: "\(errorCount) 条错误", en: "\(errorCount) errors"),
+                                systemImage: "exclamationmark.triangle.fill"
+                            )
+                        }
+                        .buttonStyle(statusFilter == "error" ? .geminiPrimaryCompact : .geminiTonalCompact)
+                    }
+
+                    Button {
+                        if isPaused {
+                            isPaused = false
+                        } else {
+                            frozenRequests = store.recentRequests
+                            isPaused = true
+                        }
+                    } label: {
+                        Label(
+                            isPaused
+                                ? lang.text(zh: "恢复实时", en: "Resume Live")
+                                : lang.text(zh: "暂停", en: "Pause"),
+                            systemImage: isPaused ? "play.fill" : "pause.fill"
+                        )
+                    }
+                    .buttonStyle(isPaused ? .geminiPrimaryCompact : .geminiTonalCompact)
+                }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(palette.surface)
-                    .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 3)
+                    .shadow(color: palette.cardShadowColor, radius: 8, x: 0, y: 2)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
             )
             .padding(.horizontal, 28)
 
             structuredRequestsList(palette: palette)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(palette.surface)
-                        .shadow(color: palette.cardShadowColor, radius: 16, x: 0, y: 4)
+                        .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 3)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
                 )
                 .padding(.horizontal, 28)
                 .padding(.bottom, 28)
@@ -173,11 +181,14 @@ struct RequestsView: View {
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(palette.textTertiary)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 11)
             .padding(.vertical, 6)
-            .background(palette.surfaceChip, in: Capsule())
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(palette.surfaceChip)
+            )
             .overlay(
-                Capsule()
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
                     .strokeBorder(palette.glassStroke, lineWidth: 0.5)
             )
         }

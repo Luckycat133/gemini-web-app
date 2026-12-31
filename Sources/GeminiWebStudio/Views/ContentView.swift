@@ -81,11 +81,30 @@ enum MCPTab: String, CaseIterable, Identifiable {
     }
 }
 
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case general
+    case access
+    case updates
+    case advanced
+
+    var id: String { rawValue }
+
+    func title(in lang: ResolvedStudioLanguage) -> String {
+        switch self {
+        case .general: return lang.text(zh: "通用", en: "General")
+        case .access: return lang.text(zh: "授权与凭据", en: "Auth & Access")
+        case .updates: return lang.text(zh: "更新与签名", en: "Updates")
+        case .advanced: return lang.text(zh: "高级", en: "Advanced")
+        }
+    }
+}
+
 struct ContentView: View {
     @Bindable var store: AppStore
     @State var selection: SidebarDestination = .overview
     @State var gatewayTab: GatewayTab = .queue
     @State var mcpTab: MCPTab = .monitor
+    @State var settingsTab: SettingsTab = .general
     @State var sidebarVisible: Bool = true
     @State var hoveredNav: SidebarDestination?
     @State var showStatusPopover: Bool = false
@@ -116,8 +135,11 @@ struct ContentView: View {
         HStack(spacing: 0) {
             if sidebarVisible {
                 sidebarView(palette: palette, lang: lang)
-                    .frame(width: 224)
-                    .background(palette.sidebar)
+                    .frame(width: 210)
+                    .background {
+                        VisualEffectBackground(material: .sidebar, blendingMode: .behindWindow)
+                        palette.sidebar.opacity(effectiveScheme == .dark ? 0.72 : 0.65)
+                    }
                     .overlay(alignment: .trailing) {
                         Rectangle()
                             .fill(palette.dividerSubtle)
@@ -128,6 +150,18 @@ struct ContentView: View {
 
             ZStack(alignment: .top) {
                 palette.canvas.ignoresSafeArea()
+
+                if effectiveScheme == .dark {
+                    RadialGradient(
+                        colors: [palette.blue.opacity(0.06), Color.clear],
+                        center: .top,
+                        startRadius: 0,
+                        endRadius: 420
+                    )
+                    .frame(height: 260)
+                    .allowsHitTesting(false)
+                    .ignoresSafeArea()
+                }
 
                 VStack(spacing: 0) {
                     topBar(palette: palette, lang: lang)
@@ -210,7 +244,7 @@ struct ContentView: View {
         case .approver:
             approverView(lang: resolvedLang)
         case .settings:
-            SettingsView(store: store, embeddedInShell: true)
+            SettingsView(store: store, selectedTab: $settingsTab, embeddedInShell: true)
         }
     }
 

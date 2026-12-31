@@ -96,7 +96,7 @@ extension ConnectView {
                                         .font(.system(size: 11.5))
                                         .foregroundStyle(palette.textSecondary)
                                         .frame(width: 28, height: 26)
-                                        .background(palette.surfaceChip, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                        .background(palette.surfaceChip, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
                                 .help(lang.text(zh: "移除配置", en: "Remove"))
@@ -212,9 +212,18 @@ extension ConnectView {
                         .textSelection(.enabled)
                 }
                 .padding(10)
-                .background(palette.surfaceChip.opacity(0.65), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(palette.glassStroke, lineWidth: 0.75)
+                )
             }
         }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(palette.surfaceHover.opacity(0.35))
+        )
     }
 
     func genericClientCard(palette: GeminiPalette) -> some View {
@@ -252,7 +261,11 @@ extension ConnectView {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
                     .padding(10)
-                    .background(palette.surfaceChip.opacity(0.65), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(palette.glassStroke, lineWidth: 0.75)
+                    )
             }
         }
     }
@@ -287,7 +300,13 @@ extension ConnectView {
             .buttonStyle(.plain)
             .help(lang.text(zh: "复制", en: "Copy"))
         }
-        .padding(.vertical, 3)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.glassStroke, lineWidth: 0.75)
+        )
     }
 
     func copyToClipboard(_ text: String, key: String) {

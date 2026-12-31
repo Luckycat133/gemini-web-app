@@ -26,10 +26,12 @@ struct GeminiPillButtonStyle: ButtonStyle {
 
         var body: some View {
             let palette = GeminiPalette(scheme: colorScheme)
+            let cornerRadius: CGFloat = compact ? 7 : 8
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             let bg: Color = {
                 switch kind {
                 case .primary:
-                    return palette.primaryFill.opacity(configuration.isPressed ? 0.80 : (isHovered ? 0.90 : 1.0))
+                    return palette.primaryFill.opacity(configuration.isPressed ? 0.82 : (isHovered ? 0.92 : 1.0))
                 case .tonal:
                     return (configuration.isPressed || isHovered) ? palette.surfaceHover : palette.surfaceChip
                 case .ghost:
@@ -48,17 +50,27 @@ struct GeminiPillButtonStyle: ButtonStyle {
             }()
 
             configuration.label
-                .font(.system(size: compact ? 12.5 : 13.5, weight: .medium))
+                .font(.system(size: compact ? 12 : 13, weight: .medium))
                 .foregroundStyle(fg)
-                .padding(.horizontal, compact ? 13 : 17)
-                .padding(.vertical, compact ? 6.5 : 9)
-                .background(bg, in: Capsule())
-                .overlay(
-                    Capsule()
-                        .strokeBorder(
-                            kind == .tonal ? palette.glassStroke : Color.clear,
-                            lineWidth: 0.5
+                .padding(.horizontal, compact ? 11 : 14)
+                .padding(.vertical, compact ? 5.5 : 7)
+                .background {
+                    shape.fill(bg)
+                    if kind == .primary {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.18), Color.clear],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
                         )
+                    }
+                }
+                .overlay(
+                    shape.strokeBorder(
+                        kind == .tonal ? palette.glassStroke : (kind == .primary ? Color.white.opacity(0.12) : Color.clear),
+                        lineWidth: 0.75
+                    )
                 )
                 .opacity(isEnabled ? 1.0 : 0.42)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
@@ -91,17 +103,18 @@ struct GeminiIconCircleButtonStyle: ButtonStyle {
 
         var body: some View {
             let palette = GeminiPalette(scheme: colorScheme)
+            let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
             configuration.label
-                .font(.system(size: 13.5, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(isHovered ? palette.textPrimary : palette.textSecondary)
-                .frame(width: 34, height: 34)
+                .frame(width: 28, height: 28)
                 .background(
                     (configuration.isPressed || isHovered) ? palette.surfaceHover : palette.surfaceChip,
-                    in: Circle()
+                    in: shape
                 )
-                .overlay(Circle().strokeBorder(palette.glassStroke, lineWidth: 0.5))
+                .overlay(shape.strokeBorder(palette.glassStroke, lineWidth: 0.75))
                 .opacity(isEnabled ? 1.0 : 0.42)
-                .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
+                .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
                 .animation(.spring(response: 0.22, dampingFraction: 0.82), value: configuration.isPressed)
                 .animation(.easeOut(duration: 0.14), value: isHovered)
                 .onHover { hovering in isHovered = hovering }

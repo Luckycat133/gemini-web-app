@@ -84,50 +84,50 @@ extension ModulesView {
                         Text(lang.text(zh: "禁止自动批准黑名单（含这些标签绝不批准）", en: "Deny Blacklist (never approve matching labels)"))
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(palette.warning)
-                        TextField(
-                            lang.text(zh: "删除仓库, force push, 清空", en: "delete repo, force push, wipe"),
-                            text: $draftDenyText
+                        StudioTextField(
+                            placeholder: lang.text(zh: "删除仓库, force push, 清空", en: "delete repo, force push, wipe"),
+                            text: $draftDenyText,
+                            monospaced: true
                         )
-                        .font(.system(size: 12, design: .monospaced))
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(lang.text(zh: "忽略按钮标签", en: "Ignore Button Labels"))
                             .font(.system(size: 12, weight: .medium))
-                        TextField(
-                            lang.text(zh: "了解详情, 展开", en: "learn more, expand"),
-                            text: $draftIgnoreText
+                        StudioTextField(
+                            placeholder: lang.text(zh: "了解详情, 展开", en: "learn more, expand"),
+                            text: $draftIgnoreText,
+                            monospaced: true
                         )
-                        .font(.system(size: 12, design: .monospaced))
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(lang.text(zh: "自定义允许按钮", en: "Custom Allow Labels"))
                             .font(.system(size: 12, weight: .medium))
-                        TextField(
-                            lang.text(zh: "额外允许词（逗号分隔）", en: "Extra allow labels (comma-separated)"),
-                            text: $draftExtraAllowText
+                        StudioTextField(
+                            placeholder: lang.text(zh: "额外允许词（逗号分隔）", en: "Extra allow labels (comma-separated)"),
+                            text: $draftExtraAllowText,
+                            monospaced: true
                         )
-                        .font(.system(size: 12, design: .monospaced))
                     }
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(lang.text(zh: "自定义始终允许按钮", en: "Custom Always-Allow Labels"))
                             .font(.system(size: 12, weight: .medium))
-                        TextField(
-                            lang.text(zh: "额外始终允许词（逗号分隔）", en: "Extra always-allow labels (comma-separated)"),
-                            text: $draftExtraAlwaysAllowText
+                        StudioTextField(
+                            placeholder: lang.text(zh: "额外始终允许词（逗号分隔）", en: "Extra always-allow labels (comma-separated)"),
+                            text: $draftExtraAlwaysAllowText,
+                            monospaced: true
                         )
-                        .font(.system(size: 12, design: .monospaced))
                     }
                 }
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
             )
 
             HStack {
@@ -177,10 +177,10 @@ extension ModulesView {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
             }
-            .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
             )
 
             HStack {

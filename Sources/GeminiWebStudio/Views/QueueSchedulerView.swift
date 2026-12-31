@@ -28,7 +28,8 @@ struct QueueSchedulerView: View {
                 liveQueueCard
                 schedulerConfigCard
             }
-            .frame(maxWidth: 920, alignment: .leading)
+            .frame(maxWidth: 960, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 28)
             .padding(.top, 14)
             .padding(.bottom, 28)
@@ -109,23 +110,15 @@ struct QueueSchedulerView: View {
                             .font(.system(size: 13.5, weight: .medium))
                             .foregroundStyle(palette.textPrimary)
                         Spacer()
-                        Text("\(draftMaxConcurrency)")
-                            .font(.system(size: 18, weight: .light))
-                            .monospacedDigit()
-                            .foregroundStyle(palette.textPrimary)
-                    }
-                    HStack(spacing: 12) {
-                        Slider(
+                        StudioStepperControl(
                             value: Binding(
                                 get: { Double(draftMaxConcurrency) },
                                 set: { draftMaxConcurrency = Int($0.rounded()) }
                             ),
-                            in: 1...16,
-                            step: 1
+                            range: 1...16,
+                            step: 1,
+                            format: { String(format: "%d", Int($0.rounded())) }
                         )
-                        .tint(palette.blue)
-                        Stepper("", value: $draftMaxConcurrency, in: 1...16)
-                            .labelsHidden()
                     }
                     Text(concurrencyLaneHelperText)
                     .font(.system(size: 12))
@@ -136,17 +129,25 @@ struct QueueSchedulerView: View {
                 Divider().overlay(palette.dividerSubtle)
 
                 VStack(alignment: .leading, spacing: 8) {
-                    Toggle(lang.text(zh: "无界 FIFO 队列", en: "Unbounded FIFO Queue"), isOn: $draftUnboundedQueue)
-                        .font(.system(size: 13.5, weight: .medium))
-                        .foregroundStyle(palette.textPrimary)
+                    StudioToggleRow(
+                        title: lang.text(zh: "无界 FIFO 队列", en: "Unbounded FIFO Queue"),
+                        isOn: $draftUnboundedQueue
+                    )
                     if !draftUnboundedQueue {
                         HStack {
                             Text(lang.text(zh: "最大队列长度", en: "Max Queue Size"))
                                 .font(.system(size: 12.5))
                                 .foregroundStyle(palette.textSecondary)
                             Spacer()
-                            Stepper("\(draftMaxQueue)", value: $draftMaxQueue, in: 0...1000, step: 5)
-                                .monospacedDigit()
+                            StudioStepperControl(
+                                value: Binding(
+                                    get: { Double(draftMaxQueue) },
+                                    set: { draftMaxQueue = Int($0.rounded()) }
+                                ),
+                                range: 0...1000,
+                                step: 5,
+                                format: { String(format: "%d", Int($0.rounded())) }
+                            )
                         }
                     } else {
                         Text(
@@ -169,19 +170,8 @@ struct QueueSchedulerView: View {
                             Text(lang.text(zh: "排队超时（秒）", en: "Queue Timeout (s)"))
                                 .font(.system(size: 13.5, weight: .medium))
                                 .foregroundStyle(palette.textSecondary)
-                            TextField("0", text: $draftTimeoutText)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 13.5, design: .monospaced))
-                                .foregroundStyle(palette.textPrimary)
-                                .monospacedDigit()
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .frame(width: 78)
-                                .background(palette.surfaceElevated, in: Capsule())
-                                .overlay(
-                                    Capsule()
-                                        .strokeBorder(palette.glassStroke, lineWidth: 0.5)
-                                )
+                            StudioTextField(placeholder: "0", text: $draftTimeoutText, monospaced: true)
+                                .frame(width: 96)
                             Text(lang.text(zh: "0 = 不限等待时间", en: "0 = unlimited wait"))
                                 .font(.system(size: 12))
                                 .foregroundStyle(palette.textTertiary)
@@ -323,7 +313,16 @@ struct QueueSchedulerView: View {
                     .monospacedDigit()
             }
         }
+        .padding(.horizontal, 12)
         .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(palette.surfaceElevated)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.glassStroke, lineWidth: 0.75)
+        )
     }
 
     private var concurrencyLaneHelperText: String {

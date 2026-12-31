@@ -60,7 +60,8 @@ struct OverviewView: View {
                 modelBreakdownCard(palette: palette)
                 servicesSummaryRow(palette: palette)
             }
-            .frame(maxWidth: 920, alignment: .leading)
+            .frame(maxWidth: 960, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 28)
             .padding(.top, 16)
             .padding(.bottom, 28)
@@ -106,6 +107,13 @@ struct OverviewView: View {
                 .buttonStyle(.plain)
                 .help(copiedEndpoint ? lang.text(zh: "已复制", en: "Copied") : lang.text(zh: "复制地址", en: "Copy URL"))
             }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+            )
 
             Spacer()
 
@@ -125,12 +133,12 @@ struct OverviewView: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 11)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(palette.surface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
         )
     }
 
@@ -180,7 +188,7 @@ struct OverviewView: View {
                                     ProportionalBar(
                                         fraction: remPct / 100.0,
                                         fill: remPct < 15 ? palette.warning : palette.blue,
-                                        height: 4
+                                        height: 5
                                     )
                                 }
                             }
@@ -216,16 +224,23 @@ struct OverviewView: View {
     }
 
     private func loadMetricCell(label: String, value: String, palette: GeminiPalette) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(label)
                 .font(.system(size: 11.5))
                 .foregroundStyle(palette.textTertiary)
             Text(value)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(palette.textPrimary)
         }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+        )
     }
 
     static func localizedDegradedReason(_ raw: String, lang: ResolvedStudioLanguage) -> String {

@@ -55,7 +55,8 @@ struct MCPMonitorView: View {
                     recentOperationsSection(operations: snap?.recentOperations ?? [], palette: palette)
                 }
             }
-            .frame(maxWidth: 920, alignment: .leading)
+            .frame(maxWidth: 960, alignment: .leading)
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 28)
             .padding(.top, 14)
             .padding(.bottom, 28)
@@ -129,37 +130,38 @@ struct MCPMonitorView: View {
         palette: GeminiPalette
     ) -> some View {
         let activeCount = summary.running + summary.partial
-        let activeIndicator: Color? = (activeCount > 0) ? palette.warning : nil
-        let failedIndicator: Color? = (summary.failed > 0) ? palette.negative : nil
-        let cleanupIndicator: Color? = (cleanup.duePending > 0) ? palette.warning : nil
 
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
             kpiTile(
                 title: lang.text(zh: "总任务", en: "Total Tasks"),
                 value: "\(summary.total)",
                 subtitle: lang.text(zh: "已完成 \(summary.completed)", en: "\(summary.completed) completed"),
-                dotColor: nil,
+                symbol: "tray.full",
+                tone: .accent,
                 palette: palette
             )
             kpiTile(
                 title: lang.text(zh: "进行中", en: "In Progress"),
                 value: "\(activeCount)",
                 subtitle: lang.text(zh: "运行 \(summary.running) · 待回读 \(summary.partial)", en: "\(summary.running) running · \(summary.partial) pending"),
-                dotColor: activeIndicator,
+                symbol: "bolt",
+                tone: activeCount > 0 ? .warning : .neutral,
                 palette: palette
             )
             kpiTile(
                 title: lang.text(zh: "失败", en: "Failed"),
                 value: "\(summary.failed)",
                 subtitle: lang.text(zh: "已取消 \(summary.cancelled)", en: "\(summary.cancelled) cancelled"),
-                dotColor: failedIndicator,
+                symbol: "exclamationmark.triangle",
+                tone: summary.failed > 0 ? .negative : .neutral,
                 palette: palette
             )
             kpiTile(
                 title: lang.text(zh: "会话清理", en: "Session Cleanup"),
                 value: "\(cleanup.duePending) / \(cleanup.pending)",
                 subtitle: lang.text(zh: "已归档 \(cleanup.completed)", en: "\(cleanup.completed) archived"),
-                dotColor: cleanupIndicator,
+                symbol: "sparkles",
+                tone: cleanup.duePending > 0 ? .warning : .positive,
                 palette: palette
             )
         }
@@ -169,20 +171,23 @@ struct MCPMonitorView: View {
         title: String,
         value: String,
         subtitle: String,
-        dotColor: Color?,
+        symbol: String,
+        tone: StatusTone,
         palette: GeminiPalette
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let accent = tone.color(in: palette)
+        return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text(title)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(1)
-                if let dotColor {
-                    Circle()
-                        .fill(dotColor)
-                        .frame(width: 6, height: 6)
-                }
+                Spacer(minLength: 4)
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(tone == .neutral ? palette.textTertiary : accent)
+                    .frame(width: 22, height: 22)
+                    .background(palette.tintFill(for: tone), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             }
             Text(value)
                 .font(.system(size: 22, weight: .semibold))
@@ -196,13 +201,13 @@ struct MCPMonitorView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(palette.surface)
                 .shadow(color: palette.cardShadowColor, radius: colorScheme == .dark ? 10 : 6, x: 0, y: colorScheme == .dark ? 3 : 2)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
         )
     }
 

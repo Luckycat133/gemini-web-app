@@ -33,8 +33,9 @@ struct PermissionsView: View {
             macOSPermissionsOverviewCard
             cookieAuthCard
         }
-        .frame(maxWidth: 860, alignment: .leading)
-        .padding(.horizontal, embedded ? 0 : 28)
+        .frame(maxWidth: 960, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, embedded ? 0 : 24)
         .padding(.top, embedded ? 0 : 8)
         .padding(.bottom, embedded ? 0 : 32)
     }

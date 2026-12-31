@@ -116,6 +116,9 @@ extension OverviewView {
                         }
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 10) {
+                                Circle()
+                                    .fill(modelColor(model, palette: palette))
+                                    .frame(width: 7, height: 7)
                                 Text(model.lowercased().hasPrefix("gemini-") ? model : "gemini-4-\(model)")
                                     .font(.system(size: 13.5, weight: .medium))
                                     .foregroundStyle(palette.textPrimary)
@@ -159,7 +162,13 @@ extension OverviewView {
                                 height: 4
                             )
                         }
+                        .padding(.horizontal, 10)
                         .padding(.vertical, 11)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(palette.surfaceHover.opacity(0.45))
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
                 }
             } else {
@@ -185,38 +194,38 @@ extension OverviewView {
             ?? false
 
         return HStack(spacing: 12) {
-            serviceSummaryCard(
+            ServiceSummaryCard(
                 title: lang.text(zh: "API 网关", en: "API Gateway"),
                 value: gatewayTotal,
                 subtitle: store.isGatewayOnline
                     ? lang.text(zh: "运行中 · 累计请求", en: "Running · Requests")
                     : lang.text(zh: "已离线", en: "Offline"),
-                tone: store.isGatewayOnline ? .positive : .negative,
-                palette: palette
+                symbol: "waveform.path.ecg",
+                tone: store.isGatewayOnline ? .positive : .negative
             ) {
                 navigateTo(.gateway)
             }
 
-            serviceSummaryCard(
+            ServiceSummaryCard(
                 title: "MCP",
                 value: mcpTotal,
                 subtitle: mcpFailed > 0
                     ? lang.text(zh: "失败 \(mcpFailed) 项", en: "\(mcpFailed) failed")
                     : lang.text(zh: "操作记录", en: "Operations"),
-                tone: mcpFailed > 0 ? .warning : .accent,
-                palette: palette
+                symbol: "puzzlepiece.extension",
+                tone: mcpFailed > 0 ? .warning : .accent
             ) {
                 navigateTo(.mcp)
             }
 
-            serviceSummaryCard(
+            ServiceSummaryCard(
                 title: lang.text(zh: "自动批准", en: "Auto-Approver"),
                 value: approverEnabled
                     ? lang.text(zh: "已启用", en: "Enabled")
                     : lang.text(zh: "未启用", en: "Off"),
                 subtitle: lang.text(zh: "Web 任务自动批准", en: "Web task approval"),
-                tone: approverEnabled ? .positive : .neutral,
-                palette: palette
+                symbol: "checkmark.shield",
+                tone: approverEnabled ? .positive : .neutral
             ) {
                 navigateTo(.approver)
             }
@@ -224,20 +233,46 @@ extension OverviewView {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func serviceSummaryCard(
-        title: String,
-        value: String,
-        subtitle: String,
-        tone: StatusTone,
-        palette: GeminiPalette,
-        action: @escaping () -> Void
-    ) -> some View {
+    func modelColor(_ model: String, palette: GeminiPalette) -> Color {
+        var key = model.lowercased()
+        if key.hasPrefix("gemini-4-") { key = String(key.dropFirst("gemini-4-".count)) }
+        else if key.hasPrefix("gemini-") { key = String(key.dropFirst("gemini-".count)) }
+        switch key {
+        case "auto": return palette.blue
+        case "helium", "hydrogen": return palette.teal
+        case "neon": return palette.indigo
+        case "carbon", "argon": return palette.textSecondary
+        default: return palette.blue
+        }
+    }
+}
+
+private struct ServiceSummaryCard: View {
+    let title: String
+    let value: String
+    let subtitle: String
+    let symbol: String
+    let tone: StatusTone
+    let action: () -> Void
+
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let palette = GeminiPalette(scheme: colorScheme)
+        let accent = tone.color(in: palette)
+
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(tone.color(in: palette))
-                        .frame(width: 6.5, height: 6.5)
+                HStack(spacing: 8) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(palette.tintFill(for: tone))
+                            .frame(width: 26, height: 26)
+                        Image(systemName: symbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(tone == .neutral ? palette.textSecondary : accent)
+                    }
                     Text(title)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(palette.textPrimary)
@@ -260,8 +295,8 @@ extension OverviewView {
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(palette.surface)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(isHovered ? palette.surfaceElevated : palette.surface)
                     .shadow(
                         color: palette.cardShadowColor,
                         radius: 6,
@@ -270,23 +305,15 @@ extension OverviewView {
                     )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
             )
         }
         .buttonStyle(.plain)
-    }
-
-    func modelColor(_ model: String, palette: GeminiPalette) -> Color {
-        var key = model.lowercased()
-        if key.hasPrefix("gemini-4-") { key = String(key.dropFirst("gemini-4-".count)) }
-        else if key.hasPrefix("gemini-") { key = String(key.dropFirst("gemini-".count)) }
-        switch key {
-        case "auto": return palette.blue
-        case "helium", "hydrogen": return palette.teal
-        case "neon": return palette.indigo
-        case "carbon", "argon": return palette.textSecondary
-        default: return palette.blue
+        .onHover { hovering in
+            withAnimation(.easeInOut(duration: 0.14)) {
+                isHovered = hovering
+            }
         }
     }
 }

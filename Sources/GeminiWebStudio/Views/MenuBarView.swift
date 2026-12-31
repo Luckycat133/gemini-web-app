@@ -246,10 +246,10 @@ struct MenuBarView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(accent.opacity(0.35), lineWidth: 0.6)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(accent.opacity(0.35), lineWidth: 0.75)
         )
     }
 
@@ -319,10 +319,10 @@ struct MenuBarView: View {
             )
         }
         .padding(.vertical, 10)
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
         )
     }
 
@@ -398,8 +398,11 @@ struct MenuBarView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
-        .background(palette.surface, in: Capsule())
-        .overlay(Capsule().strokeBorder(palette.glassStroke, lineWidth: 0.5))
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
+        )
     }
 
     private func servicesCard(palette: GeminiPalette, lang: ResolvedStudioLanguage) -> some View {
@@ -453,10 +456,10 @@ struct MenuBarView: View {
                 .padding(.vertical, 9)
             }
         }
-        .background(palette.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(palette.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
         )
     }
 

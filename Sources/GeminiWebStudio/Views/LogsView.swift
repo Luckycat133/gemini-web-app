@@ -126,93 +126,129 @@ struct ServiceLogsView: View {
             .padding(.top, 8)
             }
 
-            GeminiHeroPill {
-                HStack(spacing: 10) {
-                    HStack(spacing: 2) {
-                        ForEach(ServiceLogSource.allCases) { item in
-                            let active = source == item
-                            Button {
-                                withAnimation(.spring(response: 0.25, dampingFraction: 0.85)) {
-                                    source = item
-                                }
-                            } label: {
-                                Text(item.title(in: lang))
-                                    .font(.system(size: 12.5, weight: active ? .medium : .regular))
-                                    .foregroundStyle(active ? palette.textStrong : palette.textSecondary)
-                                    .lineLimit(1)
-                                    .fixedSize()
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 6)
-                                    .background(active ? palette.surfaceChip : Color.clear, in: Capsule())
-                                    .overlay(
-                                        Capsule()
-                                            .strokeBorder(active ? palette.glassStroke : Color.clear, lineWidth: 0.5)
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
+            let activeEntries: [ParsedLogEntry] = {
+                switch source {
+                case .gateway: return isPaused ? frozenGatewayLogs : store.gatewayLogs
+                case .approver: return isPaused ? frozenApproverLogs : store.approverLogs
+                }
+            }()
+            let warnOrErrorCount = activeEntries.filter { $0.level >= .warning }.count
 
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 12.5))
+            HStack(spacing: 10) {
+                StudioSegmentedControl(
+                    options: ServiceLogSource.allCases,
+                    selection: $source,
+                    label: { $0.title(in: lang) },
+                    compact: true
+                )
+
+                StudioSearchField(
+                    placeholder: lang.text(zh: "搜索日志分类或消息…", en: "Search category or message…"),
+                    text: $searchText
+                )
+
+                Menu {
+                    Button(lang.text(zh: "全部级别", en: "All Levels")) { minLevel = .debug }
+                    Button(lang.text(zh: "信息+", en: "Info+")) { minLevel = .info }
+                    Button(lang.text(zh: "警告+", en: "Warn+")) { minLevel = .warning }
+                    Button(lang.text(zh: "错误", en: "Error")) { minLevel = .error }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(levelLabel(minLevel))
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9.5, weight: .semibold))
                             .foregroundStyle(palette.textTertiary)
-                        TextField(
-                            lang.text(zh: "搜索日志分类或消息…", en: "Search category or message…"),
-                            text: $searchText
-                        )
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13))
-                        .foregroundStyle(palette.textPrimary)
-                        if !searchText.isEmpty {
-                            Button {
-                                searchText = ""
-                            } label: {
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 12.5))
-                                    .foregroundStyle(palette.textTertiary)
-                            }
-                            .buttonStyle(.plain)
-                            .help(lang.text(zh: "清除搜索内容", en: "Clear search"))
-                            .accessibilityLabel(lang.text(zh: "清除搜索内容", en: "Clear search"))
-                        }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(palette.surfaceElevated, in: Capsule())
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(palette.surfaceChip)
+                    )
                     .overlay(
-                        Capsule()
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
                             .strokeBorder(palette.glassStroke, lineWidth: 0.5)
                     )
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
 
-                    Menu {
-                        Button(lang.text(zh: "全部级别", en: "All Levels")) { minLevel = .debug }
-                        Button(lang.text(zh: "信息+", en: "Info+")) { minLevel = .info }
-                        Button(lang.text(zh: "警告+", en: "Warn+")) { minLevel = .warning }
-                        Button(lang.text(zh: "错误", en: "Error")) { minLevel = .error }
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text(levelLabel(minLevel))
-                                .font(.system(size: 12.5, weight: .medium))
-                                .foregroundStyle(palette.textSecondary)
-                                .lineLimit(1)
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 9.5, weight: .semibold))
-                                .foregroundStyle(palette.textTertiary)
+                if embedded {
+                    if warnOrErrorCount > 0 {
+                        Button {
+                            minLevel = (minLevel == .warning) ? .info : .warning
+                        } label: {
+                            Label(
+                                lang.text(zh: "\(warnOrErrorCount) 条告警/错误", en: "\(warnOrErrorCount) warn/err"),
+                                systemImage: "exclamationmark.triangle"
+                            )
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(palette.surfaceChip, in: Capsule())
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
+                        .buttonStyle(minLevel >= .warning ? .geminiPrimaryCompact : .geminiTonalCompact)
+                    }
+
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(store.sanitizedDiagnosticsReport(), forType: .string)
+                        copiedDiagnostics = true
+                        Task {
+                            try? await Task.sleep(for: .seconds(1.5))
+                            copiedDiagnostics = false
+                        }
+                    } label: {
+                        Label(
+                            copiedDiagnostics
+                                ? lang.text(zh: "已复制", en: "Copied")
+                                : lang.text(zh: "复制诊断", en: "Copy Diagnostics"),
+                            systemImage: copiedDiagnostics ? "checkmark" : "stethoscope"
                         )
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
+                    .buttonStyle(.geminiTonalCompact)
+
+                    Button {
+                        store.revealLogFile(source.logSource)
+                    } label: {
+                        Label(
+                            lang.text(zh: "在访达中显示", en: "Reveal in Finder"),
+                            systemImage: "folder"
+                        )
+                    }
+                    .buttonStyle(.geminiTonalCompact)
+
+                    Button {
+                        if isPaused {
+                            isPaused = false
+                        } else {
+                            frozenGatewayLogs = store.gatewayLogs
+                            frozenApproverLogs = store.approverLogs
+                            isPaused = true
+                        }
+                    } label: {
+                        Label(
+                            isPaused
+                                ? lang.text(zh: "恢复实时", en: "Resume Live")
+                                : lang.text(zh: "暂停", en: "Pause"),
+                            systemImage: isPaused ? "play.fill" : "pause.fill"
+                        )
+                    }
+                    .buttonStyle(isPaused ? .geminiPrimaryCompact : .geminiTonalCompact)
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(palette.surface)
+                    .shadow(color: palette.cardShadowColor, radius: 8, x: 0, y: 2)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
+            )
             .padding(.horizontal, 28)
 
             let entries: [ParsedLogEntry] = {
@@ -225,14 +261,14 @@ struct ServiceLogsView: View {
             rawLogList(entries: entries, source: source.logSource, palette: palette)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(palette.surface)
-                        .shadow(color: palette.cardShadowColor, radius: 16, x: 0, y: 4)
+                        .shadow(color: palette.cardShadowColor, radius: 10, x: 0, y: 3)
                 )
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(palette.cardBorderGradient, lineWidth: 0.75)
                 )
                 .padding(.horizontal, 28)
                 .padding(.bottom, 28)
