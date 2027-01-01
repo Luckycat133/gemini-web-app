@@ -115,6 +115,89 @@ extension OverviewView {
     }
 
     @ViewBuilder
+    func gatewayGuardBanner(palette: GeminiPalette) -> some View {
+        if store.isGatewayOnline, let health = store.health {
+            if let reserve = health.quotaReserve, reserve.protected {
+                let remPart = reserve.remainingPercent.map {
+                    lang.text(zh: "剩余 \(Int($0.rounded()))%", en: "\(Int($0.rounded()))% left")
+                }
+                let resPart = lang.text(
+                    zh: "保留阈值 \(Int(reserve.reservePercent.rounded()))%",
+                    en: "\(Int(reserve.reservePercent.rounded()))% reserve"
+                )
+                let resetPart = reserve.resetAt.flatMap { raw -> String? in
+                    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return trimmed.isEmpty ? nil : lang.text(zh: "重置 \(Formatters.shortReset(trimmed))", en: "Reset \(Formatters.shortReset(trimmed))")
+                }
+                let detail = [remPart, resPart, resetPart].compactMap { $0 }.joined(separator: " · ")
+
+                HStack(spacing: 10) {
+                    Image(systemName: "shield.lefthalf.filled")
+                        .font(.system(size: 15))
+                        .foregroundStyle(palette.warning)
+                    Text(lang.text(zh: "低配额保护已生效，防止 Gemini.app 模型降级。", en: "Low-quota reserve guard active to protect Gemini.app from downgrade."))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    Text(detail)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.surface))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.warning.opacity(0.32), lineWidth: 0.75))
+            }
+
+            if let guardState = health.accountAbuseGuard, guardState.needsAttention {
+                let message: String = {
+                    if guardState.paused {
+                        let secs = max(1, guardState.pauseRemainingSeconds)
+                        return lang.text(
+                            zh: "上游风控保护暂停中（剩余 \(secs) 秒），网关将自动恢复。",
+                            en: "Upstream abuse guard paused (\(secs)s remaining) — gateway will resume automatically."
+                        )
+                    }
+                    if guardState.isClean == false {
+                        return lang.text(
+                            zh: "检测到上游账号异常信号，请检查运行日志或降低并发。",
+                            en: "Upstream account safety signal detected — inspect Service Logs or reduce concurrency."
+                        )
+                    }
+                    return lang.text(
+                        zh: "上游连续拦截 \(guardState.upstreamBlockStreak) 次，网关正在自动保护。",
+                        en: "Upstream block streak (\(guardState.upstreamBlockStreak)) — gateway protection active."
+                    )
+                }()
+
+                HStack(spacing: 10) {
+                    Image(systemName: "exclamationmark.shield.fill")
+                        .font(.system(size: 15))
+                        .foregroundStyle(palette.warning)
+                    Text(message)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(palette.textPrimary)
+                        .lineLimit(1)
+                    Spacer(minLength: 6)
+                    Button {
+                        openGatewayTab?(.logs) ?? navigateTo(.gateway)
+                    } label: {
+                        Text(lang.text(zh: "查看日志", en: "View Logs"))
+                    }
+                    .buttonStyle(.geminiTonalCompact)
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(palette.surface))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(palette.warning.opacity(0.32), lineWidth: 0.75))
+            }
+        }
+    }
+
+    @ViewBuilder
     func permissionSetupBanner(palette: GeminiPalette) -> some View {
         let axOK = store.permissions?.accessibilityTrusted ?? store.isPermissionGranted(.accessibility)
         let fdaOK = store.permissions?.chromeCookiesReadable ?? store.isPermissionGranted(.fullDiskAccess)

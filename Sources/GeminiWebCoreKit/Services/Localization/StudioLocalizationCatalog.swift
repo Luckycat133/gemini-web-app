@@ -120,6 +120,20 @@ public enum StudioLocalizationCatalog {
         #"^(\d+) ok$"#,
         #"^(\d+) failed$"#,
         #"^(\d+) running · (\d+) pending$"#,
+        #"^(\d+) retries$"#,
+        #"^(\d+) active sessions$"#,
+        #"^(\d+)% reserve$"#,
+        #"^Upstream abuse guard paused \((\d+)s remaining\) — gateway will resume automatically\.$"#,
+        #"^Upstream block streak \((\d+)\) — gateway protection active\.$"#,
+        #"^amnesia (\d+) · refusal (\d+)$"#,
+        #"^amnesia (\d+)$"#,
+        #"^refusal (\d+)$"#,
+        #"^(\d+) archived · (\d+) retained$"#,
+        #"^(\d+) · (\d+) retained$"#,
+        #"^(\d+) ok · (\d+) active · (\d+) err$"#,
+        #"^(\d+) ok · (\d+) active$"#,
+        #"^in (\d+) / out (\d+) / cached (\d+)$"#,
+        #"^in (\d+) / out (\d+)$"#,
     ]
 
     static func exactTable(for language: ResolvedStudioLanguage) -> [String: String]? {

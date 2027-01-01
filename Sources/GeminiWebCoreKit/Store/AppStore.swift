@@ -32,6 +32,7 @@ public final class AppStore {
     public var isGatewayOnline: Bool = false
     public private(set) var isForegroundActive: Bool = true
     public private(set) var isViewingLogs: Bool = false
+    public private(set) var activeLogSource: LogSource = .gateway
     public var health: GatewayHealth?
     public var queue: GatewayQueueSnapshot?
     public var runtimeConfig: GatewayRuntimeConfig?
@@ -206,14 +207,14 @@ public final class AppStore {
                     await self.refreshQuota()
                     await self.refreshMCPMonitor()
                     if self.isViewingLogs {
-                        await self.refreshLogs()
+                        await self.refreshLogs(source: self.activeLogSource)
                     }
                     if slowTick % 2 == 0 {
+                        await self.refreshRuntimeConfig()
                         await self.refreshModulesAndPermissions()
                     }
-                } else {
+                } else if self.isGatewayOnline && slowTick % 2 == 0 {
                     await self.refreshQuota()
-                    await self.refreshMCPMonitor()
                 }
             }
         }
@@ -249,7 +250,19 @@ public final class AppStore {
             logsRefreshTask?.cancel()
             logsRefreshTask = Task { [weak self] in
                 guard let self else { return }
-                await self.refreshLogs()
+                await self.refreshLogs(source: self.activeLogSource)
+            }
+        }
+    }
+
+    public func setActiveLogSource(_ source: LogSource) {
+        let changed = activeLogSource != source
+        activeLogSource = source
+        if isViewingLogs && changed {
+            logsRefreshTask?.cancel()
+            logsRefreshTask = Task { [weak self] in
+                guard let self else { return }
+                await self.refreshLogs(source: source)
             }
         }
     }

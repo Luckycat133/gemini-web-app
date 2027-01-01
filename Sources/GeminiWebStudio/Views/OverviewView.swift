@@ -7,6 +7,7 @@ struct OverviewView: View {
     let navigateTo: (SidebarDestination) -> Void
     var openGatewayTab: ((GatewayTab) -> Void)? = nil
     @State private var copiedEndpoint: Bool = false
+    @State private var copyEndpointTask: Task<Void, Never>? = nil
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) var lang
 
@@ -16,6 +17,7 @@ struct OverviewView: View {
             VStack(alignment: .leading, spacing: 14) {
                 compactStatusStrip(palette: palette)
                 gatewayAttentionBanner(palette: palette)
+                gatewayGuardBanner(palette: palette)
                 permissionSetupBanner(palette: palette)
                 balancedOverviewRow(palette: palette)
 
@@ -66,6 +68,10 @@ struct OverviewView: View {
             .padding(.top, 16)
             .padding(.bottom, 28)
         }
+        .onDisappear {
+            copyEndpointTask?.cancel()
+            copyEndpointTask = nil
+        }
     }
 
     private func compactStatusStrip(palette: GeminiPalette) -> some View {
@@ -95,8 +101,10 @@ struct OverviewView: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(store.gatewayBaseURL, forType: .string)
                     copiedEndpoint = true
-                    Task {
+                    copyEndpointTask?.cancel()
+                    copyEndpointTask = Task {
                         try? await Task.sleep(for: .seconds(1.8))
+                        guard !Task.isCancelled else { return }
                         copiedEndpoint = false
                     }
                 } label: {
@@ -146,12 +154,43 @@ struct OverviewView: View {
         let buckets = Array((store.quota?.buckets ?? []).prefix(2))
         let conc = store.queue?.concurrency ?? store.health?.concurrency
         let activeStr = conc.map { "\($0.active)/\($0.max)" } ?? "—"
-        let hitRate = store.stats.map { Formatters.percent($0.totals.stickyHitRate) } ?? "—"
-        let totalReqs = store.stats.map { "\($0.totals.requestsTotal)" } ?? "—"
-        let avgLat = store.stats.map { Formatters.duration(ms: $0.totals.avgLatencyMs) } ?? "—"
+        let concSub: String? = conc.flatMap { c in
+            c.queued > 0 ? lang.text(zh: "排队中 \(c.queued)", en: "Queued \(c.queued)") : nil
+        }
+        let totals = store.stats?.totals
+        let hitRate = totals.map { Formatters.percent($0.stickyHitRate) } ?? "—"
+        let hitSub: String? = totals.flatMap { t in
+            (t.stickyHits + t.stickyMisses) > 0
+                ? lang.text(zh: "命中 \(t.stickyHits) · 未命中 \(t.stickyMisses)", en: "\(t.stickyHits) hits · \(t.stickyMisses) misses")
+                : nil
+        }
+        let totalReqs = totals.map { "\($0.requestsTotal)" } ?? "—"
+        let totalRetries = (totals?.toolAmnesiaRetries ?? 0) + (totals?.cannedRefusalRetries ?? 0)
+        let reqSub: String? = {
+            if totalRetries > 0 {
+                return lang.text(zh: "自愈重试 \(totalRetries) 次", en: "\(totalRetries) retries")
+            }
+            if let sessions = store.stats?.sticky.sessions, sessions > 0 {
+                return lang.text(zh: "\(sessions) 个活跃会话", en: "\(sessions) active sessions")
+            }
+            return nil
+        }()
+        let avgLat = totals.map { Formatters.duration(ms: $0.avgLatencyMs) } ?? "—"
+        let ttftSub: String? = totals?.avgTtftMs.flatMap { ms in
+            ms > 0 ? "TTFT \(Formatters.duration(ms: ms))" : nil
+        }
+        let reserveProtected = store.health?.quotaReserve?.protected == true
 
         return HStack(alignment: .top, spacing: 14) {
-            SectionCard(title: lang.text(zh: "账号配额", en: "Account Quota"), fillHeight: true) {
+            SectionCard(
+                title: lang.text(zh: "账号配额", en: "Account Quota"),
+                fillHeight: true,
+                trailing: {
+                    if reserveProtected {
+                        StatusBadge(text: lang.text(zh: "配额保护中", en: "Reserve Guard"), tone: .warning)
+                    }
+                }
+            ) {
                 if buckets.isEmpty {
                     Text(store.quota?.error ?? lang.text(zh: "暂无配额数据", en: "No quota data"))
                         .font(.system(size: 12.5))
@@ -212,10 +251,33 @@ struct OverviewView: View {
                 }
             ) {
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                    loadMetricCell(label: lang.text(zh: "并发", en: "Concurrency"), value: activeStr, palette: palette)
-                    loadMetricCell(label: lang.text(zh: "缓存命中", en: "Cache Hit"), value: hitRate, palette: palette)
-                    loadMetricCell(label: lang.text(zh: "总请求", en: "Total Req"), value: totalReqs, palette: palette)
-                    loadMetricCell(label: lang.text(zh: "均耗时", en: "Avg Latency"), value: avgLat, palette: palette)
+                    loadMetricCell(
+                        label: lang.text(zh: "并发", en: "Concurrency"),
+                        value: activeStr,
+                        sub: concSub,
+                        subColor: concSub != nil ? palette.warning : nil,
+                        palette: palette
+                    )
+                    loadMetricCell(
+                        label: lang.text(zh: "缓存命中", en: "Cache Hit"),
+                        value: hitRate,
+                        sub: hitSub,
+                        palette: palette
+                    )
+                    loadMetricCell(
+                        label: lang.text(zh: "总请求", en: "Total Req"),
+                        value: totalReqs,
+                        sub: reqSub,
+                        subColor: totalRetries > 0 ? palette.warning : nil,
+                        palette: palette
+                    )
+                    loadMetricCell(
+                        label: lang.text(zh: "均耗时", en: "Avg Latency"),
+                        value: avgLat,
+                        sub: ttftSub,
+                        subColor: ttftSub != nil ? palette.blue : nil,
+                        palette: palette
+                    )
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -223,7 +285,13 @@ struct OverviewView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func loadMetricCell(label: String, value: String, palette: GeminiPalette) -> some View {
+    private func loadMetricCell(
+        label: String,
+        value: String,
+        sub: String? = nil,
+        subColor: Color? = nil,
+        palette: GeminiPalette
+    ) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
                 .font(.system(size: 11.5))
@@ -232,6 +300,13 @@ struct OverviewView: View {
                 .font(.system(size: 17, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(palette.textPrimary)
+            if let sub, !sub.isEmpty {
+                Text(sub)
+                    .font(.system(size: 10.5))
+                    .monospacedDigit()
+                    .foregroundStyle(subColor ?? palette.textTertiary)
+                    .lineLimit(1)
+            }
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 9)
@@ -241,61 +316,5 @@ struct OverviewView: View {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(palette.glassStroke, lineWidth: 0.6)
         )
-    }
-
-    static func localizedDegradedReason(_ raw: String, lang: ResolvedStudioLanguage) -> String {
-        switch raw.lowercased() {
-        case "auth_expired", "cookie_expired", "auth_invalid":
-            return lang.text(zh: "会话 Cookie 已失效", en: "Session Auth Expired")
-        case "auth_missing", "cookie_missing":
-            return lang.text(zh: "缺少会话凭据", en: "Missing Session Auth")
-        case "client_uninitialized":
-            return lang.text(zh: "上游客户端未初始化", en: "Client Uninitialized")
-        case "stalled_request", "request_stalled", "request_slow":
-            return lang.text(zh: "存在长耗时卡顿请求", en: "Slow / Stalled Request")
-        case "queue_backlog", "high_queue_wait", "queue_wait_high":
-            return lang.text(zh: "请求排队等待过长", en: "High Queue Wait")
-        case "rate_limited":
-            return lang.text(zh: "上游临时限流（冷却中）", en: "Upstream Rate Limited (Cooldown)")
-        default:
-            return raw
-        }
-    }
-
-    static func localizedBucketLabel(_ raw: String, lang: ResolvedStudioLanguage) -> String {
-        let lower = raw.lowercased()
-        if lower == "5h window" || lower.contains("5h") {
-            return lang.text(zh: "5 小时窗口", en: "5h Window")
-        }
-        if lower == "weekly" || lower.contains("week") {
-            return lang.text(zh: "每周额度", en: "Weekly")
-        }
-        if lower == "ai credits" || lower.contains("credit") {
-            return lang.text(zh: "AI 积分", en: "AI Credits")
-        }
-        return raw
-    }
-
-    private func degradedHealthSubtitle(_ health: GatewayHealth) -> String {
-        var parts: [String] = []
-        if let runMs = health.oldestRunningMs, runMs > 0 {
-            parts.append(
-                lang.text(
-                    zh: "最长运行 \(Formatters.duration(ms: runMs))",
-                    en: "oldest running \(Formatters.duration(ms: runMs))"
-                )
-            )
-        }
-        if let qMs = health.oldestQueuedMs, qMs > 0 {
-            parts.append(
-                lang.text(
-                    zh: "最长排队 \(Formatters.duration(ms: qMs))",
-                    en: "oldest queued \(Formatters.duration(ms: qMs))"
-                )
-            )
-        }
-        return parts.isEmpty
-            ? lang.text(zh: "网关报告健康状态降级", en: "Gateway reported degraded health")
-            : parts.joined(separator: " · ")
     }
 }

@@ -87,7 +87,7 @@ extension AppStore {
         }
     }
 
-    public func refreshLogs() async {
+    public func refreshLogs(source: LogSource? = nil) async {
         let tailer = logTailer
         await runCoalescedRefresh(
             isRunning: \.isRefreshingLogs,
@@ -95,11 +95,22 @@ extension AppStore {
             setPending: \.pendingLogsRefresh,
             waitersKeyPath: \.logsRefreshWaiters
         ) {
-            let (gw, ap) = await Task.detached(priority: .utility) {
-                (tailer.tail(source: .gateway, maxLines: 200), tailer.tail(source: .approver, maxLines: 200))
-            }.value
-            self.gatewayLogs = gw
-            self.approverLogs = ap
+            let targetSource = source ?? (self.isViewingLogs ? self.activeLogSource : nil)
+            if let targetSource {
+                let entries = await Task.detached(priority: .utility) {
+                    tailer.tail(source: targetSource, maxLines: 200)
+                }.value
+                switch targetSource {
+                case .gateway: self.gatewayLogs = entries
+                case .approver: self.approverLogs = entries
+                }
+            } else {
+                let (gw, ap) = await Task.detached(priority: .utility) {
+                    (tailer.tail(source: .gateway, maxLines: 200), tailer.tail(source: .approver, maxLines: 200))
+                }.value
+                self.gatewayLogs = gw
+                self.approverLogs = ap
+            }
         }
     }
 

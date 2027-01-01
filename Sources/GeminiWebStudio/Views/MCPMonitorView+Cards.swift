@@ -34,22 +34,12 @@ extension MCPMonitorView {
                                     .font(.system(size: 13, weight: .medium))
                                     .foregroundStyle(palette.textPrimary)
                                 Spacer()
-                                if item.failed > 0 {
-                                    Text(lang.text(
-                                        zh: "完成 \(item.completed) · 失败 \(item.failed)",
-                                        en: "\(item.completed) ok · \(item.failed) err"
-                                    ))
-                                    .font(.system(size: 11.5))
-                                    .monospacedDigit()
-                                    .foregroundStyle(palette.textTertiary)
-                                } else if item.completed > 0 {
-                                    Text(lang.text(
-                                        zh: "完成 \(item.completed)",
-                                        en: "\(item.completed) ok"
-                                    ))
-                                    .font(.system(size: 11.5))
-                                    .monospacedDigit()
-                                    .foregroundStyle(palette.textTertiary)
+                                let activeToolCount = item.running + item.partial
+                                if activeToolCount > 0 || item.failed > 0 || item.completed > 0 {
+                                    Text(toolStatusBreakdownText(item: item, activeCount: activeToolCount))
+                                        .font(.system(size: 11.5))
+                                        .monospacedDigit()
+                                        .foregroundStyle(palette.textTertiary)
                                 }
                                 Text("\(item.total)")
                                     .font(.system(size: 12.5, weight: .semibold))
@@ -123,7 +113,41 @@ extension MCPMonitorView {
                     label: lang.text(zh: "已归档清理", en: "Cleanup Archived"),
                     palette: palette
                 ) {
-                    Text("\(cleanup.completed)")
+                    Text(
+                        cleanup.retained > 0
+                            ? lang.text(zh: "\(cleanup.completed) · 保留 \(cleanup.retained)", en: "\(cleanup.completed) · \(cleanup.retained) retained")
+                            : "\(cleanup.completed)"
+                    )
+                    .font(.system(size: 12.5, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(palette.textPrimary)
+                }
+                Divider().overlay(palette.dividerSubtle)
+                summaryRow(
+                    label: lang.text(zh: "产物文件", en: "Artifacts"),
+                    palette: palette
+                ) {
+                    Text("\(snapshot.artifactsTotal)")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.textPrimary)
+                }
+                Divider().overlay(palette.dividerSubtle)
+                summaryRow(
+                    label: lang.text(zh: "挂载会话", en: "Attached Chats"),
+                    palette: palette
+                ) {
+                    Text("\(snapshot.macAttachedTaskChats)")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(palette.textPrimary)
+                }
+                Divider().overlay(palette.dividerSubtle)
+                summaryRow(
+                    label: lang.text(zh: "批准认领", en: "Approval Claims"),
+                    palette: palette
+                ) {
+                    Text("\(snapshot.webApprovalClaims)")
                         .font(.system(size: 12.5, weight: .medium))
                         .monospacedDigit()
                         .foregroundStyle(palette.textPrimary)
@@ -141,6 +165,28 @@ extension MCPMonitorView {
                 }
             }
         }
+    }
+
+    private func toolStatusBreakdownText(item: MCPToolBreakdown, activeCount: Int) -> String {
+        if activeCount > 0 && item.failed > 0 {
+            return lang.text(
+                zh: "完成 \(item.completed) · 进行 \(activeCount) · 失败 \(item.failed)",
+                en: "\(item.completed) ok · \(activeCount) active · \(item.failed) err"
+            )
+        }
+        if activeCount > 0 {
+            return lang.text(
+                zh: "完成 \(item.completed) · 进行 \(activeCount)",
+                en: "\(item.completed) ok · \(activeCount) active"
+            )
+        }
+        if item.failed > 0 {
+            return lang.text(
+                zh: "完成 \(item.completed) · 失败 \(item.failed)",
+                en: "\(item.completed) ok · \(item.failed) err"
+            )
+        }
+        return lang.text(zh: "完成 \(item.completed)", en: "\(item.completed) ok")
     }
 
     private func summaryRow<Value: View>(

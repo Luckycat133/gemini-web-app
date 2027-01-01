@@ -142,7 +142,10 @@ extension RequestsView {
                                 .foregroundStyle(palette.blue)
                         }
                         if let retries = req.retryCount, retries > 0 {
-                            let reasonSuffix = req.retryReason.map { $0.isEmpty ? "" : " (\($0))" } ?? ""
+                            let reasonSuffix = req.retryReason.flatMap { raw -> String? in
+                                let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                                return trimmed.isEmpty ? nil : " (\(localizedRetryReason(trimmed)))"
+                            } ?? ""
                             Text(lang.text(zh: "自愈重试 \(retries) 次\(reasonSuffix)", en: "Retried \(retries)x\(reasonSuffix)"))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(palette.warning)
@@ -210,16 +213,22 @@ extension RequestsView {
             }
             detailField(
                 lang.text(zh: "Token 用量", en: "Tokens"),
-                lang.text(
-                    zh: "输入 \(req.inputTokensEst) / 输出 \(req.outputTokensEst)"
-                        + (req.cachedTokensEst > 0 ? " / 缓存 \(req.cachedTokensEst)" : ""),
-                    en: "in \(req.inputTokensEst) / out \(req.outputTokensEst)"
-                        + (req.cachedTokensEst > 0 ? " / cached \(req.cachedTokensEst)" : "")
-                ),
+                req.cachedTokensEst > 0
+                    ? lang.text(
+                        zh: "输入 \(req.inputTokensEst) / 输出 \(req.outputTokensEst) / 缓存 \(req.cachedTokensEst)",
+                        en: "in \(req.inputTokensEst) / out \(req.outputTokensEst) / cached \(req.cachedTokensEst)"
+                    )
+                    : lang.text(
+                        zh: "输入 \(req.inputTokensEst) / 输出 \(req.outputTokensEst)",
+                        en: "in \(req.inputTokensEst) / out \(req.outputTokensEst)"
+                    ),
                 palette: palette
             )
             if let retries = req.retryCount, retries > 0 {
-                let retryVal = req.retryReason.map { "\($0) (\(retries)x)" } ?? "\(retries)x"
+                let retryVal = req.retryReason.flatMap { raw -> String? in
+                    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return trimmed.isEmpty ? nil : "\(localizedRetryReason(trimmed)) (\(retries)x)"
+                } ?? "\(retries)x"
                 detailField(lang.text(zh: "重试恢复", en: "Retries"), retryVal, palette: palette)
             }
             if let errCode = req.errorCode, !errCode.isEmpty {
@@ -287,6 +296,20 @@ extension RequestsView {
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled else { return }
             if copiedRequestID == req.id { copiedRequestID = nil }
+        }
+    }
+
+    private func localizedRetryReason(_ raw: String) -> String {
+        switch raw.lowercased() {
+        case "canned_refusal": return lang.text(zh: "模板拒答", en: "Canned Refusal")
+        case "tool_amnesia": return lang.text(zh: "工具遗忘", en: "Tool Amnesia")
+        case "completed_failure": return lang.text(zh: "生成异常", en: "Generation Error")
+        case "malformed_tool_call_batch": return lang.text(zh: "工具调用格式异常", en: "Malformed Tool Call")
+        case "continuation_rejected": return lang.text(zh: "会话续传被拒", en: "Continuation Rejected")
+        case "auth_refresh": return lang.text(zh: "凭据刷新", en: "Auth Refresh")
+        case "empty_response": return lang.text(zh: "空响应", en: "Empty Response")
+        case "truncated_response": return lang.text(zh: "响应截断", en: "Truncated Response")
+        default: return raw
         }
     }
 

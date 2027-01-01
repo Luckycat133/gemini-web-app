@@ -56,6 +56,79 @@ public struct WebTaskApprovalsSnapshot: Codable, Sendable, Equatable {
     }
 }
 
+public struct QuotaReserveSnapshot: Codable, Sendable, Equatable {
+    public let enabled: Bool
+    public let reservePercent: Double
+    public let protected: Bool
+    public let remainingPercent: Double?
+    public let resetAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case enabled, protected
+        case reservePercent = "reserve_percent"
+        case remainingPercent = "remaining_percent"
+        case resetAt = "reset_at"
+    }
+
+    public init(
+        enabled: Bool,
+        reservePercent: Double,
+        protected: Bool,
+        remainingPercent: Double? = nil,
+        resetAt: String? = nil
+    ) {
+        self.enabled = enabled
+        self.reservePercent = reservePercent
+        self.protected = protected
+        self.remainingPercent = remainingPercent
+        self.resetAt = resetAt
+    }
+}
+
+public struct AccountAbuseGuardSnapshot: Codable, Sendable, Equatable {
+    public let checked: Bool
+    public let isClean: Bool?
+    public let statusCode: Int?
+    public let signal: String?
+    public let paused: Bool
+    public let pauseReason: String?
+    public let pauseRemainingSeconds: Int
+    public let upstreamBlockStreak: Int
+
+    public var needsAttention: Bool {
+        paused || isClean == false || upstreamBlockStreak > 0
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case checked, signal, paused
+        case isClean = "is_clean"
+        case statusCode = "status_code"
+        case pauseReason = "pause_reason"
+        case pauseRemainingSeconds = "pause_remaining_seconds"
+        case upstreamBlockStreak = "upstream_block_streak"
+    }
+
+    public init(
+        checked: Bool,
+        isClean: Bool? = nil,
+        statusCode: Int? = nil,
+        signal: String? = nil,
+        paused: Bool = false,
+        pauseReason: String? = nil,
+        pauseRemainingSeconds: Int = 0,
+        upstreamBlockStreak: Int = 0
+    ) {
+        self.checked = checked
+        self.isClean = isClean
+        self.statusCode = statusCode
+        self.signal = signal
+        self.paused = paused
+        self.pauseReason = pauseReason
+        self.pauseRemainingSeconds = pauseRemainingSeconds
+        self.upstreamBlockStreak = upstreamBlockStreak
+    }
+}
+
 public struct GatewayHealth: Codable, Sendable, Equatable {
     public let status: String
     public let service: String
@@ -87,6 +160,8 @@ public struct GatewayHealth: Codable, Sendable, Equatable {
     public let oldestRunningMs: Int?
     public let oldestQueuedMs: Int?
     public let accountTier: String?
+    public let quotaReserve: QuotaReserveSnapshot?
+    public let accountAbuseGuard: AccountAbuseGuardSnapshot?
 
     public var isDegraded: Bool {
         status.lowercased() != "ok" || !(degradedReasons?.isEmpty ?? true)
@@ -120,6 +195,8 @@ public struct GatewayHealth: Codable, Sendable, Equatable {
         case oldestRunningMs = "oldest_running_ms"
         case oldestQueuedMs = "oldest_queued_ms"
         case accountTier = "account_tier"
+        case quotaReserve = "quota_reserve"
+        case accountAbuseGuard = "account_abuse_guard"
     }
 }
 

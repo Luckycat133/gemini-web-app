@@ -164,7 +164,9 @@ struct MCPMonitorView: View {
             kpiTile(
                 title: lang.text(zh: "会话清理", en: "Session Cleanup"),
                 value: "\(cleanup.duePending) / \(cleanup.pending)",
-                subtitle: lang.text(zh: "已归档 \(cleanup.completed)", en: "\(cleanup.completed) archived"),
+                subtitle: cleanup.retained > 0
+                    ? lang.text(zh: "已归档 \(cleanup.completed) · 保留 \(cleanup.retained)", en: "\(cleanup.completed) archived · \(cleanup.retained) retained")
+                    : lang.text(zh: "已归档 \(cleanup.completed)", en: "\(cleanup.completed) archived"),
                 symbol: "sparkles",
                 tone: cleanup.duePending > 0 ? .warning : .positive,
                 palette: palette

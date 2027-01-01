@@ -313,4 +313,111 @@ final class AppStoreTelemetryLifecycleTests: XCTestCase {
         await store.refreshFastTelemetry()
         XCTAssertNil(store.requestsError)
     }
+
+    @MainActor
+    func testFastPollSkipsSteadyStateConfigAndMenuBarRefreshIsLightweight() async {
+        final class PollCounterState: @unchecked Sendable {
+            static let shared = PollCounterState()
+            private let lock = NSLock()
+            private var counts: [String: Int] = [:]
+
+            func reset() {
+                lock.lock(); defer { lock.unlock() }
+                counts = [:]
+            }
+            func record(_ path: String) {
+                lock.lock(); defer { lock.unlock() }
+                counts[path, default: 0] += 1
+            }
+            func count(_ path: String) -> Int {
+                lock.lock(); defer { lock.unlock() }
+                return counts[path, default: 0]
+            }
+        }
+
+        final class PollCounterProtocol: URLProtocol, @unchecked Sendable {
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func startLoading() {
+                let path = request.url?.path ?? ""
+                PollCounterState.shared.record(path)
+                let body: String
+                switch path {
+                case "/health":
+                    body = #"{"status":"ok","service":"gemini-web-api","version":"0.1.43","client_initialized":true,"auth_status":"ok","auth_reason":null,"web_task_approvals_enabled":true,"task_approval_watcher_running":true,"task_prefer_conversation_allow":true,"mac_app_approver_version":"0.1.17","mac_app_approvals_enabled":true,"mac_app_ax_backend":"native","chat_only":false,"automatic_transport_fallback":true,"temporary_chat":true,"process_session_models":[],"process_session_max_prompt_bytes":48000,"process_session_cooldowns":{},"auth_required":false,"prompt_cache_ttl_seconds":3600,"sticky_sessions":1,"sticky_chats":1,"sticky_hits":5,"sticky_misses":2,"concurrency":{"max":3,"active":1,"queued":0,"max_queue":16,"rejected":0}}"#
+                case "/v1/gateway/queue":
+                    body = #"{"concurrency":{"max":3,"active":1,"queued":0,"max_queue":16,"rejected":0},"running":[],"queued":[]}"#
+                case "/v1/gateway/config":
+                    body = #"{"max_concurrency":3,"max_queue":16,"queue_timeout_seconds":30,"temporary_chat":true,"prompt_cache_ttl_seconds":3600,"process_session_models":[],"process_session_max_prompt_bytes":48000,"chat_only":false,"web_task_approvals_enabled":true,"mac_app_approvals_enabled":true}"#
+                case "/v1/gateway/stats":
+                    body = #"{"started_at":1700000000,"uptime_seconds":60,"version":"0.1.43","concurrency":{"max":3,"active":1,"queued":0,"max_queue":16,"rejected":0},"sticky":{"sessions":1,"chats":1,"hits":5,"misses":2,"ttl_seconds":3600},"totals":{"requests_total":7,"requests_ok":7,"requests_failed":0,"sticky_hits":5,"sticky_misses":2,"tool_calls_total":2,"input_tokens_est":100,"output_tokens_est":50,"cached_tokens_est":40,"total_elapsed_ms":7000,"avg_latency_ms":1000,"avg_ttft_ms":350,"tool_amnesia_retries":1,"canned_refusal_retries":0},"by_model":{},"process_session_cooldowns":{}}"#
+                case "/v1/gateway/requests":
+                    body = #"{"count":0,"requests":[]}"#
+                default:
+                    body = "{}"
+                }
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(body.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            override func stopLoading() {}
+        }
+
+        PollCounterState.shared.reset()
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [PollCounterProtocol.self]
+        let cfgURL = tempDir.appendingPathComponent("approver.json")
+        let store = AppStore(
+            approverStore: ApproverConfigStore(configURL: cfgURL),
+            urlSession: URLSession(configuration: cfg),
+            userDefaults: defaults
+        )
+
+        // First fast poll populates runtimeConfig (1x config fetch).
+        await store.refreshFastTelemetry()
+        XCTAssertNotNil(store.runtimeConfig)
+        XCTAssertEqual(PollCounterState.shared.count("/v1/gateway/config"), 1)
+        XCTAssertEqual(PollCounterState.shared.count("/v1/gateway/requests"), 1)
+
+        // Second fast poll skips /v1/gateway/config in steady state.
+        await store.refreshFastTelemetry()
+        XCTAssertEqual(PollCounterState.shared.count("/v1/gateway/config"), 1)
+        XCTAssertEqual(PollCounterState.shared.count("/v1/gateway/stats"), 2)
+
+        // Explicit slow-poll config refresh fetches /v1/gateway/config.
+        await store.refreshRuntimeConfig()
+        XCTAssertEqual(PollCounterState.shared.count("/v1/gateway/config"), 2)
+
+        // Lightweight MenuBar refresh hits health+queue+stats only (never requests or config).
+        await store.refreshMenuBarTelemetry()
+        XCTAssertEqual(PollCounterState.shared.count("/v1/gateway/config"), 2)
+        XCTAssertEqual(PollCounterState.shared.count("/v1/gateway/requests"), 2)
+        XCTAssertEqual(PollCounterState.shared.count("/v1/gateway/stats"), 3)
+        XCTAssertEqual(store.stats?.totals.avgTtftMs, 350)
+    }
+
+    @MainActor
+    func testActiveLogSourceOnlyTailsSelectedLogWhileViewingLogs() async throws {
+        let gwLog = tempDir.appendingPathComponent("gw.log")
+        let apLog = tempDir.appendingPathComponent("ap.log")
+        try "2027-01-01 21:00:00 INFO gateway: hello\n".write(to: gwLog, atomically: true, encoding: .utf8)
+        try "[2027-01-01 21:00:01] [APPROVED] Allow once\n".write(to: apLog, atomically: true, encoding: .utf8)
+
+        let tailer = LogTailer(gatewayLogURL: gwLog, approverLogURL: apLog)
+        let store = AppStore(
+            approverStore: ApproverConfigStore(configURL: tempDir.appendingPathComponent("approver.json")),
+            logTailer: tailer,
+            userDefaults: defaults
+        )
+
+        store.setActiveLogSource(.approver)
+        store.setViewingLogs(true)
+        await store.refreshLogs()
+
+        XCTAssertEqual(tailer.diskReadCount(for: .approver), 1)
+        XCTAssertEqual(tailer.diskReadCount(for: .gateway), 0)
+        XCTAssertEqual(store.approverLogs.count, 1)
+        XCTAssertTrue(store.gatewayLogs.isEmpty)
+    }
 }

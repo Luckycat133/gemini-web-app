@@ -84,6 +84,9 @@ struct MenuBarView: View {
             .padding(16)
         }
         .frame(width: 344)
+        .task {
+            await store.refreshMenuBarTelemetry()
+        }
         .onDisappear {
             copyResetTask?.cancel()
             copyResetTask = nil

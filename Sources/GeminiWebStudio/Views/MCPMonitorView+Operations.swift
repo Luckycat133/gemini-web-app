@@ -132,6 +132,7 @@ extension MCPMonitorView {
         case "completed", "succeeded", "done": return lang.text(zh: "已完成", en: "Completed")
         case "running": return lang.text(zh: "运行中", en: "Running")
         case "partial": return lang.text(zh: "待回读", en: "Awaiting Readback")
+        case "pending": return lang.text(zh: "等待中", en: "Pending")
         case "queued": return lang.text(zh: "排队中", en: "Queued")
         case "failed", "error": return lang.text(zh: "失败", en: "Failed")
         case "cancelled", "canceled": return lang.text(zh: "已取消", en: "Cancelled")

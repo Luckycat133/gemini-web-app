@@ -322,4 +322,49 @@ final class LogTailerTests: XCTestCase {
         XCTAssertEqual(infoWithoutLogger.category, "gateway")
         XCTAssertEqual(infoWithoutLogger.message, "Server listening on 127.0.0.1:18090")
     }
+
+    func testTailStatCacheShortCircuitsUnchangedFileAndInvalidatesOnChangeOrRotation() throws {
+        let logFile = tempDir.appendingPathComponent("gateway.log")
+        try "2027-01-01 21:00:00 INFO gateway: first line\n".write(to: logFile, atomically: true, encoding: .utf8)
+
+        let tailer = LogTailer(gatewayLogURL: logFile, approverLogURL: tempDir.appendingPathComponent("approver.log"))
+
+        let first = tailer.tail(source: .gateway, maxLines: 50)
+        XCTAssertEqual(first.count, 1)
+        XCTAssertEqual(tailer.diskReadCount(for: .gateway), 1)
+
+        // Second call on identical file must hit stat cache without re-reading disk.
+        let second = tailer.tail(source: .gateway, maxLines: 50)
+        XCTAssertEqual(second, first)
+        XCTAssertEqual(tailer.diskReadCount(for: .gateway), 1)
+
+        // Appending a new line changes size -> invalidates cache.
+        let fh = try FileHandle(forWritingTo: logFile)
+        try fh.seekToEnd()
+        fh.write(Data("2027-01-01 21:00:01 WARNING gateway: second line\n".utf8))
+        try fh.close()
+
+        let third = tailer.tail(source: .gateway, maxLines: 50)
+        XCTAssertEqual(third.count, 2)
+        XCTAssertEqual(third[1].level, .warning)
+        XCTAssertEqual(tailer.diskReadCount(for: .gateway), 2)
+
+        // Atomic rotation with a new file of identical byte length changes inode -> invalidates cache.
+        let rotatedContent = "2027-01-01 21:00:02 INFO gateway: first line\n2027-01-01 21:00:03 WARNING gateway: second line\n"
+        try rotatedContent.write(to: logFile, atomically: true, encoding: .utf8)
+        let fourth = tailer.tail(source: .gateway, maxLines: 50)
+        XCTAssertEqual(fourth.count, 2)
+        XCTAssertEqual(fourth[0].timestamp, "21:00:02")
+        XCTAssertEqual(tailer.diskReadCount(for: .gateway), 3)
+
+        // Changing maxLines invalidates cache.
+        let fifth = tailer.tail(source: .gateway, maxLines: 1)
+        XCTAssertEqual(fifth.count, 1)
+        XCTAssertEqual(fifth[0].timestamp, "21:00:03")
+        XCTAssertEqual(tailer.diskReadCount(for: .gateway), 4)
+
+        // Removing the file clears cache and returns empty.
+        try FileManager.default.removeItem(at: logFile)
+        XCTAssertTrue(tailer.tail(source: .gateway, maxLines: 50).isEmpty)
+    }
 }

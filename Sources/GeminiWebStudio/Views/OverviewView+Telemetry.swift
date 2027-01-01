@@ -2,81 +2,6 @@ import GeminiWebCoreKit
 import SwiftUI
 
 extension OverviewView {
-    func quotaBucketsStrip(buckets: [QuotaBucket], palette: GeminiPalette) -> some View {
-        let shown = Array(buckets.prefix(4))
-        return HStack(spacing: 0) {
-            ForEach(Array(shown.enumerated()), id: \.element.id) { idx, bucket in
-                if idx > 0 {
-                    Rectangle()
-                        .fill(palette.dividerSubtle)
-                        .frame(width: 0.5)
-                        .padding(.vertical, 10)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(Self.localizedBucketLabel(bucket.label, lang: lang))
-                            .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(palette.textSecondary)
-                            .lineLimit(1)
-                        Spacer()
-                        if let pct = bucket.usagePercentage {
-                            Text(String(format: "%.0f%%", pct))
-                                .font(.system(size: 11.5, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(pct > 85 ? palette.warning : palette.textTertiary)
-                        }
-                    }
-                    HStack(spacing: 6) {
-                        let remPct: Double? = {
-                            if let pct = bucket.usagePercentage { return max(0, min(100, 100.0 - pct)) }
-                            if let rem = bucket.remaining, let lim = bucket.limit, lim > 0 { return max(0, min(100, Double(rem) / Double(lim) * 100.0)) }
-                            return nil
-                        }()
-                        if let remPct {
-                            Text(lang.text(zh: "剩余 \(Int(remPct.rounded()))%", en: "\(Int(remPct.rounded()))% left"))
-                                .font(.system(size: 13.5, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(palette.textPrimary)
-                        } else if let rem = bucket.remaining {
-                            Text(lang.text(zh: "\(Formatters.tokens(rem)) 额度", en: "\(Formatters.tokens(rem)) credits"))
-                                .font(.system(size: 13.5, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(palette.textPrimary)
-                        }
-                        Spacer()
-                        if let reset = bucket.resetAt, !reset.isEmpty {
-                            Text(lang.text(zh: "重置 \(Formatters.shortReset(reset))", en: "Reset \(Formatters.shortReset(reset))"))
-                                .font(.system(size: 11))
-                                .foregroundStyle(palette.textTertiary)
-                        }
-                    }
-                    if let pct = bucket.usagePercentage {
-                        let fraction = max(0, min(1, 1.0 - (pct / 100.0)))
-                        ProportionalBar(
-                            fraction: fraction,
-                            fill: pct > 85 ? palette.warning : palette.blue,
-                            height: 4
-                        )
-                        Text(lang.text(zh: String(format: "已用 %.0f%%", pct), en: String(format: "%.0f%% used", pct)))
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(palette.textTertiary)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(palette.surface)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(palette.glassStroke, lineWidth: 0.5)
-        )
-    }
-
     func modelBreakdownCard(palette: GeminiPalette) -> some View {
         SectionCard(
             title: lang.text(zh: "模型遥测与延迟", en: "Model Telemetry & Latency"),
@@ -87,6 +12,13 @@ extension OverviewView {
             trailing: {
                 HStack(spacing: 8) {
                     if let totals = store.stats?.totals {
+                        let retryTotal = (totals.toolAmnesiaRetries ?? 0) + (totals.cannedRefusalRetries ?? 0)
+                        if retryTotal > 0 {
+                            StatusBadge(
+                                text: lang.text(zh: "自愈重试 \(retryTotal) 次", en: "\(retryTotal) retries"),
+                                tone: .warning
+                            )
+                        }
                         StatusBadge(
                             text: lang.text(
                                 zh: "\(totals.requestsTotal) 次请求 · 均值 \(Formatters.duration(ms: totals.avgLatencyMs))",
@@ -129,6 +61,14 @@ extension OverviewView {
                                     ),
                                     tone: counters.requestsFailed == 0 ? .positive : .warning
                                 )
+                                let amnesia = counters.toolAmnesiaRetries ?? 0
+                                let refusal = counters.cannedRefusalRetries ?? 0
+                                if amnesia > 0 || refusal > 0 {
+                                    Text(retryBreakdownText(amnesia: amnesia, refusal: refusal))
+                                        .font(.system(size: 11, weight: .medium))
+                                        .monospacedDigit()
+                                        .foregroundStyle(palette.warning)
+                                }
                                 Spacer()
                                 if let ttft = counters.avgTtftMs, ttft > 0 {
                                     Text("TTFT \(Formatters.duration(ms: ttft))")
@@ -233,6 +173,16 @@ extension OverviewView {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private func retryBreakdownText(amnesia: Int, refusal: Int) -> String {
+        if amnesia > 0 && refusal > 0 {
+            return lang.text(zh: "工具遗忘 \(amnesia) · 拒答 \(refusal)", en: "amnesia \(amnesia) · refusal \(refusal)")
+        }
+        if amnesia > 0 {
+            return lang.text(zh: "工具遗忘 \(amnesia)", en: "amnesia \(amnesia)")
+        }
+        return lang.text(zh: "拒答重试 \(refusal)", en: "refusal \(refusal)")
+    }
+
     func modelColor(_ model: String, palette: GeminiPalette) -> Color {
         var key = model.lowercased()
         if key.hasPrefix("gemini-4-") { key = String(key.dropFirst("gemini-4-".count)) }
@@ -244,6 +194,62 @@ extension OverviewView {
         case "carbon", "argon": return palette.textSecondary
         default: return palette.blue
         }
+    }
+
+    static func localizedDegradedReason(_ raw: String, lang: ResolvedStudioLanguage) -> String {
+        switch raw.lowercased() {
+        case "auth_expired", "cookie_expired", "auth_invalid":
+            return lang.text(zh: "会话 Cookie 已失效", en: "Session Auth Expired")
+        case "auth_missing", "cookie_missing":
+            return lang.text(zh: "缺少会话凭据", en: "Missing Session Auth")
+        case "client_uninitialized":
+            return lang.text(zh: "上游客户端未初始化", en: "Client Uninitialized")
+        case "stalled_request", "request_stalled", "request_slow":
+            return lang.text(zh: "存在长耗时卡顿请求", en: "Slow / Stalled Request")
+        case "queue_backlog", "high_queue_wait", "queue_wait_high":
+            return lang.text(zh: "请求排队等待过长", en: "High Queue Wait")
+        case "rate_limited":
+            return lang.text(zh: "上游临时限流（冷却中）", en: "Upstream Rate Limited (Cooldown)")
+        default:
+            return raw
+        }
+    }
+
+    static func localizedBucketLabel(_ raw: String, lang: ResolvedStudioLanguage) -> String {
+        let lower = raw.lowercased()
+        if lower == "5h window" || lower.contains("5h") {
+            return lang.text(zh: "5 小时窗口", en: "5h Window")
+        }
+        if lower == "weekly" || lower.contains("week") {
+            return lang.text(zh: "每周额度", en: "Weekly")
+        }
+        if lower == "ai credits" || lower.contains("credit") {
+            return lang.text(zh: "AI 积分", en: "AI Credits")
+        }
+        return raw
+    }
+
+    func degradedHealthSubtitle(_ health: GatewayHealth) -> String {
+        var parts: [String] = []
+        if let runMs = health.oldestRunningMs, runMs > 0 {
+            parts.append(
+                lang.text(
+                    zh: "最长运行 \(Formatters.duration(ms: runMs))",
+                    en: "oldest running \(Formatters.duration(ms: runMs))"
+                )
+            )
+        }
+        if let qMs = health.oldestQueuedMs, qMs > 0 {
+            parts.append(
+                lang.text(
+                    zh: "最长排队 \(Formatters.duration(ms: qMs))",
+                    en: "oldest queued \(Formatters.duration(ms: qMs))"
+                )
+            )
+        }
+        return parts.isEmpty
+            ? lang.text(zh: "网关报告健康状态降级", en: "Gateway reported degraded health")
+            : parts.joined(separator: " · ")
     }
 }
 

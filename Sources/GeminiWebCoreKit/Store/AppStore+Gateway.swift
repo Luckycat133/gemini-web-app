@@ -44,11 +44,63 @@ extension AppStore {
 
     public func refreshAll() async {
         async let fast: Void = refreshFastTelemetry()
+        async let cfg: Void = refreshRuntimeConfig()
         async let local: Void = refreshModulesAndPermissions()
         async let logs: Void = refreshLogs()
         async let mcp: Void = refreshMCPMonitor()
-        _ = await (fast, local, logs, mcp)
+        _ = await (fast, cfg, local, logs, mcp)
         await refreshQuota()
+    }
+
+    public func refreshRuntimeConfig() async {
+        let gen = connectionGeneration
+        guard let client = makeClient() else { return }
+        do {
+            let cfg = try await client.fetchConfig()
+            guard gen == connectionGeneration else { return }
+            runtimeConfig = cfg
+        } catch {
+            guard gen == connectionGeneration else { return }
+            if Self.isUnauthorized(error) {
+                let lang = currentLanguage()
+                setTelemetryError(lang.text(
+                    zh: "网关需要 GEMINI_GATEWAY_API_KEY（HTTP 401）。请在「设置与更新」中配置 API 密钥。",
+                    en: "Gateway requires GEMINI_GATEWAY_API_KEY (HTTP 401). Set API Key in Settings & Updates."
+                ))
+            }
+        }
+    }
+
+    public func refreshMenuBarTelemetry() async {
+        let gen = connectionGeneration
+        guard let client = makeClient() else {
+            handleInvalidGatewayURL(lang: currentLanguage())
+            return
+        }
+        do {
+            let h = try await client.fetchHealth()
+            guard gen == connectionGeneration else { return }
+            health = h
+            isGatewayOnline = true
+            lastUpdatedAt = Date()
+        } catch {
+            guard gen == connectionGeneration else { return }
+            clearTelemetryState()
+            return
+        }
+
+        async let qRes: Result<GatewayQueueSnapshot, Error> = {
+            do { return .success(try await client.fetchQueue()) } catch { return .failure(error) }
+        }()
+        async let sRes: Result<GatewayStats, Error> = {
+            do { return .success(try await client.fetchStats()) } catch { return .failure(error) }
+        }()
+        let (qr, sr) = await (qRes, sRes)
+        guard gen == connectionGeneration else { return }
+
+        if case .success(let q) = qr { queue = q }
+        if case .success(let s) = sr { stats = s }
+        lastUpdatedAt = Date()
     }
 
     public func refreshFastTelemetry() async {
@@ -80,10 +132,12 @@ extension AppStore {
             return
         }
 
+        let needsInitialConfig = (runtimeConfig == nil)
         async let qRes: Result<GatewayQueueSnapshot, Error> = {
             do { return .success(try await client.fetchQueue()) } catch { return .failure(error) }
         }()
-        async let cRes: Result<GatewayRuntimeConfig, Error> = {
+        async let cRes: Result<GatewayRuntimeConfig, Error>? = {
+            guard needsInitialConfig else { return nil }
             do { return .success(try await client.fetchConfig()) } catch { return .failure(error) }
         }()
         async let sRes: Result<GatewayStats, Error> = {
@@ -101,9 +155,11 @@ extension AppStore {
         case .success(let q): queue = q
         case .failure(let e): if Self.isUnauthorized(e) { authFailed = true }
         }
-        switch cr {
-        case .success(let c): runtimeConfig = c
-        case .failure(let e): if Self.isUnauthorized(e) { authFailed = true }
+        if let cr {
+            switch cr {
+            case .success(let c): runtimeConfig = c
+            case .failure(let e): if Self.isUnauthorized(e) { authFailed = true }
+            }
         }
         switch sr {
         case .success(let s): stats = s

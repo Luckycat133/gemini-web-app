@@ -85,6 +85,12 @@ struct ServiceLogsView: View {
                 .padding(.horizontal, 28)
                 .padding(.bottom, 28)
         }
+        .onAppear {
+            store.setActiveLogSource(source.logSource)
+        }
+        .onChange(of: source) { _, newSource in
+            store.setActiveLogSource(newSource.logSource)
+        }
         .onDisappear {
             copyResetTask?.cancel()
             copyResetTask = nil

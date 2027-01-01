@@ -466,4 +466,72 @@ final class GatewayClientTests: XCTestCase {
             }
         }
     }
+
+    func testDecodeHealthQuotaReserveAndAccountAbuseGuard() throws {
+        let json = """
+        {
+          "status": "ok",
+          "service": "gemini-web-api",
+          "version": "0.1.43",
+          "client_initialized": true,
+          "auth_status": "ok",
+          "auth_reason": null,
+          "quota_reserve": {
+            "enabled": true,
+            "reserve_percent": 10.0,
+            "protected": true,
+            "remaining_percent": 8.5,
+            "reset_at": "2027-01-02T05:00:00Z"
+          },
+          "account_abuse_guard": {
+            "checked": true,
+            "is_clean": false,
+            "status_code": 429,
+            "signal": "rate_limit_burst",
+            "paused": true,
+            "pause_reason": "upstream_429",
+            "pause_remaining_seconds": 45,
+            "upstream_block_streak": 2
+          },
+          "web_task_approvals_enabled": true,
+          "task_approval_watcher_running": true,
+          "task_prefer_conversation_allow": true,
+          "mac_app_approver_version": "0.1.17",
+          "mac_app_approvals_enabled": true,
+          "mac_app_ax_backend": "native",
+          "chat_only": false,
+          "automatic_transport_fallback": true,
+          "temporary_chat": true,
+          "process_session_models": ["neon"],
+          "process_session_max_prompt_bytes": 48000,
+          "process_session_cooldowns": {},
+          "auth_required": false,
+          "prompt_cache_ttl_seconds": 3600,
+          "sticky_sessions": 2,
+          "sticky_chats": 2,
+          "sticky_hits": 8,
+          "sticky_misses": 2,
+          "concurrency": {"max": 3, "active": 1, "queued": 0, "max_queue": 16, "rejected": 0}
+        }
+        """
+        let decoded = try JSONDecoder().decode(GatewayHealth.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.quotaReserve?.enabled, true)
+        XCTAssertEqual(decoded.quotaReserve?.reservePercent, 10.0)
+        XCTAssertEqual(decoded.quotaReserve?.protected, true)
+        XCTAssertEqual(decoded.quotaReserve?.remainingPercent, 8.5)
+        XCTAssertEqual(decoded.quotaReserve?.resetAt, "2027-01-02T05:00:00Z")
+
+        XCTAssertEqual(decoded.accountAbuseGuard?.checked, true)
+        XCTAssertEqual(decoded.accountAbuseGuard?.isClean, false)
+        XCTAssertEqual(decoded.accountAbuseGuard?.statusCode, 429)
+        XCTAssertEqual(decoded.accountAbuseGuard?.signal, "rate_limit_burst")
+        XCTAssertEqual(decoded.accountAbuseGuard?.paused, true)
+        XCTAssertEqual(decoded.accountAbuseGuard?.pauseReason, "upstream_429")
+        XCTAssertEqual(decoded.accountAbuseGuard?.pauseRemainingSeconds, 45)
+        XCTAssertEqual(decoded.accountAbuseGuard?.upstreamBlockStreak, 2)
+        XCTAssertEqual(decoded.accountAbuseGuard?.needsAttention, true)
+
+        let cleanGuard = AccountAbuseGuardSnapshot(checked: true, isClean: true, paused: false, upstreamBlockStreak: 0)
+        XCTAssertFalse(cleanGuard.needsAttention)
+    }
 }
