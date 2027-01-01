@@ -1,0 +1,16 @@
+{
+  "specVersion": "0.9",
+  "host": {
+    "domain": "luckycat133.github.io",
+    "name": "Luckycat133"
+  },
+  "entries": [
+    {
+      "identifier": "urn:github:luckycat133:mcp:gemini-web-mcp",
+      "type": "application/vnd.modelcontextprotocol+json",
+      "name": "Gemini Web MCP",
+      "description": "Local MCP server for Gemini Web: chat, grounded web search, Deep Research, image/video/music generation, and Gemini Tasks.",
+      "url": "https://raw.githubusercontent.com/Luckycat133/gemini-web-mcp/main/server.json"
+    }
+  ]
+}
