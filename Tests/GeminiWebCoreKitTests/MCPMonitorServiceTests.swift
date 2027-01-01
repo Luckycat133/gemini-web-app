@@ -191,6 +191,89 @@ final class MCPMonitorServiceTests: XCTestCase {
         XCTAssertEqual(snap.recentOperations.first?.operationId, "op-wal-2")
     }
 
+    func testLiveProductionArtifactSchemaWithoutTimestampColumns() throws {
+        let liveDB = tempDir.appendingPathComponent("live-ops.sqlite3")
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(liveDB.path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        exec(db, """
+        CREATE TABLE operations (operation_id TEXT, operation TEXT, state TEXT, phase TEXT, requested_model TEXT, effective_backend TEXT, error_code TEXT, artifact_state TEXT, created_at REAL, updated_at REAL);
+        CREATE TABLE operation_artifacts (operation_id TEXT, artifact_id TEXT, kind TEXT, mime_type TEXT, local_path TEXT, size_bytes INTEGER, sha256 TEXT);
+        """)
+        exec(db, "INSERT INTO operations VALUES ('op-live-1', 'gemini_run_task', 'completed', 'done', 'neon', 'web', NULL, 'verified', 100, 300)")
+        exec(db, "INSERT INTO operation_artifacts VALUES ('op-live-1', 'art-1', 'report', 'text/markdown', '/tmp/report-1.md', 1024, 'abc')")
+        exec(db, "INSERT INTO operation_artifacts VALUES ('op-live-1', 'art-2', 'image', 'image/png', '/tmp/img-2.png', 2048, 'def')")
+
+        let service = MCPMonitorService(
+            homeDirectory: tempDir,
+            operationDBURLs: [liveDB],
+            cleanupDBURLs: []
+        )
+        let snap = service.snapshot(limit: 10, now: 1_700_000_000)
+
+        XCTAssertTrue(snap.available)
+        XCTAssertEqual(snap.artifactsTotal, 2)
+        XCTAssertEqual(snap.recentOperations.first?.artifactCount, 2)
+        XCTAssertEqual(snap.recentOperations.first?.artifactPath, "/tmp/img-2.png")
+        XCTAssertEqual(snap.recentOperations.first?.artifactMime, "image/png")
+    }
+
+    func testStateRootPrecedenceBeforeDshAndArtifactPathDeduplication() throws {
+        let stateRoot = tempDir.appendingPathComponent(".local/state/gemini-web-mcp", isDirectory: true)
+        let dshDir = stateRoot.appendingPathComponent("dsh", isDirectory: true)
+        try FileManager.default.createDirectory(at: dshDir, withIntermediateDirectories: true)
+
+        let rootOps = stateRoot.appendingPathComponent("operations.sqlite3")
+        let dshOps = dshDir.appendingPathComponent("operations.sqlite3")
+        let rootCleanup = stateRoot.appendingPathComponent("cleanup.sqlite3")
+
+        try createOperationsDB(at: rootOps) { db in
+            exec(db, "INSERT INTO operations VALUES ('op-root', 'gemini_ask', 'completed', 'done', 'neon', 'web', NULL, 'ready', 100, 400)")
+            exec(db, "INSERT INTO operation_artifacts VALUES ('op-root', '/tmp/shared.png', 'image/png', 100, 400)")
+        }
+        try createOperationsDB(at: dshOps) { db in
+            exec(db, "INSERT INTO operations VALUES ('op-dsh', 'gemini_run_task', 'completed', 'done', 'carbon', 'web', NULL, 'ready', 100, 200)")
+            exec(db, "INSERT INTO operation_artifacts VALUES ('op-root', '/tmp/shared.png', 'image/png', 100, 400)")
+        }
+        try createCleanupDB(at: rootCleanup) { db in
+            exec(db, "INSERT INTO cleanup VALUES ('c-1', 'pending', 1699999000)")
+        }
+
+        let service = MCPMonitorService(homeDirectory: tempDir)
+        let opURLs = service.resolvedOperationDBURLs()
+        let cleanupURLs = service.resolvedCleanupDBURLs()
+        XCTAssertEqual(opURLs.first?.standardizedFileURL.path, rootOps.standardizedFileURL.path)
+        XCTAssertEqual(opURLs.last?.standardizedFileURL.path, dshOps.standardizedFileURL.path)
+        XCTAssertEqual(cleanupURLs.first?.standardizedFileURL.path, rootCleanup.standardizedFileURL.path)
+
+        let snap = service.snapshot(limit: 10, now: 1_700_000_000)
+        XCTAssertTrue(snap.available)
+        XCTAssertEqual(snap.operationsSummary.total, 2)
+        XCTAssertEqual(snap.artifactsTotal, 1)
+        XCTAssertEqual(snap.cleanupQueue.pending, 1)
+        XCTAssertEqual(snap.cleanupQueue.duePending, 1)
+    }
+
+    func testDecodesGatewayPayloadWithUnixObservedAtAndMissingArtifactCount() throws {
+        let json = """
+        {
+          "available": true,
+          "observed_at": 1700000000.0,
+          "recent_operations": [
+            {
+              "operation_id": "op-no-count",
+              "operation": "gemini_ask",
+              "state": "completed"
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let snap = try JSONDecoder().decode(MCPMonitorSnapshot.self, from: json)
+        XCTAssertEqual(snap.observedAt.timeIntervalSince1970, 1_700_000_000.0, accuracy: 0.01)
+        XCTAssertEqual(snap.recentOperations.first?.artifactCount, 0)
+    }
+
     private func exec(_ db: OpaquePointer?, _ sql: String) {
         XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
     }

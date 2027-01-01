@@ -259,4 +259,33 @@ final class LogTailerTests: XCTestCase {
         XCTAssertEqual(entries.count, 1)
         XCTAssertLessThan(entries[0].rawLine.utf8.count, 1200)
     }
+
+    func testParseApproverDowngradeAutoHealAndSuppressedPostEmissionWarnings() {
+        let tailer = LogTailer()
+
+        let downgrade = tailer.parse(
+            line: "[2027-01-01 12:00:00] Refusing auto-approval: conversation model unexpectedly downgraded from carbon to helium",
+            index: 0,
+            source: .approver
+        )
+        XCTAssertEqual(downgrade.level, .warning)
+        XCTAssertEqual(downgrade.category, "approver")
+
+        let autoHeal = tailer.parse(
+            line: "[2027-01-01 12:05:00] AUTO-HEAL: Gemini.app iRPC wedged, deferring restart",
+            index: 1,
+            source: .approver
+        )
+        XCTAssertEqual(autoHeal.level, .warning)
+        XCTAssertEqual(autoHeal.category, "approver")
+
+        let suppressed = tailer.parse(
+            line: "Suppressed post-emission upstream generation failure; evicting sticky chat",
+            index: 2,
+            source: .gateway
+        )
+        XCTAssertNil(suppressed.timestamp)
+        XCTAssertEqual(suppressed.level, .warning)
+        XCTAssertEqual(suppressed.category, "gateway")
+    }
 }

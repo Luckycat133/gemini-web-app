@@ -38,7 +38,7 @@ public final class AppStore {
     public var stats: GatewayStats?
     public var recentRequests: [GatewayRequestRecord] = []
     public var quota: QuotaSummary?
-    public private(set) var mcpMonitor: MCPMonitorSnapshot?
+    public internal(set) var mcpMonitor: MCPMonitorSnapshot?
     public var modules: [ModuleStatus] = []
     public var mcpClients: [MCPClientRegistration] = []
     public var clientConnections: [ConnectClientStatus] = []
@@ -365,12 +365,14 @@ public final class AppStore {
         isRefreshingMCPMonitor = true
         defer { isRefreshingMCPMonitor = false }
 
+        let gen = connectionGeneration
         let homeDir = moduleManager.homeDirectory
         let client = makeClient()
         let isRemoteGateway = client.map { !Self.isLoopbackHost($0.baseURL) } ?? false
 
         if isRemoteGateway, let client {
             if let remote = try? await client.fetchMCPStatus() {
+                guard gen == connectionGeneration else { return }
                 mcpMonitor = remote
                 return
             }
@@ -379,6 +381,7 @@ public final class AppStore {
         let localSnapshot = await Task.detached(priority: .utility) {
             MCPMonitorService(homeDirectory: homeDir).snapshot()
         }.value
+        guard gen == connectionGeneration else { return }
 
         if localSnapshot.available {
             mcpMonitor = localSnapshot
@@ -387,11 +390,13 @@ public final class AppStore {
 
         if !isRemoteGateway, let client {
             if let remote = try? await client.fetchMCPStatus() {
+                guard gen == connectionGeneration else { return }
                 mcpMonitor = remote
                 return
             }
         }
 
+        guard gen == connectionGeneration else { return }
         mcpMonitor = localSnapshot
     }
 

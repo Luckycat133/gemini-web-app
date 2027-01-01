@@ -3,24 +3,18 @@ import XCTest
 @testable import GeminiWebCoreKit
 
 final class AppStoreTelemetryLifecycleTests: XCTestCase {
-    private static let testSuiteName = "com.gemini-web-mcp.studio.tests"
     private var defaults: UserDefaults!
     private var tempDir: URL!
 
     override func setUpWithError() throws {
-        defaults = UserDefaults(suiteName: Self.testSuiteName)!
-        defaults.removePersistentDomain(forName: Self.testSuiteName)
+        defaults = InMemoryUserDefaults()
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("appstore-telemetry-lc-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
     }
 
     override func tearDownWithError() throws {
-        defaults?.removePersistentDomain(forName: Self.testSuiteName)
-        CFPreferencesAppSynchronize(Self.testSuiteName as CFString)
-        let plistURL = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Preferences/\(Self.testSuiteName).plist")
-        try? FileManager.default.removeItem(at: plistURL)
+        defaults = nil
         if let tempDir {
             try? FileManager.default.removeItem(at: tempDir)
         }

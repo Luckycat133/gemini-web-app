@@ -109,8 +109,13 @@ public struct LogTailer: Sendable {
         if body.contains("[APPROVED]") {
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .success, category: "approver", message: body, rawLine: line)
         }
-        if body.contains("[UNVERIFIED]") || body.contains("tree_truncated") {
+        if body.contains("[UNVERIFIED]") || body.contains("tree_truncated")
+            || body.contains("Refusing auto-approval") || body.contains("model_downgraded_to_helium")
+            || body.contains("AUTO-HEAL") {
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "approver", message: body, rawLine: line)
+        }
+        if body.contains("Suppressed post-emission") {
+            return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .warning, category: "gateway", message: body, rawLine: line)
         }
         if body.contains("gateway_request_error") {
             return ParsedLogEntry(id: index, source: source, timestamp: ts, level: .error, category: "gateway", message: body, rawLine: line)

@@ -112,6 +112,23 @@ public struct MCPOperationItem: Sendable, Codable, Equatable, Identifiable {
         self.artifactMime = artifactMime
         self.artifactCount = artifactCount
     }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        operationId = try container.decode(String.self, forKey: .operationId)
+        operation = try container.decodeIfPresent(String.self, forKey: .operation) ?? "unknown"
+        state = try container.decodeIfPresent(String.self, forKey: .state) ?? "unknown"
+        phase = try container.decodeIfPresent(String.self, forKey: .phase)
+        requestedModel = try container.decodeIfPresent(String.self, forKey: .requestedModel)
+        effectiveBackend = try container.decodeIfPresent(String.self, forKey: .effectiveBackend)
+        errorCode = try container.decodeIfPresent(String.self, forKey: .errorCode)
+        artifactState = try container.decodeIfPresent(String.self, forKey: .artifactState)
+        createdAt = try container.decodeIfPresent(Double.self, forKey: .createdAt)
+        updatedAt = try container.decodeIfPresent(Double.self, forKey: .updatedAt)
+        artifactPath = try container.decodeIfPresent(String.self, forKey: .artifactPath)
+        artifactMime = try container.decodeIfPresent(String.self, forKey: .artifactMime)
+        artifactCount = try container.decodeIfPresent(Int.self, forKey: .artifactCount) ?? 0
+    }
 }
 
 public struct MCPMediaCooldown: Sendable, Codable, Equatable, Identifiable {
@@ -272,7 +289,14 @@ public struct MCPMonitorSnapshot: Sendable, Codable, Equatable {
             ?? 0
         macAttachedTaskChats = try container.decodeIfPresent(Int.self, forKey: .macAttachedTaskChats) ?? 0
         artifactsTotal = try container.decodeIfPresent(Int.self, forKey: .artifactsTotal) ?? 0
-        observedAt = try container.decodeIfPresent(Date.self, forKey: .observedAt) ?? Date()
+        if let epoch = try? container.decodeIfPresent(Double.self, forKey: .observedAt) {
+            observedAt = Date(timeIntervalSince1970: epoch)
+        } else if let iso = try? container.decodeIfPresent(String.self, forKey: .observedAt),
+                  let parsed = ISO8601DateFormatter().date(from: iso) {
+            observedAt = parsed
+        } else {
+            observedAt = (try? container.decodeIfPresent(Date.self, forKey: .observedAt)) ?? Date()
+        }
     }
 
     public func encode(to encoder: Encoder) throws {

@@ -4,27 +4,24 @@ import XCTest
 
 @MainActor
 final class AppStoreTests: XCTestCase {
-    private static let testSuiteName = "com.gemini-web-mcp.studio.tests"
     private var defaults: UserDefaults!
     private var tempDir: URL!
 
-    override func setUpWithError() throws {
-        defaults = UserDefaults(suiteName: Self.testSuiteName)!
-        defaults.removePersistentDomain(forName: Self.testSuiteName)
+    override func setUp() async throws {
+        try await super.setUp()
+        defaults = InMemoryUserDefaults()
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("appstore-tests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
     }
 
-    override func tearDownWithError() throws {
-        defaults?.removePersistentDomain(forName: Self.testSuiteName)
-        CFPreferencesAppSynchronize(Self.testSuiteName as CFString)
-        let plistURL = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Preferences/\(Self.testSuiteName).plist")
-        try? FileManager.default.removeItem(at: plistURL)
+    override func tearDown() async throws {
+        defaults = nil
         if let tempDir {
             try? FileManager.default.removeItem(at: tempDir)
         }
+        tempDir = nil
+        try await super.tearDown()
     }
 
     func testGatewayURLValidation() {
@@ -129,6 +126,7 @@ final class AppStoreTests: XCTestCase {
         XCTAssertNil(store.stats)
         XCTAssertTrue(store.recentRequests.isEmpty)
         XCTAssertNil(store.quota)
+        XCTAssertNil(store.mcpMonitor)
     }
 
     func testForegroundAndViewingLogsStateTransitions() async {
@@ -210,21 +208,10 @@ final class AppStoreTests: XCTestCase {
         defer { AppStoreStubURLProtocol.handler = nil }
 
         let mockLogin = AppStoreMockLaunchAtLoginController()
-        let suiteName = "com.gemini-web-mcp.studio.tests"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defaults.removePersistentDomain(forName: suiteName)
-        defer {
-            defaults.removePersistentDomain(forName: suiteName)
-            CFPreferencesAppSynchronize(suiteName as CFString)
-            let plistURL = FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Library/Preferences/\(suiteName).plist")
-            try? FileManager.default.removeItem(at: plistURL)
-        }
-
         let store = AppStore(
             launchAtLoginService: mockLogin,
             urlSession: session,
-            userDefaults: defaults
+            userDefaults: InMemoryUserDefaults()
         )
 
         XCTAssertFalse(store.launchAtLoginEnabled)
@@ -267,11 +254,7 @@ final class AppStoreTests: XCTestCase {
             restartAgent: false
         )
 
-        let suiteName = "gemini-studio-test-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suiteName)!
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        let store = AppStore(moduleManager: mgr, userDefaults: defaults)
+        let store = AppStore(moduleManager: mgr, userDefaults: InMemoryUserDefaults())
         XCTAssertEqual(store.apiKey, "lan-secret-key-123")
     }
 }

@@ -36,6 +36,7 @@ struct ServiceLogsView: View {
     @State private var copiedLogID: Int?
     @State private var copiedDiagnostics: Bool = false
     @State private var copyResetTask: Task<Void, Never>? = nil
+    @State private var diagnosticsCopyTask: Task<Void, Never>? = nil
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.studioLang) private var lang
 
@@ -79,8 +80,10 @@ struct ServiceLogsView: View {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(store.sanitizedDiagnosticsReport(), forType: .string)
                             copiedDiagnostics = true
-                            Task {
+                            diagnosticsCopyTask?.cancel()
+                            diagnosticsCopyTask = Task {
                                 try? await Task.sleep(for: .seconds(1.5))
+                                guard !Task.isCancelled else { return }
                                 copiedDiagnostics = false
                             }
                         } label: {
@@ -225,8 +228,10 @@ struct ServiceLogsView: View {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(store.sanitizedDiagnosticsReport(), forType: .string)
                         copiedDiagnostics = true
-                        Task {
+                        diagnosticsCopyTask?.cancel()
+                        diagnosticsCopyTask = Task {
                             try? await Task.sleep(for: .seconds(1.5))
+                            guard !Task.isCancelled else { return }
                             copiedDiagnostics = false
                         }
                     } label: {
@@ -322,6 +327,12 @@ struct ServiceLogsView: View {
                 .padding(.horizontal, 28)
                 .padding(.bottom, 28)
         }
+        .onDisappear {
+            copyResetTask?.cancel()
+            copyResetTask = nil
+            diagnosticsCopyTask?.cancel()
+            diagnosticsCopyTask = nil
+        }
     }
 
     private func rawLogList(entries: [ParsedLogEntry], source: LogSource, palette: GeminiPalette) -> some View {
@@ -357,12 +368,10 @@ struct ServiceLogsView: View {
                                 Divider().overlay(palette.dividerSubtle)
                             }
                             HStack(alignment: .top, spacing: 10) {
-                                if let ts = entry.timestamp {
-                                    Text(ts)
-                                        .font(.system(size: 11.5, design: .monospaced))
-                                        .foregroundStyle(palette.textTertiary)
-                                        .frame(width: 72, alignment: .leading)
-                                }
+                                Text(entry.timestamp ?? "—")
+                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .foregroundStyle(palette.textTertiary)
+                                    .frame(width: 72, alignment: .leading)
                                 StatusBadge(text: levelBadgeText(entry.level), tone: tone(for: entry.level))
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(entry.category)

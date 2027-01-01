@@ -2,7 +2,7 @@ import Foundation
 
 @MainActor
 extension AppStore {
-    private func runCoalescedRefresh(
+    func runCoalescedRefresh(
         isRunning: KeyPath<AppStore, Bool>,
         setRunning: ReferenceWritableKeyPath<AppStore, Bool>,
         setPending: ReferenceWritableKeyPath<AppStore, Bool>,
@@ -88,45 +88,18 @@ extension AppStore {
     }
 
     public func refreshLogs() async {
-        while isRefreshingLogs {
-            pendingLogsRefresh = true
-            let completed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-                logsRefreshWaiters.append(continuation)
-            }
-            if completed || Task.isCancelled {
-                return
-            }
-        }
-        isRefreshingLogs = true
-        defer {
-            isRefreshingLogs = false
-            if !logsRefreshWaiters.isEmpty {
-                let remaining = logsRefreshWaiters
-                logsRefreshWaiters.removeAll()
-                for waiter in remaining {
-                    waiter.resume(returning: false)
-                }
-            }
-        }
-
         let tailer = logTailer
-        while true {
-            pendingLogsRefresh = false
-            let cycleWaiters = logsRefreshWaiters
-            logsRefreshWaiters.removeAll()
-
+        await runCoalescedRefresh(
+            isRunning: \.isRefreshingLogs,
+            setRunning: \.isRefreshingLogs,
+            setPending: \.pendingLogsRefresh,
+            waitersKeyPath: \.logsRefreshWaiters
+        ) {
             let (gw, ap) = await Task.detached(priority: .utility) {
                 (tailer.tail(source: .gateway, maxLines: 200), tailer.tail(source: .approver, maxLines: 200))
             }.value
-            gatewayLogs = gw
-            approverLogs = ap
-
-            for waiter in cycleWaiters {
-                waiter.resume(returning: true)
-            }
-            if !pendingLogsRefresh || Task.isCancelled {
-                break
-            }
+            self.gatewayLogs = gw
+            self.approverLogs = ap
         }
     }
 

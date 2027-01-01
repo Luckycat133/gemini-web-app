@@ -46,59 +46,26 @@ extension AppStore {
         async let fast: Void = refreshFastTelemetry()
         async let local: Void = refreshModulesAndPermissions()
         async let logs: Void = refreshLogs()
-        _ = await (fast, local, logs)
+        async let mcp: Void = refreshMCPMonitor()
+        _ = await (fast, local, logs, mcp)
         await refreshQuota()
     }
 
     public func refreshFastTelemetry() async {
-        while isPollingFast {
-            pendingFastRefresh = true
-            let completed = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
-                fastRefreshWaiters.append(continuation)
-            }
-            if completed || Task.isCancelled {
-                return
-            }
-        }
-        isPollingFast = true
-        defer {
-            isPollingFast = false
-            if !fastRefreshWaiters.isEmpty {
-                let remaining = fastRefreshWaiters
-                fastRefreshWaiters.removeAll()
-                for waiter in remaining {
-                    waiter.resume(returning: false)
-                }
-            }
-        }
-
-        while true {
-            pendingFastRefresh = false
-            let cycleWaiters = fastRefreshWaiters
-            fastRefreshWaiters.removeAll()
-
-            await performFastTelemetryOnce()
-
-            for waiter in cycleWaiters {
-                waiter.resume(returning: true)
-            }
-            if !pendingFastRefresh || Task.isCancelled {
-                break
-            }
+        await runCoalescedRefresh(
+            isRunning: \.isPollingFast,
+            setRunning: \.isPollingFast,
+            setPending: \.pendingFastRefresh,
+            waitersKeyPath: \.fastRefreshWaiters
+        ) {
+            await self.performFastTelemetryOnce()
         }
     }
 
     private func performFastTelemetryOnce() async {
         let gen = connectionGeneration
         guard let client = makeClient() else {
-            let lang = currentLanguage()
-            clearTelemetryState()
-            lastError = lang.text(
-                zh: "网关地址无效（必须以 http:// 或 https:// 开头）：\(gatewayBaseURL)",
-                en: "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
-            )
-            lastErrorWasTelemetry = true
-            lastErrorRequiresSettings = true
+            handleInvalidGatewayURL(lang: currentLanguage())
             return
         }
         do {
@@ -156,16 +123,12 @@ extension AppStore {
 
         if authFailed {
             let lang = currentLanguage()
-            lastError = lang.text(
+            setTelemetryError(lang.text(
                 zh: "网关需要 GEMINI_GATEWAY_API_KEY（HTTP 401）。请在「设置与更新」中配置 API 密钥。",
                 en: "Gateway requires GEMINI_GATEWAY_API_KEY (HTTP 401). Set API Key in Settings & Updates."
-            )
-            lastErrorWasTelemetry = true
-            lastErrorRequiresSettings = true
-        } else if lastErrorWasTelemetry {
-            lastError = nil
-            lastErrorWasTelemetry = false
-            lastErrorRequiresSettings = false
+            ))
+        } else {
+            clearTelemetryErrorIfNeeded()
         }
         lastUpdatedAt = Date()
     }
@@ -179,11 +142,8 @@ extension AppStore {
         recentRequests = []
         requestsError = nil
         quota = nil
-        if lastErrorWasTelemetry {
-            lastError = nil
-            lastErrorWasTelemetry = false
-            lastErrorRequiresSettings = false
-        }
+        mcpMonitor = nil
+        clearTelemetryErrorIfNeeded()
     }
 
     static func isUnauthorized(_ error: Error) -> Bool {

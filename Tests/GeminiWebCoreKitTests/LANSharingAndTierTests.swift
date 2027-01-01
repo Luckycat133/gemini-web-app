@@ -72,7 +72,7 @@ struct LANSharingAndTierTests {
     @Test
     @MainActor
     func connectEndpointSummaryFiltersModelsByAccountTier() throws {
-        let store = AppStore(userDefaults: UserDefaults(suiteName: "lan-tier-test-\(UUID().uuidString)")!)
+        let store = AppStore(userDefaults: InMemoryUserDefaults())
         store.selectedConnectModel = "gemini-4-carbon"
 
         func makeHealth(tier: String) throws -> GatewayHealth {
@@ -107,7 +107,7 @@ struct LANSharingAndTierTests {
     @Test
     @MainActor
     func sanitizedDiagnosticsReportRedactsCustomHostAndNeverLeaksAPIKey() throws {
-        let store = AppStore(userDefaults: UserDefaults(suiteName: "diag-test-\(UUID().uuidString)")!)
+        let store = AppStore(userDefaults: InMemoryUserDefaults())
         store.apiKey = "super-secret-api-key-999"
         store.gatewayBaseURL = "http://my-private-mac.local:18090"
         let json = """
