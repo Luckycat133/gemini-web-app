@@ -274,6 +274,26 @@ final class MCPMonitorServiceTests: XCTestCase {
         XCTAssertEqual(snap.recentOperations.first?.artifactCount, 0)
     }
 
+    func testDecodesGatewayPayloadWithFractionalAndStandardISO8601ObservedAt() throws {
+        let fractionalJSON = """
+        {
+          "available": true,
+          "observed_at": "2027-01-01T09:15:30.456Z"
+        }
+        """.data(using: .utf8)!
+        let fractionalSnap = try JSONDecoder().decode(MCPMonitorSnapshot.self, from: fractionalJSON)
+        XCTAssertEqual(fractionalSnap.observedAt.timeIntervalSince1970, 1_798_794_930.456, accuracy: 0.01)
+
+        let standardJSON = """
+        {
+          "available": true,
+          "observed_at": "2027-01-01T09:15:30Z"
+        }
+        """.data(using: .utf8)!
+        let standardSnap = try JSONDecoder().decode(MCPMonitorSnapshot.self, from: standardJSON)
+        XCTAssertEqual(standardSnap.observedAt.timeIntervalSince1970, 1_798_794_930.0, accuracy: 0.01)
+    }
+
     private func exec(_ db: OpaquePointer?, _ sql: String) {
         XCTAssertEqual(sqlite3_exec(db, sql, nil, nil, nil), SQLITE_OK)
     }

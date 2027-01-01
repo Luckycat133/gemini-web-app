@@ -292,11 +292,22 @@ public struct MCPMonitorSnapshot: Sendable, Codable, Equatable {
         if let epoch = try? container.decodeIfPresent(Double.self, forKey: .observedAt) {
             observedAt = Date(timeIntervalSince1970: epoch)
         } else if let iso = try? container.decodeIfPresent(String.self, forKey: .observedAt),
-                  let parsed = ISO8601DateFormatter().date(from: iso) {
+                  let parsed = Self.parseISO8601Date(iso) {
             observedAt = parsed
         } else {
             observedAt = (try? container.decodeIfPresent(Date.self, forKey: .observedAt)) ?? Date()
         }
+    }
+
+    private static func parseISO8601Date(_ value: String) -> Date? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let parsed = fractional.date(from: value) {
+            return parsed
+        }
+        let standard = ISO8601DateFormatter()
+        standard.formatOptions = [.withInternetDateTime]
+        return standard.date(from: value)
     }
 
     public func encode(to encoder: Encoder) throws {

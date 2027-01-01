@@ -4,6 +4,91 @@ import CoreGraphics
 import GeminiWebCoreKit
 
 extension PermissionGuideWindowController {
+    func updatePosition() {
+        guard let panel, !dragging, let primary = NSScreen.screens.first else { return }
+        let targets = Self.settingsWindows(primaryHeight: primary.frame.height)
+        let placementTargets = targets.map { PermissionGuideWindow(id: $0.id, frame: $0.frame) }
+        let target = PermissionGuidePlacement.target(in: placementTargets, pinned: settingsWindowID)
+        if let target {
+            settingsWindowID = target.id
+            let targetTitle = targets.first(where: { $0.id == target.id })?.title
+            applyGuideStage(windowTitle: targetTitle)
+        } else if settingsWindowID != nil {
+            dismiss(activatePrevious: false)
+            return
+        } else if let presentedAt, Date().timeIntervalSince(presentedAt) < 2.5 {
+            return
+        }
+
+        let settings = target?.frame
+        let hasAuthSheet = Self.hasAuthenticationSheet()
+        let frontBundle = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+        let ownBundle = Bundle.main.bundleIdentifier ?? ""
+        let inLaunchGrace = presentedAt.map { Date().timeIntervalSince($0) < 2.5 } ?? false
+        let settingsContextActive = hasAuthSheet
+            || inLaunchGrace
+            || frontBundle == "com.apple.systempreferences"
+            || (!ownBundle.isEmpty && frontBundle == ownBundle)
+            || frontBundle == "com.apple.SecurityAgent"
+            || frontBundle == "com.apple.LocalAuthentication.UIAgent"
+            || frontBundle == "com.apple.CoreServicesUIAgent"
+
+        guard settingsContextActive else {
+            if panel.isVisible {
+                panel.orderOut(nil)
+            }
+            return
+        }
+
+        let screen = NSScreen.screens.max { left, right in
+            let ref = settings ?? primary.frame
+            let a = left.frame.intersection(ref)
+            let b = right.frame.intersection(ref)
+            return (a.isNull ? 0 : a.width * a.height) < (b.isNull ? 0 : b.width * b.height)
+        } ?? primary
+
+        let preferredWidth: CGFloat = 324
+        let width = min(preferredWidth, screen.visibleFrame.width - 24)
+        instructionLabel?.preferredMaxLayoutWidth = width - 110
+        failureLabel?.preferredMaxLayoutWidth = width - 32
+        let headingHeight = max(36, instructionLabel?.fittingSize.height ?? 36)
+        let failureHeight = failureLabel?.isHidden == false ? 10 + (failureLabel?.fittingSize.height ?? 0) : 0
+        let height = max(136, ceil(headingHeight + 10 + 44 + 28 + failureHeight))
+        let placed = PermissionGuidePlacement.sideDockedFrame(
+            settings: settings,
+            visible: screen.visibleFrame,
+            size: CGSize(width: width, height: height)
+        )
+        let frame = placed.frame
+
+        let arrowSymbol: String
+        switch placed.dockSide {
+        case "right": arrowSymbol = "arrow.left"
+        case "left": arrowSymbol = "arrow.right"
+        default: arrowSymbol = "arrow.up"
+        }
+        arrowView?.image = NSImage(systemSymbolName: arrowSymbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 22, weight: .semibold))
+
+        // Yield below Touch ID / SecurityAgent auth dialogs while staying reliably above System Settings.
+        let desiredLevel: NSWindow.Level = hasAuthSheet ? .normal : .floating
+        if panel.level != desiredLevel {
+            panel.level = desiredLevel
+        }
+
+        if panel.frame != frame {
+            panel.setFrame(frame, display: true)
+            panel.invalidateShadow()
+        }
+
+        if !panel.isVisible {
+            panel.alphaValue = droppedWaitingGrant ? 0.65 : 1.0
+            panel.orderFrontRegardless()
+        } else if !droppedWaitingGrant && panel.alphaValue < 0.99 {
+            panel.alphaValue = 1.0
+        }
+    }
+
     static func hasAuthenticationSheet() -> Bool {
         guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
             return false
