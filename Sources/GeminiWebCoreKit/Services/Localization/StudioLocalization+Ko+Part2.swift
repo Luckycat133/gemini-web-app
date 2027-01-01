@@ -244,6 +244,7 @@ extension StudioLocalizationCatalog {
         "Session Cleanup": "세션 정리",
         "Skip Clarification Cards": "확인 카드 건너뛰기",
         "Submitted": "제출됨",
+        "Notebook Chat": "노트북 채팅",
         "Task Execution": "작업 실행",
         "Timed out": "시간 초과",
         "Total Tasks": "총 작업",

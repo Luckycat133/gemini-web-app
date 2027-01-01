@@ -288,4 +288,38 @@ final class LogTailerTests: XCTestCase {
         XCTAssertEqual(suppressed.level, .warning)
         XCTAssertEqual(suppressed.category, "gateway")
     }
+
+    func testParsePythonStdlibTimestampedGatewayLines() {
+        let tailer = LogTailer()
+
+        let warnLine = tailer.parse(
+            line: "2027-01-01 20:58:56 WARNING gemini_web_gateway.stream_telemetry: gateway_request_error model=neon status=502",
+            index: 0,
+            source: .gateway
+        )
+        XCTAssertEqual(warnLine.timestamp, "20:58:56")
+        XCTAssertEqual(warnLine.level, .warning)
+        XCTAssertEqual(warnLine.category, "gemini_web_gateway.stream_telemetry")
+        XCTAssertEqual(warnLine.message, "gateway_request_error model=neon status=502")
+
+        let errWithMs = tailer.parse(
+            line: "2027-01-01 20:59:01,456 ERROR gemini_web_gateway.http_api: upstream timeout",
+            index: 1,
+            source: .gateway
+        )
+        XCTAssertEqual(errWithMs.timestamp, "20:59:01")
+        XCTAssertEqual(errWithMs.level, .error)
+        XCTAssertEqual(errWithMs.category, "gemini_web_gateway.http_api")
+        XCTAssertEqual(errWithMs.message, "upstream timeout")
+
+        let infoWithoutLogger = tailer.parse(
+            line: "2027-01-01 21:00:00 INFO Server listening on 127.0.0.1:18090",
+            index: 2,
+            source: .gateway
+        )
+        XCTAssertEqual(infoWithoutLogger.timestamp, "21:00:00")
+        XCTAssertEqual(infoWithoutLogger.level, .info)
+        XCTAssertEqual(infoWithoutLogger.category, "gateway")
+        XCTAssertEqual(infoWithoutLogger.message, "Server listening on 127.0.0.1:18090")
+    }
 }

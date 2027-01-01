@@ -37,7 +37,7 @@ public final class UpdateService: Sendable {
         }
         let studioVersion = (Bundle.main.bundleIdentifier == Self.expectedBundleID
             ? (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
-            : nil) ?? "0.5.4"
+            : nil) ?? "0.5.5"
         req.setValue("GeminiWebStudio/\(studioVersion)", forHTTPHeaderField: "User-Agent")
         let (data, resp) = try await URLSession.shared.data(for: req)
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0

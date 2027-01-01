@@ -5,6 +5,19 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.5] - 2027-01-01
+
+### Fixed
+- **MCP Monitor Live SQLite Schema & Ledger Precedence (`MCPMonitorService+SQLite.swift`, `MCPMonitorService.swift`)**: Inspected `PRAGMA table_info` for `operations` and `operation_artifacts` so live tables without `updated_at`/`created_at` columns (`local_path`/`path` + `rowid` fallback) no longer fail `sqlite3_prepare_v2` silently; prioritized state-root `operations.sqlite3`/`cleanup.sqlite3` ahead of legacy `dsh/` fallback with `(operation_id, local_path)` artifact deduplication.
+- **Gateway Payload & ISO-8601 Decoding (`MCPMonitorModels.swift`)**: Added resilient decoding for optional `artifact_count` and Unix epoch, standard ISO-8601, and fractional-second ISO-8601 `observed_at` timestamps.
+- **State Sync, MCP UI & Log Viewer (`AppStore*`, `MCPMonitorView*`, `LogTailer.swift`, `LogsView*`, `RequestsView*`)**: Added `connectionGeneration` guard on `refreshMCPMonitor()`, cleared `mcpMonitor` in `clearTelemetryState()`, triggered MCP monitor refresh inside `refreshAll()`, consolidated 3x refresh coalescing loops via `runCoalescedRefresh`, fixed remote `"gateway"` source detection and `pending`/`accepted`/`canceled` filter coverage in `MCPMonitorView`, added Python stdlib timestamped log parsing (`YYYY-MM-DD HH:MM:SS LEVEL logger: message`) and approver downgrade/auto-heal & gateway suppressed post-emission `.warning` classification in `LogTailer`, aligned untimestamped log lines cleanly, and cancelled copy-feedback tasks on view disappear.
+- **Test Hygiene (`TestUserDefaults.swift`)**: Replaced disk-backed test `UserDefaults` suites with `InMemoryUserDefaults` and `@MainActor` async `setUp`/`tearDown`, eliminating all Swift concurrency warnings and leaked test plists in `~/Library/Preferences/`.
+
+### Changed
+- Bumped `Gemini Web Studio` version defaults to `0.5.5` (build `11`) across `UpdateService`, `AppStore`, `scripts/bundle_app.sh`, `scripts/release.sh`, and localized READMEs.
+- Added 6-language localization for `gemini_notebook_chat` (`Notebook Chat`) in the MCP Monitor tool list.
+- Modularized all oversized Swift source files (`<= 343` lines across all files in `Sources/`) into cohesive extensions and models while keeping 6-language localization 100% aligned.
+
 ## [0.5.4] - 2026-12-31
 
 ### Changed

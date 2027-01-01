@@ -243,6 +243,7 @@ extension StudioLocalizationCatalog {
         "Session Cleanup": "工作階段清理",
         "Skip Clarification Cards": "略過釐清卡片",
         "Submitted": "已送出",
+        "Notebook Chat": "筆記本對話",
         "Task Execution": "任務執行",
         "Task created": "任務已建立",
         "Timed out": "已逾時",

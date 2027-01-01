@@ -103,6 +103,11 @@ public struct LogTailer: Sendable {
             }
         }
 
+        // Python stdlib logging format: "2027-01-01 20:58:56 WARNING gemini_web_gateway.stream_telemetry: message"
+        if let stdlibEntry = parseStdlibLoggingLine(trimmed, index: index, source: source, rawLine: line) {
+            return stdlibEntry
+        }
+
         // Approver & Gateway plain lines (check errors before warnings)
         let (ts, body) = extractLeadingBracketTimestamp(from: trimmed)
 
@@ -159,6 +164,53 @@ public struct LogTailer: Sendable {
             category: source.rawValue,
             message: body,
             rawLine: line
+        )
+    }
+
+    /// Parses Python stdlib logging lines: `YYYY-MM-DD HH:MM:SS[.,ms] LEVEL logger.name: message`.
+    private func parseStdlibLoggingLine(
+        _ trimmed: String,
+        index: Int,
+        source: LogSource,
+        rawLine: String
+    ) -> ParsedLogEntry? {
+        guard let firstSpace = trimmed.firstIndex(where: \.isWhitespace) else { return nil }
+        let datePart = trimmed[..<firstSpace]
+        guard isDateYYYYMMDD(datePart) else { return nil }
+
+        let afterDate = trimmed[firstSpace...].drop(while: \.isWhitespace)
+        guard let secondSpace = afterDate.firstIndex(where: \.isWhitespace) else { return nil }
+        let timePart = afterDate[..<secondSpace]
+        guard isClockHHMMSS(timePart) else { return nil }
+
+        let afterTime = afterDate[secondSpace...].drop(while: \.isWhitespace)
+        guard let thirdSpace = afterTime.firstIndex(where: \.isWhitespace) else { return nil }
+        let levelToken = String(afterTime[..<thirdSpace]).uppercased()
+        guard let level = mapKnownLevel(levelToken) else { return nil }
+
+        let rest = String(afterTime[thirdSpace...].drop(while: \.isWhitespace))
+        guard !rest.isEmpty else { return nil }
+
+        let ts = String(timePart.prefix(8))
+        let (category, message): (String, String) = {
+            if let colonRange = rest.range(of: ": ") {
+                let candidateCat = rest[..<colonRange.lowerBound]
+                if !candidateCat.isEmpty && !candidateCat.contains(where: \.isWhitespace) {
+                    let body = String(rest[colonRange.upperBound...]).trimmingCharacters(in: .whitespaces)
+                    return (String(candidateCat), body)
+                }
+            }
+            return (source.rawValue, rest)
+        }()
+
+        return ParsedLogEntry(
+            id: index,
+            source: source,
+            timestamp: ts,
+            level: level,
+            category: category,
+            message: message,
+            rawLine: rawLine
         )
     }
 

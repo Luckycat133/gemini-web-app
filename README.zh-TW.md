@@ -30,7 +30,7 @@
 
 ## 為什麼選擇 Gemini Web Studio？
 
-| 核心能力 | Gemini Web Studio（`v0.5.4`） | 裸跑反代指令碼 | 官方按量 API |
+| 核心能力 | Gemini Web Studio（`v0.5.5`） | 裸跑反代指令碼 | 官方按量 API |
 | --- | :---: | :---: | :---: |
 | **API 費用** | **$0（複用現有 Gemini Web 訂閱）** | $0 | 按 Token 計費 |
 | **IDE 一鍵設定（`.bak` 自動備份）** | **Codex · Claude Code · OpenCode · Zed** | 手改 JSON / TOML | 手動填 Key |
@@ -165,7 +165,7 @@ Gemini Web Studio 支援無頭單次 Cookie 重新整理，可直接用於 Launc
 
 ## 路線圖與參與貢獻
 
-- **路線圖：** 查看 [`ROADMAP.md`](ROADMAP.md) 了解 `v0.5.4` 已交付能力與後續規劃（公證分發、Windows / Web / TUI 控制平面用戶端、多帳號設定支援等）。
+- **路線圖：** 查看 [`ROADMAP.md`](ROADMAP.md) 了解 `v0.5.5` 已交付能力與後續規劃（公證分發、Windows / Web / TUI 控制平面用戶端、多帳號設定支援等）。
 - **參與貢獻：** 歡迎提交 Issue 與 PR —— 提交前請先閱讀 [`CONTRIBUTING.md`](CONTRIBUTING.md)。
 - **安全與隱私：** 切勿在 Issue 中貼上瀏覽器 Cookie 或 `__Secure-*PSID` 憑證；隱私與安全漏洞回報請見 [`SECURITY.md`](SECURITY.md)。
 - **社群問答：** 前往 [**GitHub Discussions**](https://github.com/Luckycat133/gemini-web-app/discussions) 交流設定問題、功能建議或生態用戶端方案。

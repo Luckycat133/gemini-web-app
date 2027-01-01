@@ -28,7 +28,7 @@
 
 ## Gemini Web Studio が選ばれる理由
 
-| 機能 | Gemini Web Studio（`v0.5.4`） | 生プロキシスクリプト | 従量課金公式 API |
+| 機能 | Gemini Web Studio（`v0.5.5`） | 生プロキシスクリプト | 従量課金公式 API |
 | --- | :---: | :---: | :---: |
 | **API 課金** | **$0（既存の Gemini Web プランを利用）** | $0 | トークン従量課金 |
 | **ワンクリック IDE 設定（`.bak` 保護）** | **Codex · Claude Code · OpenCode · Zed** | 手動 JSON/TOML 編集 | 手動 API キー |

@@ -244,6 +244,7 @@ extension StudioLocalizationCatalog {
         "Session Cleanup": "Limpieza de sesión",
         "Skip Clarification Cards": "Omitir tarjetas de aclaración",
         "Submitted": "Enviado",
+        "Notebook Chat": "Chat de cuaderno",
         "Task Execution": "Ejecución de tareas",
         "Timed out": "Tiempo agotado",
         "Total Tasks": "Total de tareas",

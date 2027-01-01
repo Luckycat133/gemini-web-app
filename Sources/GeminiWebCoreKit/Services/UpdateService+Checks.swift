@@ -37,7 +37,7 @@ extension UpdateService {
                !bundleVer.isEmpty {
                 return bundleVer
             }
-            return "0.5.4"
+            return "0.5.5"
         }()
         let signing = await inspectSigning()
         let buildCommit = embeddedBuildCommit()

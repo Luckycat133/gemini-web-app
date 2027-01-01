@@ -119,6 +119,7 @@ extension MCPMonitorView {
         case "gemini_generate_video": return lang.text(zh: "视频生成", en: "Video Generation")
         case "gemini_deep_research", "gemini_research", "research": return lang.text(zh: "深度研究", en: "Deep Research")
         case "gemini_run_task": return lang.text(zh: "任务执行", en: "Task Execution")
+        case "gemini_notebook_chat": return lang.text(zh: "笔记本对话", en: "Notebook Chat")
         case "gemini_ask": return lang.text(zh: "智能问答", en: "Ask Gemini")
         case "gemini_check_quota": return lang.text(zh: "配额查询", en: "Quota Check")
         default: return raw
