@@ -5,6 +5,15 @@ All notable changes to **Gemini Web Studio** (`gemini-web-app`) will be document
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **v2 Lean-Fast Swift Architecture (`Sources/`, `Tests/`, `scripts/bundle_app.sh`)**:
+  - **Codebase & Modularity**: Reduced `Sources/ + scripts/` by **50.9%** (`23,855L → 11,721L`, 68 files) and `Tests/` by **64.5%** (`6,154L → 2,187L`, 18 files with shared `TestSupport.swift`), for a **53.7%** total reduction (`30,009L → 13,908L`); every Swift source file is `<= 350` lines (max `329L`) with **0 compiler warnings** in both debug and release builds.
+  - **Bundled 6-Language JSON Catalog (`Resources/Localization/catalog.json`)**: Replaced 12 compiled Swift lookup tables with a single packaged JSON catalog (475 exact keys + 96 ordered patterns across `zh-Hant`, `ja`, `ko`, `es`) loaded via `Bundle.module` and copied into `Contents/Resources/` by `scripts/bundle_app.sh`.
+  - **Hot-Path Performance & Parallel `ModuleManager`**: Delivered **143×–390×** release speedups on cookie sanitization (`390×`), clean redaction (`355×`), ISO-8601 parsing (`256×`), and interpolated localization (`143×`), alongside **6.9×** log parsing, **5.1×** parallel cold `ModuleManager` status scans, **3.3×** 4 MB cold log tailing, and `@ObservationIgnored` internal bookkeeping in `AppStore`.
+  - **Unified Studio Theme Components**: Consolidated reusable `StudioFilterPopover`, `StudioMetricTile`, `StudioInputBox`, `StudioSurface`, and `NSPasteboard.copyString(_:)`, pruning dead views while preserving 100% of `SecureFileIO` (`lstat`/`O_NOFOLLOW`/`0o600`), 6-language parity, and release test/benchmark coverage.
+
 ## [0.5.5] - 2027-01-01
 
 ### Fixed

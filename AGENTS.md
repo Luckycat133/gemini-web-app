@@ -2,11 +2,11 @@
 
 Standalone macOS SwiftUI desktop app and menu bar hub for the Gemini Web ecosystem (`api` / `mcp` / `approve`), absorbing cookie-refresh (`--once` compatible) with a live Dashboard, Queue & Scheduler controller, Module manager, Log viewer, and Permissions hub.
 
-## Architecture
-- `Sources/GeminiWebCoreKit/`: Pure Foundation library (zero SwiftUI dependency) for HTTP Control Plane client (`127.0.0.1:18090`), module/LaunchAgent lifecycle, `config.json` editing, cookie refresh, macOS permissions diagnostics, log tailing, and `@MainActor` `AppStore`.
-- `Sources/GeminiWebStudio/`: SwiftUI macOS 14+ application (`MenuBarExtra` + `WindowGroup` Dashboard + headless `--once` cookie refresh mode).
-- `Tests/GeminiWebCoreKitTests/`: Offline unit tests (never touch live user `~/Library/LaunchAgents`, `~/.config`, or live localhost ports unless mocked).
-- `scripts/bundle_app.sh`: Builds release binary and assembles `dist/Gemini Web Studio.app` with icon and codesign.
+## Architecture (v2 Lean-Fast)
+- `Sources/GeminiWebCoreKit/` (39 Swift files + `Resources/Localization/catalog.json`): Pure Foundation library (zero SwiftUI dependency) for the HTTP Control Plane client (`127.0.0.1:18090`), parallel `ModuleManager` / LaunchAgent lifecycle, `config.json`/TOML/JSONC editing, cookie refresh, macOS permissions diagnostics, fast `LogTailer`, `SecureFileIO` (`O_NOFOLLOW`/`0o600`), `@MainActor` `AppStore` (`@ObservationIgnored` internal bookkeeping), and bundled 6-language JSON localization loaded via `Bundle.module`.
+- `Sources/GeminiWebStudio/` (25 Swift files): SwiftUI macOS 14+ application (`MenuBarExtra` + `WindowGroup` Dashboard + headless `--once` / `--run-approver` modes) built on unified `Theme/` components (`StudioSurface`, `StudioMetricTile`, `StudioInputBox`, `StudioFilterPopover`).
+- `Tests/GeminiWebCoreKitTests/` (18 Swift files): Offline unit & release benchmark tests using shared `TestSupport.swift` (`TestHTTPProtocol`, `InMemoryUserDefaults`, 0 leaked plists in `~/Library/Preferences/`). Never touch live user `~/Library/LaunchAgents`, `~/.config`, or live localhost ports unless mocked.
+- `scripts/bundle_app.sh`: Builds release binary, copies SwiftPM `*.bundle` resources (including `catalog.json`) into `Contents/Resources/`, and assembles `dist/Gemini Web Studio.app` with icon and codesign.
 - `docs/CONTROL_PLANE_SPEC.md`: Open HTTP Control Plane contract for community Windows / Web / TUI clients.
 
 ## Rules
@@ -20,5 +20,5 @@ Standalone macOS SwiftUI desktop app and menu bar hub for the Gemini Web ecosyst
 - Unify desktop and web-chat auto-approver settings with per-rule toggles, and use locale-agnostic card matching rather than brittle per-locale hardcoded lists.
 - Keep version numbers single-sourced across sidebar, main view, and updater; provide monitoring/observability across all product lines (including MCP, not only API).
 - On transient external API failures, retry or mitigate rather than silently switching away from the user-requested method.
-- Parse external TOML/JSONC configs defensively (preserving comments, multiline arrays/strings, child subtables, and CRLF via `.isNewline`), keep Swift files `<= 350` lines, and sync all 6 locales (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`) whenever UI copy changes.
-- Verify changes with `swift build` and `swift test` before committing.
+- Parse external TOML/JSONC configs defensively (preserving comments, multiline arrays/strings, child subtables, and CRLF via `.isNewline`), keep Swift files `<= 350` lines, and sync all 6 locales (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`) in `Sources/GeminiWebCoreKit/Resources/Localization/catalog.json` whenever UI copy changes.
+- Verify changes with `swift build` (0 warnings), `swift build -c release` (0 warnings), and `swift test` (0 leaked plists in `~/Library/Preferences/`) before committing.
