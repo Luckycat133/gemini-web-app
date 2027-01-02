@@ -59,19 +59,25 @@ extension AppStore {
 
     private func performModulesAndPermissionsOnce() async {
         let cfgVersion = approverConfigVersion
-        let mods = await moduleManager.statusAll()
         let mgr = moduleManager
         let permsSvc = permissionsService
         let cookieSvc = cookieService
         let cfgStore = approverStore
-        let (clients, perms, cfg) = await Task.detached(priority: .utility) {
+        async let bgData = Task.detached(priority: .utility) {
             (
                 mgr.detectMCPClients(),
                 permsSvc.snapshot(cookieService: cookieSvc),
                 cfgStore.load()
             )
         }.value
-        let usingStudioHost = await moduleManager.isApproverUsingStudioHostLive()
+        async let apiStatus = mgr.status(for: .api)
+        async let approveStatus = mgr.status(for: .approve)
+        async let usingStudioHostTask = mgr.isApproverUsingStudioHostLive()
+
+        let (clients, perms, cfg) = await bgData
+        let mcpStatus = await mgr.status(for: .mcp, precomputedMCPClients: clients)
+        let mods = await [apiStatus, mcpStatus, approveStatus]
+        let usingStudioHost = await usingStudioHostTask
         let fdaGranted = perms.chromeCookiesReadable
         let shouldEnsureCookieRefresh = fdaGranted && !didEnsureCookieRefreshForFDA
         modules = mods

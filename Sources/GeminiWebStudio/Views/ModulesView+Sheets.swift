@@ -2,6 +2,10 @@ import AppKit
 import GeminiWebCoreKit
 import SwiftUI
 
+private let mcpRegisteredDetailRegex = try? NSRegularExpression(
+    pattern: #"^Registered in (\d+) of (\d+) detected MCP client\(s\)$"#
+)
+
 extension ModulesView {
     func openApproverRuleEditor() {
         let cfg = store.approverConfig
@@ -232,7 +236,7 @@ extension ModulesView {
             let path = String(detail.dropFirst("CLI binary not found at ".count))
             return lang.text(zh: "未在 \(path) 找到 CLI 可执行文件", en: detail)
         }
-        if let regex = try? NSRegularExpression(pattern: #"^Registered in (\d+) of (\d+) detected MCP client\(s\)$"#),
+        if let regex = mcpRegisteredDetailRegex,
            let match = regex.firstMatch(in: detail, range: NSRange(detail.startIndex..., in: detail)),
            let registeredRange = Range(match.range(at: 1), in: detail),
            let totalRange = Range(match.range(at: 2), in: detail) {

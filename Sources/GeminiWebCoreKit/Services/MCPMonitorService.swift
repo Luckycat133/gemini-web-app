@@ -20,8 +20,11 @@ public struct MCPMonitorService: Sendable {
 
     public func snapshot(limit: Int = 30, now: TimeInterval = Date().timeIntervalSince1970) -> MCPMonitorSnapshot {
         let clampedLimit = max(1, min(200, limit))
-        let opURLs = resolvedOperationDBURLs()
-        let cleanupURLs = resolvedCleanupDBURLs()
+        let plistEnv: [String: String]? = (operationDBURLs == nil || cleanupDBURLs == nil)
+            ? readLaunchAgentEnvironment()
+            : nil
+        let opURLs = resolvedOperationDBURLs(plistEnv: plistEnv)
+        let cleanupURLs = resolvedCleanupDBURLs(plistEnv: plistEnv)
 
         let existingOpURLs = opURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
         let existingCleanupURLs = cleanupURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
@@ -166,13 +169,13 @@ public struct MCPMonitorService: Sendable {
         let macAttachedTaskChats: Int
     }
 
-    func resolvedOperationDBURLs() -> [URL] {
+    func resolvedOperationDBURLs(plistEnv: [String: String]? = nil) -> [URL] {
         if let operationDBURLs {
             return deduplicateURLs(operationDBURLs)
         }
         var urls: [URL] = []
-        let plistEnv = readLaunchAgentEnvironment()
-        if let raw = plistEnv["GEMINI_OPERATION_DB_PATH"], !raw.isEmpty {
+        let env = plistEnv ?? readLaunchAgentEnvironment()
+        if let raw = env["GEMINI_OPERATION_DB_PATH"], !raw.isEmpty {
             urls.append(URL(fileURLWithPath: expandTilde(raw)))
         }
         // Prefer state-root ledger first, then legacy dsh/ profile ledger as fallback.
@@ -181,13 +184,13 @@ public struct MCPMonitorService: Sendable {
         return deduplicateURLs(urls)
     }
 
-    func resolvedCleanupDBURLs() -> [URL] {
+    func resolvedCleanupDBURLs(plistEnv: [String: String]? = nil) -> [URL] {
         if let cleanupDBURLs {
             return deduplicateURLs(cleanupDBURLs)
         }
         var urls: [URL] = []
-        let plistEnv = readLaunchAgentEnvironment()
-        if let raw = plistEnv["GEMINI_CLEANUP_DB_PATH"], !raw.isEmpty {
+        let env = plistEnv ?? readLaunchAgentEnvironment()
+        if let raw = env["GEMINI_CLEANUP_DB_PATH"], !raw.isEmpty {
             urls.append(URL(fileURLWithPath: expandTilde(raw)))
         }
         // Prefer state-root cleanup ledger first, then legacy dsh/ profile ledger as fallback.

@@ -138,35 +138,150 @@ public struct EndpointPreflightService: Sendable {
         return "HTTP \(code)"
     }
 
+    private static let cookieHeaderRegex = try! NSRegularExpression(
+        pattern: #"(?i)\b(?:set-)?cookie\s*[:=]\s*[^\"'}\r\n]+"#
+    )
+    private static let pairValueRegex = try! NSRegularExpression(
+        pattern: #"(=)([^;\s,}'"]+)"#
+    )
+    private static let authHeaderRegex = try! NSRegularExpression(
+        pattern: #"(?i)((?:proxy-)?authorization["']?\s*[:=]\s*["']?(?:(?:bearer|basic|token|digest|apikey)\s+)?)[A-Za-z0-9._\-~+/=]+"#
+    )
+    private static let bearerBasicRegex = try! NSRegularExpression(
+        pattern: #"(?i)(\b(?:bearer|basic)\s+)[A-Za-z0-9._\-~+/=]+"#
+    )
+    private static let secretFieldRegex = try! NSRegularExpression(
+        pattern: #"(?i)(["']?(?:__Secure-1PSID(?:TS|CC)?|SNlM0e|x-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password)["']?\s*[:=]\s*["']?)[^\s,;\"'{}]+"#
+    )
+
     public static func redact(_ raw: String, apiKey: String? = nil) -> String {
-        var text = raw.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
-        if let key = apiKey, key.count >= 4 {
+        var text = raw
+        if text.utf8.contains(0x0D) || text.utf8.contains(0x0A) {
+            text = text.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
+        }
+        if let key = apiKey, key.count >= 4, utf8Contains(text, key) {
             text = text.replacingOccurrences(of: key, with: "[REDACTED]")
         }
-        // Scrub every key=value pair inside Cookie / Set-Cookie headers while preserving cookie names.
-        if let cookieHeaderRegex = try? NSRegularExpression(pattern: #"(?i)\b(?:set-)?cookie\s*[:=]\s*[^\"'}\r\n]+"#),
-           let pairValueRegex = try? NSRegularExpression(pattern: #"(=)([^;\s,}'"]+)"#) {
-            let matches = cookieHeaderRegex.matches(in: text, range: NSRange(text.startIndex..., in: text))
-            for match in matches.reversed() {
-                guard let swiftRange = Range(match.range, in: text) else { continue }
-                let segment = String(text[swiftRange])
-                let segRange = NSRange(segment.startIndex..., in: segment)
-                let scrubbed = pairValueRegex.stringByReplacingMatches(in: segment, range: segRange, withTemplate: "$1[REDACTED]")
-                text.replaceSubrange(swiftRange, with: scrubbed)
+
+        // Fast pre-filter: skip regexes completely on clean strings with no key/value delimiters or auth keywords.
+        var hasColonOrEquals = false
+        var hasB = false
+        var hasC = false
+        for b in text.utf8 {
+            if b == 58 || b == 61 { hasColonOrEquals = true } // ':' or '='
+            else if b == 66 || b == 98 { hasB = true }         // 'B' or 'b'
+            else if b == 67 || b == 99 { hasC = true }         // 'C' or 'c'
+        }
+
+        if hasColonOrEquals || hasB {
+            if hasColonOrEquals && hasC && containsASCIICaseInsensitive(text, "cookie") {
+                let matches = cookieHeaderRegex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+                for match in matches.reversed() {
+                    guard let swiftRange = Range(match.range, in: text) else { continue }
+                    let segment = String(text[swiftRange])
+                    let segRange = NSRange(segment.startIndex..., in: segment)
+                    let scrubbed = pairValueRegex.stringByReplacingMatches(in: segment, range: segRange, withTemplate: "$1[REDACTED]")
+                    text.replaceSubrange(swiftRange, with: scrubbed)
+                }
+            }
+            if hasColonOrEquals && containsASCIICaseInsensitive(text, "authorization") {
+                text = authHeaderRegex.stringByReplacingMatches(
+                    in: text,
+                    range: NSRange(text.startIndex..., in: text),
+                    withTemplate: "$1[REDACTED]"
+                )
+            }
+            if hasB && (containsASCIICaseInsensitive(text, "bearer")
+                        || containsASCIICaseInsensitive(text, "basic")) {
+                text = bearerBasicRegex.stringByReplacingMatches(
+                    in: text,
+                    range: NSRange(text.startIndex..., in: text),
+                    withTemplate: "$1[REDACTED]"
+                )
+            }
+            if hasColonOrEquals {
+                text = secretFieldRegex.stringByReplacingMatches(
+                    in: text,
+                    range: NSRange(text.startIndex..., in: text),
+                    withTemplate: "$1[REDACTED]"
+                )
             }
         }
-        let patterns = [
-            #"(?i)((?:proxy-)?authorization["']?\s*[:=]\s*["']?(?:(?:bearer|basic|token|digest|apikey)\s+)?)[A-Za-z0-9._\-~+/=]+"#,
-            #"(?i)(\b(?:bearer|basic)\s+)[A-Za-z0-9._\-~+/=]+"#,
-            #"(?i)(["']?(?:__Secure-1PSID(?:TS|CC)?|SNlM0e|x-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password)["']?\s*[:=]\s*["']?)[^\s,;\"'{}]+"#,
-        ]
-        for pattern in patterns {
-            if let regex = try? NSRegularExpression(pattern: pattern) {
-                let range = NSRange(text.startIndex..., in: text)
-                text = regex.stringByReplacingMatches(in: text, range: range, withTemplate: "$1[REDACTED]")
-            }
-        }
-        let collapsed = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+
+        let collapsed = collapseWhitespace(text)
+        if collapsed.utf8.count <= 120 { return collapsed }
         return collapsed.count > 120 ? String(collapsed.prefix(120)) + "…" : collapsed
+    }
+
+    private static func utf8Contains(_ haystack: String, _ needle: String) -> Bool {
+        let h = haystack.utf8
+        let n = needle.utf8
+        guard !n.isEmpty, h.count >= n.count else { return false }
+        let first = n[n.startIndex]
+        let limit = h.count - n.count
+        var i = h.startIndex
+        for _ in 0...limit {
+            if h[i] == first {
+                var hi = h.index(after: i)
+                var ni = n.index(after: n.startIndex)
+                var matched = true
+                while ni < n.endIndex {
+                    if h[hi] != n[ni] { matched = false; break }
+                    hi = h.index(after: hi)
+                    ni = n.index(after: ni)
+                }
+                if matched { return true }
+            }
+            i = h.index(after: i)
+        }
+        return false
+    }
+
+    private static func containsASCIICaseInsensitive(_ haystack: String, _ lowerNeedle: StaticString) -> Bool {
+        let h = haystack.utf8
+        let nCount = lowerNeedle.utf8CodeUnitCount
+        guard nCount > 0, h.count >= nCount else { return false }
+        return lowerNeedle.withUTF8Buffer { n in
+            let first = n[0]
+            let limit = h.count - nCount
+            var i = h.startIndex
+            for _ in 0...limit {
+                let hb = h[i]
+                let lb = (hb >= 65 && hb <= 90) ? hb + 32 : hb
+                if lb == first {
+                    var hi = h.index(after: i)
+                    var matched = true
+                    for j in 1..<nCount {
+                        let b = h[hi]
+                        let l = (b >= 65 && b <= 90) ? b + 32 : b
+                        if l != n[j] { matched = false; break }
+                        hi = h.index(after: hi)
+                    }
+                    if matched { return true }
+                }
+                i = h.index(after: i)
+            }
+            return false
+        }
+    }
+
+    private static func collapseWhitespace(_ text: String) -> String {
+        var needsCollapse = false
+        var prevWasSpace = true
+        for b in text.utf8 {
+            if b == 32 {
+                if prevWasSpace { needsCollapse = true; break }
+                prevWasSpace = true
+            } else if b == 9 || b == 10 || b == 13 {
+                needsCollapse = true
+                break
+            } else {
+                prevWasSpace = false
+            }
+        }
+        if !needsCollapse && !prevWasSpace {
+            return text
+        }
+        return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

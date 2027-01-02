@@ -161,33 +161,27 @@ public enum StudioLocalizationCatalog {
     }()
 
     public static func translate(_ english: String, to language: ResolvedStudioLanguage) -> String {
-        guard let exact = exactTable(for: language), let patterns = patternTable(for: language) else {
+        guard let exact = exactTable(for: language), let index = patternIndex(for: language) else {
             return english
         }
         if let localized = exact[english] {
             return localized
         }
-        let fullRange = NSRange(english.startIndex..., in: english)
-        for compiled in compiledPatterns {
-            guard let template = patterns[compiled.source],
-                  compiled.regex.firstMatch(in: english, range: fullRange) != nil
-            else { continue }
-            return compiled.regex.stringByReplacingMatches(
-                in: english,
-                range: fullRange,
-                withTemplate: template
-            )
+        return index.translate(english)
+    }
+
+    private static let zhHantIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: zhHantPatterns)
+    private static let jaIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: jaPatterns)
+    private static let koIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: koPatterns)
+    private static let esIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: esPatterns)
+
+    private static func patternIndex(for language: ResolvedStudioLanguage) -> LanguagePatternIndex? {
+        switch language {
+        case .zhHant: return zhHantIndex
+        case .ja: return jaIndex
+        case .ko: return koIndex
+        case .es: return esIndex
+        case .en, .zhHans: return nil
         }
-        return english
-    }
-
-    private struct CompiledPattern: @unchecked Sendable {
-        let source: String
-        let regex: NSRegularExpression
-    }
-
-    private static let compiledPatterns: [CompiledPattern] = patternRegexes.compactMap { source in
-        guard let regex = try? NSRegularExpression(pattern: source) else { return nil }
-        return CompiledPattern(source: source, regex: regex)
     }
 }

@@ -80,11 +80,27 @@ enum Formatters {
         return "\(count)"
     }
 
+    private final class LockedByteCountFormatter: @unchecked Sendable {
+        static let shared = LockedByteCountFormatter()
+        private let lock = NSLock()
+        private let formatter: ByteCountFormatter
+
+        private init() {
+            let f = ByteCountFormatter()
+            f.allowedUnits = [.useMB, .useKB]
+            f.countStyle = .file
+            self.formatter = f
+        }
+
+        func string(fromByteCount count: Int64) -> String {
+            lock.lock()
+            defer { lock.unlock() }
+            return formatter.string(fromByteCount: count)
+        }
+    }
+
     static func bytes(_ count: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useMB, .useKB]
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: count)
+        LockedByteCountFormatter.shared.string(fromByteCount: count)
     }
 
     static func uptime(_ seconds: Int) -> String {
@@ -127,8 +143,12 @@ enum Formatters {
         String(format: "%.0f%%", max(0, min(1, ratio)) * 100.0)
     }
 
+    private static let shortResetRegex = try? NSRegularExpression(
+        pattern: #"(?:^|[T\s])(\d{2}:\d{2})(?::\d{2})?"#
+    )
+
     static func shortReset(_ raw: String) -> String {
-        if let regex = try? NSRegularExpression(pattern: #"(?:^|[T\s])(\d{2}:\d{2})(?::\d{2})?"#),
+        if let regex = shortResetRegex,
            let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
            let range = Range(match.range(at: 1), in: raw) {
             return String(raw[range])

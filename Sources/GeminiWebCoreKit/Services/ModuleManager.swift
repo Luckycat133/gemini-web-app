@@ -27,6 +27,7 @@ public struct ModuleManager: Sendable {
     let retryBackoffMilliseconds: Int
     let runCommand: CommandRunner
     let syncCommandRunner: SyncCommandRunner?
+    private let versionCache = BinaryVersionCache()
 
     public init(
         homeDirectory: URL? = nil,
@@ -85,21 +86,30 @@ public struct ModuleManager: Sendable {
         return launchAgentsDirectory.appendingPathComponent("\(label).plist")
     }
 
-    public func statusAll() async -> [ModuleStatus] {
-        var results: [ModuleStatus] = []
-        for kind in ModuleKind.allCases {
-            results.append(await status(for: kind))
-        }
-        return results
+    public func statusAll(precomputedMCPClients: [MCPClientRegistration]? = nil) async -> [ModuleStatus] {
+        async let api = status(for: .api)
+        async let mcp = status(for: .mcp, precomputedMCPClients: precomputedMCPClients)
+        async let approve = status(for: .approve)
+        return await [api, mcp, approve]
     }
 
-    public func status(for kind: ModuleKind) async -> ModuleStatus {
+    public func status(
+        for kind: ModuleKind,
+        precomputedMCPClients: [MCPClientRegistration]? = nil
+    ) async -> ModuleStatus {
         let bin = binaryURL(for: kind)
         let installed = FileManager.default.isExecutableFile(atPath: bin.path)
-        let version = installed ? await readBinaryVersion(bin, kind: kind) : nil
 
         if kind == .mcp {
-            let clients = detectMCPClients()
+            let clients: [MCPClientRegistration]
+            if let precomputedMCPClients {
+                clients = precomputedMCPClients
+            } else {
+                let manager = self
+                clients = await Task.detached(priority: .utility) {
+                    manager.detectMCPClients()
+                }.value
+            }
             let registeredCount = clients.filter(\.registered).count
             let detail = installed
                 ? "Registered in \(registeredCount) of \(clients.filter(\.detected).count) detected MCP client(s)"
@@ -111,22 +121,25 @@ public struct ModuleManager: Sendable {
                 serviceInstalled: registeredCount > 0,
                 state: installed ? .configured : .notInstalled,
                 pid: nil,
-                version: version,
+                version: nil,
                 detail: detail
             )
         }
 
         let plist = plistURL(for: kind)
         let plistExists = plist.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        async let versionTask: String? = installed ? readBinaryVersion(bin, kind: kind) : nil
+        async let probeTask: CommandOutput? = {
+            guard let label = kind.launchAgentLabel else { return nil }
+            return await runCommand("/bin/launchctl", ["print", "gui/\(uid)/\(label)"])
+        }()
+        let (version, probe) = await (versionTask, probeTask)
         var pid: Int?
         var running = false
-        if let label = kind.launchAgentLabel {
-            let probe = await runCommand("/bin/launchctl", ["print", "gui/\(uid)/\(label)"])
-            if probe.exitCode == 0 {
-                let parsed = Self.parseLaunchctlPrint(probe.stdout)
-                running = parsed.running
-                pid = parsed.pid
-            }
+        if let probe, probe.exitCode == 0 {
+            let parsed = Self.parseLaunchctlPrint(probe.stdout)
+            running = parsed.running
+            pid = parsed.pid
         }
 
         let state: ModuleInstallState
@@ -257,10 +270,16 @@ public struct ModuleManager: Sendable {
 
     private func readBinaryVersion(_ bin: URL, kind: ModuleKind) async -> String? {
         guard kind == .approve || kind == .api else { return nil }
+        let cached = versionCache.lookup(path: bin.path)
+        if cached.hit {
+            return cached.version
+        }
         let out = await runCommand(bin.path, ["--version"])
         guard out.exitCode == 0 else { return nil }
         let text = out.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text.components(separatedBy: .whitespaces).last
+        let version = text.isEmpty ? nil : text.components(separatedBy: .whitespaces).last
+        versionCache.store(path: bin.path, version: version)
+        return version
     }
 
     public static func cliPackageSpec(for kind: ModuleKind) -> String {
@@ -299,6 +318,7 @@ public struct ModuleManager: Sendable {
                 "Failed to install \(kind.displayName) CLI: \(detail.isEmpty ? fallback : detail)"
             )
         }
+        versionCache.invalidate(path: binaryURL(for: kind).path)
         return "Installed/upgraded \(kind.displayName) CLI into ~/.local/bin."
     }
 
