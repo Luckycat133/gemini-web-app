@@ -108,6 +108,8 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:18090 ANTHROPIC_API_KEY=local claude
 - **`GeminiWebCoreKit`** (`Sources/GeminiWebCoreKit/`): Pure Foundation library (zero SwiftUI imports) containing the HTTP Control Plane client, LaunchAgent/module lifecycle manager, `config.json` editor, cookie-refresh runner, permissions diagnostics, log tailer, and `@MainActor` `AppStore`.
 - **`GeminiWebStudio`** (`Sources/GeminiWebStudio/`): Native macOS 14+ SwiftUI application (`MenuBarExtra` + `WindowGroup` + headless `--once` mode).
 - **Open Control Plane Spec** (`docs/CONTROL_PLANE_SPEC.md`): Documented HTTP/JSON contract for `gemini-web-gateway` (`>= 0.1.9`) so community developers can build Windows, Web, and TUI frontends.
+- **[flow-music-mcp](https://github.com/Luckycat133/flow-music-mcp)**: Standalone MCP server & CLI for Google Flow Music (Lyria 4 full songs, Producer Chat, stems, uploads, projects/playlists, AI music videos, zero-touch Studio Chrome cookie auto-sync).
+- **[google-flow-mcp](https://github.com/Luckycat133/google-flow-mcp)**: Standalone MCP server & CLI for Google Flow (`flow.google.com` credits, 221-model catalog, projects/scenes/collections, media search/download, status polling & applets).
 
 ## Quickstart
 

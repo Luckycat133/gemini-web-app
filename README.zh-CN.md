@@ -108,6 +108,8 @@ ANTHROPIC_BASE_URL=http://127.0.0.1:18090 ANTHROPIC_API_KEY=local claude
 - **`GeminiWebCoreKit`**（`Sources/GeminiWebCoreKit/`）：纯 Foundation 核心库（零 SwiftUI 依赖），包含 HTTP 控制平面客户端、LaunchAgent / 模块生命周期管理、`config.json` 编辑、Cookie 刷新执行器、macOS 权限诊断、日志追踪器与 `@MainActor` `AppStore`。
 - **`GeminiWebStudio`**（`Sources/GeminiWebStudio/`）：原生 macOS 14+ SwiftUI 桌面应用（`MenuBarExtra` + `WindowGroup` + 无头 `--once` Cookie 刷新模式）。
 - **开放控制平面规范**（`docs/CONTROL_PLANE_SPEC.md`）：面向 `gemini-web-gateway`（`>= 0.1.9`）的完整 HTTP/JSON 契约文档，方便社区构建 Windows、Web 与 TUI 前端。
+- **[flow-music-mcp](https://github.com/Luckycat133/flow-music-mcp)**：独立 Google Flow Music MCP 服务器与 CLI（Lyria 4 完整歌曲、Producer Chat、分轨、音频上传、项目/歌单、AI 音乐视频，支持 Studio 零感 Chrome Cookie 自动同步）。
+- **[google-flow-mcp](https://github.com/Luckycat133/google-flow-mcp)**：独立 Google Flow MCP 服务器与 CLI（`flow.google.com` 额度、221 模型目录、项目/场景/合集管理、媒体检索下载、状态轮询与 Applets）。
 
 ## 从源码构建与测试
 

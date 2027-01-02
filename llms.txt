@@ -10,6 +10,8 @@
 - Companion MCP Server & CLI: https://github.com/Luckycat133/gemini-web-mcp
 - Companion Auto-Approver: https://github.com/Luckycat133/gemini-auto-approver
 - Companion Shared Core: https://github.com/Luckycat133/gemini-web-core
+- Companion Flow Music MCP & CLI: https://github.com/Luckycat133/flow-music-mcp
+- Companion Google Flow MCP & CLI: https://github.com/Luckycat133/google-flow-mcp
 
 ## Key Features
 - **One-Click Connect Apps (`接入应用`)**: Live detection, `.bak`-safe atomic configuration, preview, and clean removal for **Codex** (`~/.codex/config.toml`), **Claude Code** (`~/.claude/settings.json`), **OpenCode** (`~/.config/opencode/opencode.json`), and **Zed** (`~/.config/zed/settings.json`), plus guided fields for **Grok Build**, **Devin Desktop**, **Cherry Studio**, **Chatbox**, and **Open WebUI**.
