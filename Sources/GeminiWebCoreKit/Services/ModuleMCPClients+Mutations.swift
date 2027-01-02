@@ -169,7 +169,7 @@ extension ModuleManager {
             }
             if specs.isEmpty {
                 throw ModuleManagerError.commandFailed(
-                    "No supported MCP client config files detected (Claude Code, Claude Desktop, Codex, Antigravity, OpenCode, Zed, Cline, Cursor, Windsurf). Use \"View JSON Snippet\" to configure manually."
+                    "No supported MCP client config files detected (Claude Code, Claude Desktop, Codex, Antigravity, OpenCode, Zed, GitHub Copilot, Hermes Agent, Cline, Cursor, Windsurf). Use \"View JSON Snippet\" to configure manually."
                 )
             }
             var updated = 0

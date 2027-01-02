@@ -14,6 +14,7 @@ struct SettingsView: View {
     @State private var showLanguagePopover: Bool = false
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.studioLang) var lang
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     private var appearanceMode: GeminiAppearanceMode {
         GeminiAppearanceMode(rawValue: appearanceRaw) ?? .system

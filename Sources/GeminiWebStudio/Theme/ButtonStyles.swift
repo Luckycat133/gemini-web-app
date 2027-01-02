@@ -23,6 +23,7 @@ struct GeminiPillButtonStyle: ButtonStyle {
         @State private var isHovered: Bool = false
         @Environment(\.colorScheme) private var colorScheme
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             let palette = GeminiPalette(scheme: colorScheme)
@@ -74,8 +75,8 @@ struct GeminiPillButtonStyle: ButtonStyle {
                 )
                 .opacity(isEnabled ? 1.0 : 0.42)
                 .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
-                .animation(.spring(response: 0.22, dampingFraction: 0.82), value: configuration.isPressed)
-                .animation(.easeOut(duration: 0.14), value: isHovered)
+                .animation(StudioMotion.spring(reduceMotion: reduceMotion, response: 0.22, dampingFraction: 0.82), value: configuration.isPressed)
+                .animation(StudioMotion.easeInOut(reduceMotion: reduceMotion, duration: 0.14), value: isHovered)
                 .onHover { hovering in isHovered = hovering }
         }
     }
@@ -100,6 +101,7 @@ struct GeminiIconCircleButtonStyle: ButtonStyle {
         @State private var isHovered: Bool = false
         @Environment(\.colorScheme) private var colorScheme
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             let palette = GeminiPalette(scheme: colorScheme)
@@ -115,8 +117,8 @@ struct GeminiIconCircleButtonStyle: ButtonStyle {
                 .overlay(shape.strokeBorder(palette.glassStroke, lineWidth: 0.75))
                 .opacity(isEnabled ? 1.0 : 0.42)
                 .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
-                .animation(.spring(response: 0.22, dampingFraction: 0.82), value: configuration.isPressed)
-                .animation(.easeOut(duration: 0.14), value: isHovered)
+                .animation(StudioMotion.spring(reduceMotion: reduceMotion, response: 0.22, dampingFraction: 0.82), value: configuration.isPressed)
+                .animation(StudioMotion.easeInOut(reduceMotion: reduceMotion, duration: 0.14), value: isHovered)
                 .onHover { hovering in isHovered = hovering }
         }
     }

@@ -167,7 +167,7 @@ extension SettingsView {
                                 Capsule()
                                     .fill(palette.blue)
                                     .frame(width: geo.size.width * fraction)
-                                    .animation(.spring(response: 0.3, dampingFraction: 0.85), value: fraction)
+                                    .animation(StudioMotion.spring(reduceMotion: reduceMotion, response: 0.3, dampingFraction: 0.85), value: fraction)
                             }
                         }
                         .frame(height: 6)

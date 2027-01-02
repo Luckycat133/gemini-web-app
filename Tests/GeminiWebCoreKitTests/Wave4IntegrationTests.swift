@@ -125,12 +125,22 @@ struct Wave4IntegrationTests {
         _ = try mgr.unregisterMCPClient(id: "agy-cli")
         #expect(!FileManager.default.fileExists(atPath: cacheDir.path))
 
-        // Verify symlinked cache directory is never followed/removed.
+        // Verify symlinked leaf directory is never followed/removed.
         let outsideTarget = temp.appendingPathComponent("outside-keep", isDirectory: true)
         try FileManager.default.createDirectory(at: outsideTarget, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(at: cacheDir, withDestinationURL: outsideTarget)
         mgr.removeAgyToolCacheSafely()
         #expect(FileManager.default.fileExists(atPath: outsideTarget.path))
+
+        // Verify symlinked intermediate `mcp` directory is also never traversed/removed.
+        let mcpParent = cacheDir.deletingLastPathComponent()
+        try FileManager.default.removeItem(at: mcpParent)
+        let outsideMCP = temp.appendingPathComponent("outside-mcp", isDirectory: true)
+        let outsideLeaf = outsideMCP.appendingPathComponent("gemini-web-mcp", isDirectory: true)
+        try FileManager.default.createDirectory(at: outsideLeaf, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: mcpParent, withDestinationURL: outsideMCP)
+        mgr.removeAgyToolCacheSafely()
+        #expect(FileManager.default.fileExists(atPath: outsideLeaf.path))
     }
 
     @Test
@@ -177,5 +187,77 @@ struct Wave4IntegrationTests {
         #expect(!quotaItem.detail.contains("rawcookie123"))
         #expect(quotaItem.detail.contains("[REDACTED]"))
         #expect(report.overallStatus == .authError)
+    }
+
+    @Test
+    func endpointPreflightPreservesReverseProxyPathAndRedactsBasicJSONAndMultiCookie() async throws {
+        final class PrefixedProxyProtocol: URLProtocol, @unchecked Sendable {
+            private static let lock = NSLock()
+            nonisolated(unsafe) static var seenPaths: [String] = []
+
+            static func reset() {
+                lock.lock(); defer { lock.unlock() }
+                seenPaths = []
+            }
+
+            static func snapshot() -> [String] {
+                lock.lock(); defer { lock.unlock() }
+                return seenPaths
+            }
+
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func startLoading() {
+                let path = request.url?.path ?? ""
+                Self.lock.lock()
+                Self.seenPaths.append(path)
+                Self.lock.unlock()
+                let resp = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+                let body: String
+                if path == "/gemini/v1/models" {
+                    body = #"{"data":[{"id":"gemini-4-neon"}]}"#
+                } else if path == "/gemini/v1/quota" {
+                    body = #"{"ok":true}"#
+                } else if path == "/gemini/health" {
+                    body = #"{"status":"ok","service":"gemini-web-api","version":"0.1.43","client_initialized":true,"auth_status":"ok","auth_reason":null,"web_task_approvals_enabled":true,"task_approval_watcher_running":true,"task_prefer_conversation_allow":true,"mac_app_approver_version":"0.1.17","mac_app_approvals_enabled":true,"mac_app_ax_backend":"native","chat_only":false,"automatic_transport_fallback":true,"temporary_chat":true,"process_session_models":[],"process_session_max_prompt_bytes":48000,"process_session_cooldowns":{},"auth_required":false,"prompt_cache_ttl_seconds":3600,"sticky_sessions":0,"sticky_chats":0,"sticky_hits":0,"sticky_misses":0,"concurrency":{"max":3,"active":0,"queued":0,"max_queue":16,"rejected":0}}"#
+                } else {
+                    body = "{}"
+                }
+                client?.urlProtocol(self, didReceive: resp, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(body.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+            override func stopLoading() {}
+        }
+
+        // Verify redaction for Basic auth, JSON-quoted secret fields, and multi-pair Cookie headers.
+        let basicRedacted = EndpointPreflightService.redact("Authorization: Basic dXNlcjpzZWNyZXRwYXNz")
+        #expect(!basicRedacted.contains("dXNlcjpzZWNyZXRwYXNz"))
+        #expect(basicRedacted.contains("Basic [REDACTED]"))
+
+        let jsonRedacted = EndpointPreflightService.redact(#"{"x-api-key": "my-secret-123", "api_key": "other-secret-456"}"#)
+        #expect(!jsonRedacted.contains("my-secret-123"))
+        #expect(!jsonRedacted.contains("other-secret-456"))
+
+        let cookieRedacted = EndpointPreflightService.redact("Cookie: a=1; b=secret2; __Secure-1PSID=rawcookie999")
+        #expect(!cookieRedacted.contains("secret2"))
+        #expect(!cookieRedacted.contains("rawcookie999"))
+        #expect(cookieRedacted.contains("a=[REDACTED]"))
+        #expect(cookieRedacted.contains("b=[REDACTED]"))
+
+        // Verify path prefix is preserved on reverse-proxied base URLs.
+        PrefixedProxyProtocol.reset()
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [PrefixedProxyProtocol.self]
+        let svc = EndpointPreflightService(urlSession: URLSession(configuration: cfg))
+        let report = await svc.run(baseURL: URL(string: "http://127.0.0.1:18090/gemini/")!, apiKey: nil)
+        #expect(report.overallStatus == .ok)
+        let seen = Set(PrefixedProxyProtocol.snapshot())
+        #expect(seen == Set(["/gemini/health", "/gemini/v1/models", "/gemini/v1/quota"]))
+
+        // Verify disallowed plaintext remote HTTP URL is rejected cleanly.
+        let blockedReport = await svc.run(baseURL: URL(string: "http://example.com:18090")!, apiKey: nil)
+        #expect(blockedReport.overallStatus == .unreachable)
+        #expect(blockedReport.items.allSatisfy { $0.status == .unreachable })
     }
 }

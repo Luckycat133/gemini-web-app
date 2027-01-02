@@ -195,8 +195,8 @@ extension ContentView {
         .frame(maxWidth: 440, alignment: .trailing)
         .padding(.top, 52)
         .padding(.trailing, 24)
-        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.lastBanner)
-        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.lastError)
+        .animation(StudioMotion.spring(reduceMotion: reduceMotion), value: store.lastBanner)
+        .animation(StudioMotion.spring(reduceMotion: reduceMotion), value: store.lastError)
     }
 
     private func toastStrip(

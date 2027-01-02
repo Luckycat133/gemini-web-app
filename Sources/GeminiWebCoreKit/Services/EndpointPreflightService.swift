@@ -93,8 +93,14 @@ public struct EndpointPreflightService: Sendable {
     }
 
     private func performGET(baseURL: URL, path: String, apiKey: String?, timeout: TimeInterval) async -> ProbeResult {
-        guard let url = URL(string: path, relativeTo: baseURL) else {
-            return .transportError(ms: 0, message: "Invalid URL")
+        guard GatewayClient.isAllowedGatewayURL(baseURL),
+              var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
+            return .transportError(ms: 0, message: "Invalid or disallowed gateway URL")
+        }
+        let cleanBase = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
+        components.path = cleanBase + path
+        guard let url = components.url, GatewayClient.isAllowedGatewayURL(url) else {
+            return .transportError(ms: 0, message: "Invalid gateway URL")
         }
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
@@ -137,9 +143,22 @@ public struct EndpointPreflightService: Sendable {
         if let key = apiKey, key.count >= 4 {
             text = text.replacingOccurrences(of: key, with: "[REDACTED]")
         }
+        // Scrub every key=value pair inside Cookie / Set-Cookie headers while preserving cookie names.
+        if let cookieHeaderRegex = try? NSRegularExpression(pattern: #"(?i)\b(?:set-)?cookie\s*[:=]\s*[^\"'}\r\n]+"#),
+           let pairValueRegex = try? NSRegularExpression(pattern: #"(=)([^;\s,}'"]+)"#) {
+            let matches = cookieHeaderRegex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+            for match in matches.reversed() {
+                guard let swiftRange = Range(match.range, in: text) else { continue }
+                let segment = String(text[swiftRange])
+                let segRange = NSRange(segment.startIndex..., in: segment)
+                let scrubbed = pairValueRegex.stringByReplacingMatches(in: segment, range: segRange, withTemplate: "$1[REDACTED]")
+                text.replaceSubrange(swiftRange, with: scrubbed)
+            }
+        }
         let patterns = [
-            #"(?i)(Bearer\s+)[A-Za-z0-9._\-~+/=]+"#,
-            #"(?i)((?:__Secure-1PSID(?:TS|CC)?|SNlM0e|x-api-key|api[_-]?key|token|cookie|authorization)\s*[:=]\s*)[^\s,;\"']+"#,
+            #"(?i)((?:proxy-)?authorization["']?\s*[:=]\s*["']?(?:(?:bearer|basic|token|digest|apikey)\s+)?)[A-Za-z0-9._\-~+/=]+"#,
+            #"(?i)(\b(?:bearer|basic)\s+)[A-Za-z0-9._\-~+/=]+"#,
+            #"(?i)(["']?(?:__Secure-1PSID(?:TS|CC)?|SNlM0e|x-api-key|api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|token|secret|password)["']?\s*[:=]\s*["']?)[^\s,;\"'{}]+"#,
         ]
         for pattern in patterns {
             if let regex = try? NSRegularExpression(pattern: pattern) {

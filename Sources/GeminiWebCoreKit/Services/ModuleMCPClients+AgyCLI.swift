@@ -132,12 +132,16 @@ extension ModuleManager {
     }
 
     func removeAgyToolCacheSafely() {
-        let cacheURL = agyToolCacheDirectory()
-        var st = stat()
-        guard lstat(cacheURL.path, &st) == 0 else { return }
-        let mode = st.st_mode & S_IFMT
-        // Only remove a real directory (never follow a symlink).
-        guard mode == S_IFDIR else { return }
-        try? FileManager.default.removeItem(at: cacheURL)
+        let components = [".gemini", "antigravity-cli", "mcp", "gemini-web-mcp"]
+        var current = homeDirectory
+        for component in components {
+            current = current.appendingPathComponent(component, isDirectory: true)
+            var st = stat()
+            guard lstat(current.path, &st) == 0 else { return }
+            let mode = st.st_mode & S_IFMT
+            // Refuse to traverse or delete if any intermediate or leaf path is not a real directory.
+            guard mode == S_IFDIR else { return }
+        }
+        try? FileManager.default.removeItem(at: current)
     }
 }
