@@ -1,6 +1,6 @@
 # gemini-web-app (Gemini Web Studio)
 
-Standalone macOS SwiftUI desktop app and menu bar hub for the Gemini Web ecosystem (`api` / `mcp` / `approve`), absorbing cookie-refresh (`--once` compatible) and providing a live Dashboard, Queue & Scheduler controller, Module manager, Log viewer, and Permissions hub.
+Standalone macOS SwiftUI desktop app and menu bar hub for the Gemini Web ecosystem (`api` / `mcp` / `approve`), absorbing cookie-refresh (`--once` compatible) with a live Dashboard, Queue & Scheduler controller, Module manager, Log viewer, and Permissions hub.
 
 ## Architecture
 - `Sources/GeminiWebCoreKit/`: Pure Foundation library (zero SwiftUI dependency) for HTTP Control Plane client (`127.0.0.1:18090`), module/LaunchAgent lifecycle, `config.json` editing, cookie refresh, macOS permissions diagnostics, log tailing, and `@MainActor` `AppStore`.
@@ -13,7 +13,12 @@ Standalone macOS SwiftUI desktop app and menu bar hub for the Gemini Web ecosyst
 - Never store or log prompt/response bodies or raw cookie values in UI logs, telemetry, or git commits.
 - Keep `GeminiWebCoreKit` free of SwiftUI imports so `swift test` runs headless cleanly.
 - All file paths (`~/Library/LaunchAgents`, `~/.config/gemini-auto-approver/config.json`, `~/.local/state/...`) must be injectable in services for isolated unit testing.
-- Managed background modules and Mac `Gemini.app` bridge connections must auto-heal on disconnect or crash without requiring manual user recovery.
-- Keep Connect / Hub UI compact and non-destructive: write only isolated provider blocks (`[model_providers.gemini-web]`, OpenCode `provider.gemini-web`), never lock top-level `model` in `~/.codex/config.toml`, and never remove non-local/third-party `ANTHROPIC_BASE_URL`/`ANTHROPIC_API_KEY` unless matching Studio's active gateway URL.
-- Parse external TOML/JSONC configs defensively (preserve comments, multiline arrays/strings, child subtables, and CRLF line endings via `.isNewline`), keep service files decomposed (`<= ~550` lines), and sync all 6 locales (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`) whenever UI copy changes.
+- **Mac `Gemini.app` Bridge Auto-Heal Gate**: Active health/heartbeat probes must detect dead modules or disconnected Mac `Gemini.app` bridges, auto-reconnect or send a recovery handshake, and verify live re-attachment without manual user intervention.
+- **Auto-Heal Pre-Release Gate**: Any change touching module lifecycle, `gemini-auto-approver`, or Mac bridge routing must include an automated disconnect/re-attach recovery test in `GeminiWebCoreKitTests`.
+- Keep Connect / Hub UI compact and non-destructive: write only isolated provider blocks (`[model_providers.gemini-web]`, OpenCode `providers.gemini-web`), and never lock top-level `model` in `~/.codex/config.toml`.
+- Never remove non-local/third-party `ANTHROPIC_BASE_URL` or `ANTHROPIC_API_KEY` unless matching Studio's active gateway URL.
+- Unify desktop and web-chat auto-approver settings with per-rule toggles, and use locale-agnostic card matching rather than brittle per-locale hardcoded lists.
+- Keep version numbers single-sourced across sidebar, main view, and updater; provide monitoring/observability across all product lines (including MCP, not only API).
+- On transient external API failures, retry or mitigate rather than silently switching away from the user-requested method.
+- Parse external TOML/JSONC configs defensively (preserving comments, multiline arrays/strings, child subtables, and CRLF via `.isNewline`), keep Swift files `<= 350` lines, and sync all 6 locales (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`) whenever UI copy changes.
 - Verify changes with `swift build` and `swift test` before committing.

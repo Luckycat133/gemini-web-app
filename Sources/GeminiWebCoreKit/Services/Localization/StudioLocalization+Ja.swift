@@ -39,12 +39,9 @@ static let jaPatterns: [String: String] = [
         #"^Gateway reported status \"(.+)\"\.$"#: "ゲートウェイはステータス「$1」を返しました。",
         #"^([a-zA-Z0-9._-]+): (\d+)s$"#: "$1: $2秒",
         #"^Gateway session auth needs attention \((.+)\) — refresh browser cookies\.$"#: "ゲートウェイのセッション認証に注意が必要です（$1）— ブラウザ Cookie を更新してください。",
-        #"^max (\d+)$"#: "上限 $1",
-        #"^(\d+) queued · (.+)$"#: "待機 $1 · $2",
         #"^(\d+) hits · (\d+) misses$"#: "ヒット $1 · ミス $2",
         #"^Reset (.+)$"#: "リセット $1",
         #"^Up (.+)$"#: "稼働 $1",
-        #"^(.+) credits$"#: "$1 クレジット",
         #"^(\d+) req · avg (.+)$"#: "$1 件 · 平均 $2",
         #"^(\d+) ok · (\d+) err$"#: "成功 $1 · 失敗 $2",
         #"^avg (.+)$"#: "平均 $1",
@@ -83,10 +80,7 @@ static let jaPatterns: [String: String] = [
         #"^Active (.+)$"#: "進行中 $1",
         #"^Approved (.+)$"#: "承認済み $1",
         #"^(\d+) completed$"#: "$1件完了",
-        #"^(\d+) ok · (\d+) partial · (\d+) err$"#: "$1 成功 · $2 一部完了 · $3 エラー",
-        #"^(\d+) active/err$"#: "$1 稼働中/エラー",
         #"^(\d+) cancelled$"#: "$1件キャンセル",
-        #"^(\d+) running · (\d+) partial$"#: "$1 実行中 · $2 一部完了",
 
     
         #"^(\d+) running · (\d+) pending$"#: "$1 実行中 · $2 保留中",

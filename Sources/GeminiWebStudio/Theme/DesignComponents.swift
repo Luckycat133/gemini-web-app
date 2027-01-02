@@ -168,30 +168,3 @@ struct GeminiPageHeader<Trailing: View>: View {
         }
     }
 }
-
-/// Signature translucent Liquid Glass floating Gemini hero capsule (modeled on Gemini.app's floating input pill).
-struct GeminiHeroPill<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let palette = GeminiPalette(scheme: colorScheme)
-        content()
-            .padding(.horizontal, 18)
-            .padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(.ultraThinMaterial)
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(palette.surfaceHero)
-                }
-                .shadow(color: palette.pillShadowColor, radius: colorScheme == .dark ? 18 : 10, x: 0, y: colorScheme == .dark ? 6 : 2)
-            }
-            .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(palette.glassStroke, lineWidth: 0.6)
-            )
-    }
-}

@@ -38,12 +38,9 @@ static let zhHantPatterns: [String: String] = [
         #"^Gateway reported status \"(.+)\"\.$"#: "閘道目前回傳狀態「$1」。",
         #"^([a-zA-Z0-9._-]+): (\d+)s$"#: "$1: $2 秒",
         #"^Gateway session auth needs attention \((.+)\) — refresh browser cookies\.$"#: "閘道工作階段憑證異常（$1），請重新整理瀏覽器 Cookie。",
-        #"^max (\d+)$"#: "上限 $1",
-        #"^(\d+) queued · (.+)$"#: "排隊 $1 · $2",
         #"^(\d+) hits · (\d+) misses$"#: "命中 $1 · 未命中 $2",
         #"^Reset (.+)$"#: "重設 $1",
         #"^Up (.+)$"#: "執行 $1",
-        #"^(.+) credits$"#: "$1 點數",
         #"^(\d+) req · avg (.+)$"#: "$1 次請求 · 均值 $2",
         #"^(\d+) ok · (\d+) err$"#: "成功 $1 · 失敗 $2",
         #"^avg (.+)$"#: "均值 $1",
@@ -82,10 +79,7 @@ static let zhHantPatterns: [String: String] = [
         #"^Active (.+)$"#: "進行中 $1",
         #"^Approved (.+)$"#: "已核准 $1",
         #"^(\d+) completed$"#: "已完成 $1 項",
-        #"^(\d+) ok · (\d+) partial · (\d+) err$"#: "$1 成功 · $2 部分完成 · $3 錯誤",
-        #"^(\d+) active/err$"#: "$1 執行中/錯誤",
         #"^(\d+) cancelled$"#: "已取消 $1 項",
-        #"^(\d+) running · (\d+) partial$"#: "$1 執行中 · $2 部分完成",
 
     
         #"^(\d+) running · (\d+) pending$"#: "$1 執行中 · $2 等待中",

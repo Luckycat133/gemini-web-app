@@ -39,12 +39,9 @@ static let koPatterns: [String: String] = [
         #"^Gateway reported status \"(.+)\"\.$"#: "게이트웨이가 \"$1\" 상태를 보고했습니다.",
         #"^([a-zA-Z0-9._-]+): (\d+)s$"#: "$1: $2초",
         #"^Gateway session auth needs attention \((.+)\) — refresh browser cookies\.$"#: "게이트웨이 세션 인증 확인이 필요합니다($1) — 브라우저 쿠키를 새로고침하세요.",
-        #"^max (\d+)$"#: "최대 $1",
-        #"^(\d+) queued · (.+)$"#: "대기 $1 · $2",
         #"^(\d+) hits · (\d+) misses$"#: "적중 $1 · 미스 $2",
         #"^Reset (.+)$"#: "초기화 $1",
         #"^Up (.+)$"#: "가동 $1",
-        #"^(.+) credits$"#: "$1 크레딧",
         #"^(\d+) req · avg (.+)$"#: "요청 $1건 · 평균 $2",
         #"^(\d+) ok · (\d+) err$"#: "성공 $1 · 오류 $2",
         #"^avg (.+)$"#: "평균 $1",
@@ -83,10 +80,7 @@ static let koPatterns: [String: String] = [
         #"^Active (.+)$"#: "진행 중 $1",
         #"^Approved (.+)$"#: "승인됨 $1",
         #"^(\d+) completed$"#: "$1개 완료",
-        #"^(\d+) ok · (\d+) partial · (\d+) err$"#: "$1 성공 · $2 부분 완료 · $3 오류",
-        #"^(\d+) active/err$"#: "$1 활성/오류",
         #"^(\d+) cancelled$"#: "$1개 취소됨",
-        #"^(\d+) running · (\d+) partial$"#: "$1 실행 중 · $2 부분 완료",
 
     
         #"^(\d+) running · (\d+) pending$"#: "$1 실행 중 · $2 대기 중",

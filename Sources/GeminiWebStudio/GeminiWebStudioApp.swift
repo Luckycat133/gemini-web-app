@@ -23,15 +23,6 @@ struct GeminiWebStudioApp: App {
             let code = ApproverHostService.runApproverHostSync(arguments: CommandLine.arguments)
             Darwin.exit(code)
         }
-#if DEBUG
-        if let auditIdx = CommandLine.arguments.firstIndex(of: "--render-audit"),
-           auditIdx + 1 < CommandLine.arguments.count
-        {
-            let dir = CommandLine.arguments[auditIdx + 1]
-            DebugRenderAudit.run(outputDir: dir)
-            Darwin.exit(0)
-        }
-#endif
     }
 
     var body: some Scene {

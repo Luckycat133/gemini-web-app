@@ -38,12 +38,9 @@ static let esPatterns: [String: String] = [
         #"^Gateway reported status \"(.+)\"\.$"#: "La puerta de enlace devolvió el estado \"$1\".",
         #"^([a-zA-Z0-9._-]+): (\d+)s$"#: "$1: $2 s",
         #"^Gateway session auth needs attention \((.+)\) — refresh browser cookies\.$"#: "La autenticación de sesión requiere atención ($1): actualiza las cookies del navegador.",
-        #"^max (\d+)$"#: "máx $1",
-        #"^(\d+) queued · (.+)$"#: "$1 en cola · $2",
         #"^(\d+) hits · (\d+) misses$"#: "$1 aciertos · $2 fallos",
         #"^Reset (.+)$"#: "Reinicio $1",
         #"^Up (.+)$"#: "Activo $1",
-        #"^(.+) credits$"#: "$1 créditos",
         #"^(\d+) req · avg (.+)$"#: "$1 sol. · media $2",
         #"^(\d+) ok · (\d+) err$"#: "$1 ok · $2 errores",
         #"^avg (.+)$"#: "media $1",
@@ -82,10 +79,7 @@ static let esPatterns: [String: String] = [
         #"^Active (.+)$"#: "Activas $1",
         #"^Approved (.+)$"#: "Aprobadas $1",
         #"^(\d+) completed$"#: "$1 completadas",
-        #"^(\d+) ok · (\d+) partial · (\d+) err$"#: "$1 correctas · $2 parciales · $3 errores",
-        #"^(\d+) active/err$"#: "$1 activas/error",
         #"^(\d+) cancelled$"#: "$1 canceladas",
-        #"^(\d+) running · (\d+) partial$"#: "$1 en ejecución · $2 parciales",
 
     
         #"^(\d+) running · (\d+) pending$"#: "$1 en ejecución · $2 pendientes",
