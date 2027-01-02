@@ -3,70 +3,44 @@ import Foundation
 @MainActor
 extension AppStore {
     public var connectEndpointSummary: GatewayEndpointSummary {
-        let baseModels: [String]
-        switch health?.accountTier?.lowercased() {
-        case "free":
-            baseModels = ["gemini-4-auto"]
-        case "plus":
-            baseModels = ["gemini-4-auto", "gemini-4-helium"]
-        case "pro":
-            baseModels = ["gemini-4-auto", "gemini-4-helium", "gemini-4-neon"]
-        default:
-            baseModels = ClientConnectService.defaultModels
+        let baseModels: [String] = switch health?.accountTier?.lowercased() {
+        case "free": ["gemini-4-auto"]
+        case "plus": ["gemini-4-auto", "gemini-4-helium"]
+        case "pro": ["gemini-4-auto", "gemini-4-helium", "gemini-4-neon"]
+        default: ClientConnectService.defaultModels
         }
-
         let models: [String]
         if let psModels = health?.processSessionModels, !psModels.isEmpty {
             let mapped = psModels.map { raw -> String in
                 let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                 return trimmed.hasPrefix("gemini-") ? trimmed : "gemini-4-\(trimmed)"
             }
-            let extra = mapped.filter { !baseModels.contains($0) && !ClientConnectService.defaultModels.contains($0) }
-            models = baseModels + extra
+            models = baseModels + mapped.filter { !baseModels.contains($0) && !ClientConnectService.defaultModels.contains($0) }
         } else {
             models = baseModels
         }
-
-        return clientConnectService.endpointSummary(
-            baseURL: gatewayBaseURL,
-            apiKey: apiKey,
-            liveModels: models
-        )
+        return clientConnectService.endpointSummary(baseURL: gatewayBaseURL, apiKey: apiKey, liveModels: models)
     }
 
     public var effectiveConnectModel: String {
         let available = connectEndpointSummary.models
-        if available.contains(selectedConnectModel) {
-            return selectedConnectModel
-        }
-        return available.first ?? selectedConnectModel
+        return available.contains(selectedConnectModel) ? selectedConnectModel : (available.first ?? selectedConnectModel)
     }
 
     public func curlResponsesTestCommand() -> String {
-        clientConnectService.curlResponsesTestCommand(
-            baseURL: gatewayBaseURL,
-            apiKey: apiKey,
-            model: effectiveConnectModel
-        )
+        clientConnectService.curlResponsesTestCommand(baseURL: gatewayBaseURL, apiKey: apiKey, model: effectiveConnectModel)
     }
 
     public func runEndpointPreflight() async {
         guard !isRunningPreflight else { return }
         let gen = connectionGeneration
         guard let url = Self.validatedGatewayURL(gatewayBaseURL) else {
-            let lang = currentLanguage()
-            lastError = lang.text(
-                zh: "网关地址无效（必须以 http:// 或 https:// 开头）：\(gatewayBaseURL)",
-                en: "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
-            )
-            lastErrorWasTelemetry = false
-            lastErrorRequiresSettings = true
+            setActionError(invalidGatewayURLMessage(lang: currentLanguage()), requiresSettings: true)
             return
         }
         isRunningPreflight = true
         defer { isRunningPreflight = false }
-        let svc = EndpointPreflightService(urlSession: urlSession)
-        let report = await svc.run(baseURL: url, apiKey: apiKey)
+        let report = await EndpointPreflightService(urlSession: urlSession).run(baseURL: url, apiKey: apiKey)
         guard gen == connectionGeneration else { return }
         endpointPreflight = report
     }
@@ -76,14 +50,9 @@ extension AppStore {
         let gen = connectRefreshGeneration
         let svc = clientConnectService
         let lanSvc = LANSharingService()
-        let baseURL = gatewayBaseURL
-        let key = apiKey
-        let model = effectiveConnectModel
+        let (baseURL, key, model) = (gatewayBaseURL, apiKey, effectiveConnectModel)
         let (statuses, lanStatus) = await Task.detached(priority: .utility) {
-            (
-                svc.detectAll(baseURL: baseURL, apiKey: key, selectedModel: model),
-                lanSvc.status()
-            )
+            (svc.detectAll(baseURL: baseURL, apiKey: key, selectedModel: model), lanSvc.status())
         }.value
         guard gen == connectRefreshGeneration else { return }
         clientConnections = statuses
@@ -92,126 +61,66 @@ extension AppStore {
     }
 
     public func remoteSyncBundle() -> RemoteSyncBundle {
-        clientConnectService.remoteSyncBundle(
-            targetBaseURL: lanSharingURL ?? gatewayBaseURL,
-            apiKey: apiKey,
-            model: effectiveConnectModel
-        )
+        clientConnectService.remoteSyncBundle(targetBaseURL: lanSharingURL ?? gatewayBaseURL, apiKey: apiKey, model: effectiveConnectModel)
     }
 
-    public func setLANSharing(
-        enabled: Bool,
-        customAPIKey: String? = nil,
-        requireAPIKey: Bool = false
-    ) async {
+    public func setLANSharing(enabled: Bool, customAPIKey: String? = nil, requireAPIKey: Bool = false) async {
         guard !lanSharingBusy else { return }
         lanSharingBusy = true
         defer { lanSharingBusy = false }
-
-        let lanSvc = LANSharingService()
         do {
-            let status = try await lanSvc.setLANSharing(
-                enabled: enabled,
-                customAPIKey: customAPIKey,
-                requireAPIKey: requireAPIKey
-            )
+            let status = try await LANSharingService().setLANSharing(enabled: enabled, customAPIKey: customAPIKey, requireAPIKey: requireAPIKey)
             lanSharingEnabled = status.enabled
             lanSharingURL = status.shareBaseURL
-            if ClientConnectService.isLoopbackGatewayURL(gatewayBaseURL) {
-                apiKey = status.apiKey
-            } else if status.generatedNewKey && !status.apiKey.isEmpty {
+            if ClientConnectService.isLoopbackGatewayURL(gatewayBaseURL) || (status.generatedNewKey && !status.apiKey.isEmpty) {
                 apiKey = status.apiKey
             }
             await refreshClientConnections()
             await refreshAll()
         } catch {
-            lastError = error.localizedDescription
-            lastErrorWasTelemetry = false
+            setActionError(error.localizedDescription)
         }
     }
 
-    public func configureClient(
+    private func withConnectMutation(
         _ client: ConnectClientID,
-        activateAsDefault: Bool = false
+        autoDismiss: Bool = true,
+        _ work: @escaping @Sendable () throws -> String
     ) async {
         guard !mutatingConnectClients.contains(client) else { return }
         mutatingConnectClients.insert(client)
         defer { mutatingConnectClients.remove(client) }
-
-        let svc = clientConnectService
-        let baseURL = gatewayBaseURL
-        let key = apiKey
-        let model = effectiveConnectModel
-        let liveModels = connectEndpointSummary.models
         do {
-            let message = try await Task.detached(priority: .userInitiated) {
-                try svc.configure(
-                    client: client,
-                    baseURL: baseURL,
-                    apiKey: key,
-                    selectedModel: model,
-                    activateAsDefault: activateAsDefault,
-                    models: liveModels
-                )
-            }.value
-            showBanner(message)
-            lastError = nil
-            lastErrorWasTelemetry = false
-            lastErrorRequiresSettings = false
+            let message = try await Task.detached(priority: .userInitiated, operation: work).value
+            setActionSuccess(message, autoDismiss: autoDismiss)
             await refreshClientConnections()
         } catch {
-            lastError = error.localizedDescription
-            lastErrorWasTelemetry = false
+            setActionError(error.localizedDescription)
+        }
+    }
+
+    public func configureClient(_ client: ConnectClientID, activateAsDefault: Bool = false) async {
+        let (svc, baseURL, key, model, liveModels) = (clientConnectService, gatewayBaseURL, apiKey, effectiveConnectModel, connectEndpointSummary.models)
+        await withConnectMutation(client) {
+            try svc.configure(client: client, baseURL: baseURL, apiKey: key, selectedModel: model, activateAsDefault: activateAsDefault, models: liveModels)
         }
     }
 
     public func setCodexDefaultProvider(enabled: Bool) async {
-        guard !mutatingConnectClients.contains(.codex) else { return }
-        mutatingConnectClients.insert(.codex)
-        defer { mutatingConnectClients.remove(.codex) }
-
-        let svc = clientConnectService
-        let model = effectiveConnectModel
-        let liveModels = connectEndpointSummary.models
-        do {
-            let message = try await Task.detached(priority: .userInitiated) {
-                try svc.activateCodexDefaultProvider(enabled: enabled, model: model, models: liveModels)
-            }.value
-            showBanner(message)
-            lastError = nil
-            lastErrorWasTelemetry = false
-            lastErrorRequiresSettings = false
-            await refreshClientConnections()
-        } catch {
-            lastError = error.localizedDescription
-            lastErrorWasTelemetry = false
+        let (svc, model, liveModels) = (clientConnectService, effectiveConnectModel, connectEndpointSummary.models)
+        await withConnectMutation(.codex) {
+            try svc.activateCodexDefaultProvider(enabled: enabled, model: model, models: liveModels)
         }
     }
 
     public func removeClientConfig(_ client: ConnectClientID) async {
-        guard !mutatingConnectClients.contains(client) else { return }
-        mutatingConnectClients.insert(client)
-        defer { mutatingConnectClients.remove(client) }
-
-        let svc = clientConnectService
-        let baseURL = gatewayBaseURL
-        do {
-            let message = try await Task.detached(priority: .userInitiated) {
-                try svc.remove(client: client, baseURL: baseURL)
-            }.value
-            lastBanner = message
-            lastError = nil
-            lastErrorWasTelemetry = false
-            lastErrorRequiresSettings = false
-            await refreshClientConnections()
-        } catch {
-            lastError = error.localizedDescription
-            lastErrorWasTelemetry = false
+        let (svc, baseURL) = (clientConnectService, gatewayBaseURL)
+        await withConnectMutation(client, autoDismiss: false) {
+            try svc.remove(client: client, baseURL: baseURL)
         }
     }
 
     public func sanitizedDiagnosticsReport() -> String {
-        let osVer = ProcessInfo.processInfo.operatingSystemVersionString
         #if arch(arm64)
         let arch = "arm64"
         #elseif arch(x86_64)
@@ -225,24 +134,14 @@ extension AppStore {
             let port = url.port.map { ":\($0)" } ?? ""
             return ClientConnectService.isLoopbackGatewayURL(gatewayBaseURL) ? "\(host)\(port)" : "<custom-host>\(port)"
         }()
-        let gwVer = health?.version ?? "offline"
-        let tier = health?.accountTier ?? "unknown"
-        let authStatus = health?.authStatus ?? "unknown"
-        let active = health?.concurrency.active ?? 0
-        let queued = health?.concurrency.queued ?? 0
-        let maxConc = health?.concurrency.max ?? 0
-        let approverVer = health?.macAppApproverVersion ?? "unknown"
-        let axGranted = permissions?.accessibilityTrusted ?? false
-        let fdaGranted = permissions?.chromeCookiesReadable ?? false
-
         return """
         ### Gemini Web Studio Diagnostics (Sanitized)
-        - **macOS**: \(osVer) (`\(arch)`)
+        - **macOS**: \(ProcessInfo.processInfo.operatingSystemVersionString) (`\(arch)`)
         - **Studio**: v\(appVer)
-        - **Gateway**: `\(hostPort)` | online=\(isGatewayOnline) | version=\(gwVer) | tier=\(tier) | auth=\(authStatus)
-        - **Concurrency**: active=\(active), queued=\(queued), max=\(maxConc) | lan_sharing=\(lanSharingEnabled)
-        - **Approver**: version=\(approverVer) | studio_host=\(isApproverUsingStudioHost)
-        - **Permissions**: accessibility=\(axGranted), full_disk_access=\(fdaGranted)
+        - **Gateway**: `\(hostPort)` | online=\(isGatewayOnline) | version=\(health?.version ?? "offline") | tier=\(health?.accountTier ?? "unknown") | auth=\(health?.authStatus ?? "unknown")
+        - **Concurrency**: active=\(health?.concurrency.active ?? 0), queued=\(health?.concurrency.queued ?? 0), max=\(health?.concurrency.max ?? 0) | lan_sharing=\(lanSharingEnabled)
+        - **Approver**: version=\(health?.macAppApproverVersion ?? "unknown") | studio_host=\(isApproverUsingStudioHost)
+        - **Permissions**: accessibility=\(permissions?.accessibilityTrusted ?? false), full_disk_access=\(permissions?.chromeCookiesReadable ?? false)
         """
     }
 }

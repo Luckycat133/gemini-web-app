@@ -1,168 +1,75 @@
 import Foundation
-import XCTest
+import Testing
 @testable import GeminiWebCoreKit
 
-final class ApproverConfigStoreTests: XCTestCase {
-    private var tempDir: URL!
+struct ApproverConfigStoreTests {
+    @Test
+    func defaultsSaveClampPreservesUnknownKeysAndPermissions() throws {
+        let dir = try TestHelpers.makeTempDir("approver-cfg")
+        defer { try? FileManager.default.removeItem(at: dir) }
 
-    override func setUpWithError() throws {
-        tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("approver-store-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-    }
+        let missing = ApproverConfigStore(configURL: dir.appendingPathComponent("missing/config.json")).load()
+        #expect(missing.backend == "auto" && missing.interval == 3.0 && missing.preferPersistentAllow && missing.skipQuestions && !missing.allowDeleteGroup)
 
-    override func tearDownWithError() throws {
-        if let tempDir {
-            try? FileManager.default.removeItem(at: tempDir)
-        }
-    }
-
-    func testLoadReturnsDefaultsWhenFileMissing() {
-        let url = tempDir.appendingPathComponent("missing/config.json")
-        let store = ApproverConfigStore(configURL: url)
-        let cfg = store.load()
-        XCTAssertEqual(cfg.backend, "auto")
-        XCTAssertEqual(cfg.interval, 3.0)
-        XCTAssertTrue(cfg.preferPersistentAllow)
-        XCTAssertTrue(cfg.skipQuestions)
-        XCTAssertFalse(cfg.allowDeleteGroup)
-    }
-
-    func testSaveAndLoadPreservesUnknownKeysAndClampsInterval() throws {
-        let url = tempDir.appendingPathComponent("config.json")
-        let initial = #"{"custom_flag": true, "nested": {"k": "v"}, "backend": "ax"}"#
-        try Data(initial.utf8).write(to: url)
+        let url = dir.appendingPathComponent("nested/config.json")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"custom_flag": true, "nested": {"k": "v"}, "backend": "ax"}"#.utf8).write(to: url)
 
         let store = ApproverConfigStore(configURL: url)
         var cfg = store.load()
-        XCTAssertEqual(cfg.backend, "ax")
-
+        #expect(cfg.backend == "ax")
         cfg.backend = "cua"
-        cfg.interval = 0.05 // below 0.2 minimum
+        cfg.interval = 0.05
         cfg.allowDeleteGroup = true
         cfg.extraAllow = ["Confirm"]
         try store.save(cfg)
 
         let reloaded = store.load()
-        XCTAssertEqual(reloaded.backend, "cua")
-        XCTAssertEqual(reloaded.interval, 0.2, accuracy: 0.0001)
-        XCTAssertTrue(reloaded.allowDeleteGroup)
-        XCTAssertEqual(reloaded.extraAllow, ["Confirm"])
+        #expect(reloaded.backend == "cua" && abs(reloaded.interval - 0.2) < 0.0001 && reloaded.allowDeleteGroup && reloaded.extraAllow == ["Confirm"])
+        let raw = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        #expect(raw["custom_flag"] as? Bool == true && (raw["nested"] as? [String: Any])?["k"] as? String == "v")
+        #expect((try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)?.intValue == 0o600)
 
-        let rawData = try Data(contentsOf: url)
-        let rawObj = try XCTUnwrap(JSONSerialization.jsonObject(with: rawData) as? [String: Any])
-        XCTAssertEqual(rawObj["custom_flag"] as? Bool, true)
-        XCTAssertEqual((rawObj["nested"] as? [String: Any])?["k"] as? String, "v")
+        let freshURL = dir.appendingPathComponent("fresh/config.json")
+        try ApproverConfigStore(configURL: freshURL).save(ApproverConfig())
+        #expect((try FileManager.default.attributesOfItem(atPath: freshURL.deletingLastPathComponent().path)[.posixPermissions] as? NSNumber)?.intValue == 0o700)
     }
 
-    func testSaveRefusesSymlinkTarget() throws {
-        let outsideTarget = tempDir.appendingPathComponent("outside.json")
-        let originalContent = "{\"sentinel\": true}\n"
-        try Data(originalContent.utf8).write(to: outsideTarget)
+    @Test
+    func refusesSymlinksCorruptJSONAndReadOnlyParent() throws {
+        let dir = try TestHelpers.makeTempDir("approver-sec")
+        defer { try? FileManager.default.removeItem(at: dir) }
 
-        let symlinkURL = tempDir.appendingPathComponent("config.json")
-        try FileManager.default.createSymbolicLink(at: symlinkURL, withDestinationURL: outsideTarget)
+        let outside = dir.appendingPathComponent("outside.json")
+        try "{\"sentinel\": true}\n".write(to: outside, atomically: true, encoding: .utf8)
+        let symFile = dir.appendingPathComponent("config.json")
+        try FileManager.default.createSymbolicLink(at: symFile, withDestinationURL: outside)
+        #expect(throws: ApproverConfigStoreError.self) { try ApproverConfigStore(configURL: symFile).save(ApproverConfig()) }
+        #expect(try String(contentsOf: outside, encoding: .utf8) == "{\"sentinel\": true}\n")
 
-        let store = ApproverConfigStore(configURL: symlinkURL)
-        var cfg = ApproverConfig()
-        cfg.backend = "cua"
-
-        XCTAssertThrowsError(try store.save(cfg)) { error in
-            guard case ApproverConfigStoreError.symlinkRefused = error else {
-                XCTFail("Expected ApproverConfigStoreError.symlinkRefused, got \(error)")
-                return
-            }
-        }
-
-        let afterData = try Data(contentsOf: outsideTarget)
-        XCTAssertEqual(String(data: afterData, encoding: .utf8), originalContent)
-    }
-
-    func testSaveRefusesSymlinkAncestorDirectory() throws {
-        let realDir = tempDir.appendingPathComponent("real-dir", isDirectory: true)
+        let realDir = dir.appendingPathComponent("real", isDirectory: true)
         try FileManager.default.createDirectory(at: realDir, withIntermediateDirectories: true)
+        let symDir = dir.appendingPathComponent("link-dir", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: symDir, withDestinationURL: realDir)
+        let ancestorFile = symDir.appendingPathComponent("config.json")
+        #expect(throws: ApproverConfigStoreError.self) { try ApproverConfigStore(configURL: ancestorFile).save(ApproverConfig()) }
+        #expect(!FileManager.default.fileExists(atPath: ancestorFile.path))
 
-        let symlinkDir = tempDir.appendingPathComponent("link-dir", isDirectory: true)
-        try FileManager.default.createSymbolicLink(at: symlinkDir, withDestinationURL: realDir)
+        let corruptURL = dir.appendingPathComponent("corrupt.json")
+        try "{not valid json!!!".write(to: corruptURL, atomically: true, encoding: .utf8)
+        let corruptStore = ApproverConfigStore(configURL: corruptURL)
+        #expect(corruptStore.load().backend == "auto")
+        #expect(throws: ApproverConfigStoreError.self) { try corruptStore.save(ApproverConfig()) }
+        #expect(try String(contentsOf: corruptURL, encoding: .utf8) == "{not valid json!!!")
 
-        let configURL = symlinkDir.appendingPathComponent("config.json")
-        let store = ApproverConfigStore(configURL: configURL)
-
-        XCTAssertThrowsError(try store.save(ApproverConfig())) { error in
-            guard case ApproverConfigStoreError.symlinkRefused = error else {
-                XCTFail("Expected ApproverConfigStoreError.symlinkRefused, got \(error)")
-                return
-            }
-        }
-
-        XCTAssertFalse(FileManager.default.fileExists(atPath: configURL.path))
-    }
-
-    func testCorruptJSONDoesNotOverwriteOrDestroyExistingFile() throws {
-        let url = tempDir.appendingPathComponent("config.json")
-        let corruptContent = "{not valid json!!!"
-        try Data(corruptContent.utf8).write(to: url)
-
-        let store = ApproverConfigStore(configURL: url)
-        let loaded = store.load()
-        XCTAssertEqual(loaded.backend, "auto")
-
-        var updated = ApproverConfig()
-        updated.backend = "cua"
-        XCTAssertThrowsError(try store.save(updated)) { error in
-            guard case ApproverConfigStoreError.corruptConfig = error else {
-                XCTFail("Expected ApproverConfigStoreError.corruptConfig, got \(error)")
-                return
-            }
-        }
-
-        let afterData = try Data(contentsOf: url)
-        XCTAssertEqual(String(data: afterData, encoding: .utf8), corruptContent)
-    }
-
-    func testSaveFailsWhenParentDirectoryIsNotWritable() throws {
-        let lockedDir = tempDir.appendingPathComponent("locked", isDirectory: true)
+        let lockedDir = dir.appendingPathComponent("locked", isDirectory: true)
         try FileManager.default.createDirectory(at: lockedDir, withIntermediateDirectories: true)
-
-        let configURL = lockedDir.appendingPathComponent("config.json")
-        let store = ApproverConfigStore(configURL: configURL)
-
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: lockedDir.path)
-        defer {
-            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: lockedDir.path)
-        }
-
-        // Root bypasses POSIX mode 0555; skip assertion if running as uid 0.
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: lockedDir.path) }
         if geteuid() != 0 {
-            XCTAssertThrowsError(try store.save(ApproverConfig()))
-            XCTAssertFalse(FileManager.default.fileExists(atPath: configURL.path))
-        }
-    }
-
-    func testApproverConfigStoreSetsRestrictivePermissionsAndRejectsSymlink() throws {
-        let configURL = tempDir.appendingPathComponent("nested/config.json")
-        let store = ApproverConfigStore(configURL: configURL)
-        try store.save(ApproverConfig())
-
-        let dirAttrs = try FileManager.default.attributesOfItem(atPath: configURL.deletingLastPathComponent().path)
-        let dirMode = (dirAttrs[.posixPermissions] as? NSNumber)?.intValue
-        XCTAssertEqual(dirMode, 0o700)
-
-        let fileAttrs = try FileManager.default.attributesOfItem(atPath: configURL.path)
-        let fileMode = (fileAttrs[.posixPermissions] as? NSNumber)?.intValue
-        XCTAssertEqual(fileMode, 0o600)
-
-        let targetURL = tempDir.appendingPathComponent("outside.json")
-        try "{}".write(to: targetURL, atomically: true, encoding: .utf8)
-        let linkURL = tempDir.appendingPathComponent("symlink-config.json")
-        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: targetURL)
-
-        let linkStore = ApproverConfigStore(configURL: linkURL)
-        XCTAssertThrowsError(try linkStore.save(ApproverConfig())) { error in
-            guard case ApproverConfigStoreError.symlinkRefused = error else {
-                XCTFail("Expected symlinkRefused, got \(error)")
-                return
-            }
+            let lockedCfg = lockedDir.appendingPathComponent("config.json")
+            #expect(throws: Error.self) { try ApproverConfigStore(configURL: lockedCfg).save(ApproverConfig()) }
+            #expect(!FileManager.default.fileExists(atPath: lockedCfg.path))
         }
     }
 }

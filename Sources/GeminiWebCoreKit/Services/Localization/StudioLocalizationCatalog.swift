@@ -1,9 +1,8 @@
 import Foundation
 
 /// 6-language localization catalog for Gemini Web Studio (`en`, `zh-Hans`, `zh-Hant`, `ja`, `ko`, `es`).
-/// English and Simplified Chinese are supplied at call sites via `lang.text(zh:en:)`; this catalog maps the
-/// English source string to Traditional Chinese, Japanese, Korean, and Spanish. Per-language tables live in
-/// `StudioLocalization+ZhHant.swift`, `+Ja.swift`, `+Ko.swift`, and `+Es.swift`.
+/// English and Simplified Chinese are supplied at call sites via `lang.text(zh:en:)`; bundled JSON
+/// (`Resources/Localization/catalog.json`) supplies Traditional Chinese, Japanese, Korean, and Spanish.
 public enum StudioLocalizationCatalog {
     public struct Entry: Sendable, Equatable {
         public let zhHant: String
@@ -29,133 +28,50 @@ public enum StudioLocalizationCatalog {
         }
     }
 
-    /// Ordered English regexes for interpolated runtime strings. First match wins, so specific patterns
-    /// must precede general ones (e.g. `^Update (.+) Available$` before `^Update (.+)$`).
-    public static let patternRegexes: [String] = [
-        #"^Invalid gateway URL \(must start with http:// or https://\): (.+)$"#,
-        #"^Gateway OK · (\d+)ms · (\d+) models ready \(v([^)]+)\)$"#,
-        #"^Updated Web Task Auto-Approval \(enabled=(.+), prefer_conversation_allow=(.+)\)\.$"#,
-        #"^Updated gateway scheduler \(concurrency=(\d+), max_queue=(.+)\)\.$"#,
-        #"^Cookie refresh failed: (.+)$"#,
-        #"^Update check: (.+)$"#,
-        #"^New release (.+) is ready for one-click hot update\.$"#,
-        #"^Update available: (\d+) new commit\(s\) on origin/main\.$"#,
-        #"^Gemini Web Studio is up to date \((.+)\)\.$"#,
-        #"^(\d+)s ago$"#,
-        #"^(\d+)m ago$"#,
-        #"^(\d+)h ago$"#,
-        #"^Update (.+) Available$"#,
-        #"^Update (.+)$"#,
-        #"^(\d+) errors$"#,
-        #"^(\d+) tools$"#,
-        #"^Retried (\d+)x(.*)$"#,
-        #"^(.+) · thinking (.+) · in (.+) / out (.+)$"#,
-        #"^wait (.+)$"#,
-        #"^(\d+) warn/err$"#,
-        #"^Adjust the level or search filter, or reveal the raw (.+) log file in Finder\.$"#,
-        #"^(\d+) models$"#,
-        #"^(\d+/\d+) · (\d+)q$"#,
-        #"^(\d+) err$"#,
-        #"^(.+) hit$"#,
-        #"^Synced (.+)$"#,
-        #"^Version (.+)$"#,
-        #"^Install (.+) CLI$"#,
-        #"^Last scan (.+)$"#,
-        #"^Local Anthropic & OpenAI HTTP API \((.+)\)$"#,
-        #"^CLI binary not found at (.+)$"#,
-        #"^Registered in (\d+) of (\d+) detected MCP client\(s\)$"#,
-        #"^Gateway reported status \"(.+)\"\.$"#,
-        #"^([a-zA-Z0-9._-]+): (\d+)s$"#,
-        #"^Gateway session auth needs attention \((.+)\) — refresh browser cookies\.$"#,
-        #"^(\d+) hits · (\d+) misses$"#,
-        #"^Reset (.+)$"#,
-        #"^Up (.+)$"#,
-        #"^(\d+) req · avg (.+)$"#,
-        #"^(\d+) ok · (\d+) err$"#,
-        #"^avg (.+)$"#,
-        #"^in (.+) · out (.+) · cached (.+)$"#,
-        #"^oldest running (.+)$"#,
-        #"^oldest queued (.+)$"#,
-        #"^Drag (.+) straight up into Accessibility / System & App Protection above \(if already listed, remove with '-' and re-drop\)\.$"#,
-        #"^Step 2 of 2: Inside Full Disk Access — drag (.+) straight up into the list$"#,
-        #"^If System Settings stopped on Privacy & Security, click \"Full Disk Access\" first, then drag (.+) up into the list\.$"#,
-        #"^Enable (.+) automation access for Gemini in the list above\.$"#,
-        #"^Active \((.+)\) — preserved automatically across hot updates\.$"#,
-        #"^Granted for (.+)\.$"#,
-        #"^Updated (.+)$"#,
-        #"^(.+) · mode=(.+) · verified=(.+)$"#,
-        #"^PS (\d+) models$"#,
-        #"^Active (\d+/\d+)$"#,
-        #"^Queued (\d+)$"#,
-        #"^Running \((\d+)\)$"#,
-        #"^Queued FIFO \((\d+)\)$"#,
-        #"^(.+) · thinking: (.+)$"#,
-        #"^Running (.+)$"#,
-        #"^Waited (.+)$"#,
-        #"^helium & auto share open slots; active per-model lane limits: (.+)\.$"#,
-        #"^Hot Update (.*)$"#,
-        #"^New Release (.*) Available$"#,
-        #"^Update Available \((\d+) new commits\)$"#,
-        #"^Running build is newer than the latest published GitHub Release (.+)\.$"#,
-        #"^Up to date with GitHub Releases (.+)$"#,
-        #"^Certificate: (.+)\. Future hot updates re-sign with this identity so macOS preserves permissions\.$"#,
-        #"^Failed to launch Terminal for signing setup: (.+)$"#,
-        #"^Other undetected clients \((\d+)\)$"#,
-        #"^(\d+)% left$"#,
-        #"^up (.+)$"#,
-        #"^Launch at Login state mismatch \(expected (.+), observed (.+)\)\.$"#,
-        #"^current state: (.+)$"#,
-        #"^Active (.+)$"#,
-        #"^Approved (.+)$"#,
-        #"^(\d+) completed$"#,
-        #"^(\d+) cancelled$"#,
-        #"^(.+) (\d+)s$"#,
-        #"^(\d+) archived$"#,
-        #"^(\d+) ok$"#,
-        #"^(\d+) failed$"#,
-        #"^(\d+) running · (\d+) pending$"#,
-        #"^(\d+) retries$"#,
-        #"^(\d+) active sessions$"#,
-        #"^(\d+)% reserve$"#,
-        #"^Upstream abuse guard paused \((\d+)s remaining\) — gateway will resume automatically\.$"#,
-        #"^Upstream block streak \((\d+)\) — gateway protection active\.$"#,
-        #"^amnesia (\d+) · refusal (\d+)$"#,
-        #"^amnesia (\d+)$"#,
-        #"^refusal (\d+)$"#,
-        #"^(\d+) archived · (\d+) retained$"#,
-        #"^(\d+) · (\d+) retained$"#,
-        #"^(\d+) ok · (\d+) active · (\d+) err$"#,
-        #"^(\d+) ok · (\d+) active$"#,
-        #"^in (\d+) / out (\d+) / cached (\d+)$"#,
-        #"^in (\d+) / out (\d+)$"#,
-    ]
+    private struct LocaleBundle: Decodable {
+        let exact: [String: String]
+        let patterns: [String: String]
+    }
+
+    private struct CatalogPayload: Decodable {
+        let patternRegexes: [String]
+        let locales: [String: LocaleBundle]
+    }
+
+    private static let payload: CatalogPayload = {
+        guard let url = Bundle.module.url(forResource: "catalog", withExtension: "json")
+            ?? Bundle.module.url(forResource: "catalog", withExtension: "json", subdirectory: "Localization"),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode(CatalogPayload.self, from: data)
+        else {
+            return CatalogPayload(patternRegexes: [], locales: [:])
+        }
+        return decoded
+    }()
+
+    public static var patternRegexes: [String] { payload.patternRegexes }
+
+    static var zhHantExact: [String: String] { payload.locales["zh-Hant"]?.exact ?? [:] }
 
     static func exactTable(for language: ResolvedStudioLanguage) -> [String: String]? {
-        switch language {
-        case .zhHant: return zhHantExact
-        case .ja: return jaExact
-        case .ko: return koExact
-        case .es: return esExact
-        case .en, .zhHans: return nil
-        }
+        payload.locales[language.rawValue]?.exact
     }
 
     static func patternTable(for language: ResolvedStudioLanguage) -> [String: String]? {
-        switch language {
-        case .zhHant: return zhHantPatterns
-        case .ja: return jaPatterns
-        case .ko: return koPatterns
-        case .es: return esPatterns
-        case .en, .zhHans: return nil
-        }
+        payload.locales[language.rawValue]?.patterns
     }
 
-    /// Combined view of every exact translation present in all four tables (used by coverage tests).
     public static let exactTranslations: [String: Entry] = {
+        guard let zhHant = exactTable(for: .zhHant),
+              let ja = exactTable(for: .ja),
+              let ko = exactTable(for: .ko),
+              let es = exactTable(for: .es)
+        else { return [:] }
         var result: [String: Entry] = [:]
-        for (key, zhHant) in zhHantExact {
-            guard let ja = jaExact[key], let ko = koExact[key], let es = esExact[key] else { continue }
-            result[key] = Entry(zhHant: zhHant, ja: ja, ko: ko, es: es)
+        result.reserveCapacity(zhHant.count)
+        for (key, zhHantVal) in zhHant {
+            guard let jaVal = ja[key], let koVal = ko[key], let esVal = es[key] else { continue }
+            result[key] = Entry(zhHant: zhHantVal, ja: jaVal, ko: koVal, es: esVal)
         }
         return result
     }()
@@ -164,16 +80,13 @@ public enum StudioLocalizationCatalog {
         guard let exact = exactTable(for: language), let index = patternIndex(for: language) else {
             return english
         }
-        if let localized = exact[english] {
-            return localized
-        }
-        return index.translate(english)
+        return exact[english] ?? index.translate(english)
     }
 
-    private static let zhHantIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: zhHantPatterns)
-    private static let jaIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: jaPatterns)
-    private static let koIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: koPatterns)
-    private static let esIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: esPatterns)
+    private static let zhHantIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: patternTable(for: .zhHant) ?? [:])
+    private static let jaIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: patternTable(for: .ja) ?? [:])
+    private static let koIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: patternTable(for: .ko) ?? [:])
+    private static let esIndex = LanguagePatternIndex(orderedPatterns: patternRegexes, templates: patternTable(for: .es) ?? [:])
 
     private static func patternIndex(for language: ResolvedStudioLanguage) -> LanguagePatternIndex? {
         switch language {

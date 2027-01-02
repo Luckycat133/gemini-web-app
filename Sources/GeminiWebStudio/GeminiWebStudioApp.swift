@@ -13,15 +13,11 @@ struct GeminiWebStudioApp: App {
     }
 
     init() {
-        // Headless one-shot Chrome cookie refresh mode (inherits Studio's Full Disk Access).
         if CommandLine.arguments.contains("--once") {
-            let code = CookieRefreshService.runOnceHeadlessSync()
-            Darwin.exit(code)
+            Darwin.exit(CookieRefreshService.runOnceHeadlessSync())
         }
-        // Studio-hosted native auto-approver mode: keeps Gemini Web Studio as parent Responsible Process for TCC Accessibility.
         if CommandLine.arguments.contains("--run-approver") {
-            let code = ApproverHostService.runApproverHostSync(arguments: CommandLine.arguments)
-            Darwin.exit(code)
+            Darwin.exit(ApproverHostService.runApproverHostSync(arguments: CommandLine.arguments))
         }
     }
 
@@ -29,15 +25,9 @@ struct GeminiWebStudioApp: App {
         Window("Gemini Web Studio", id: "dashboard") {
             ContentView(store: store)
                 .frame(minWidth: 940, minHeight: 640)
-                .task {
-                    store.startPolling()
-                }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                    store.setForegroundActive(true)
-                }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-                    store.setForegroundActive(false)
-                }
+                .task { store.startPolling() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in store.setForegroundActive(true) }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in store.setForegroundActive(false) }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1120, height: 760)
@@ -51,29 +41,15 @@ struct GeminiWebStudioApp: App {
             }
         }
 
-        MenuBarExtra {
-            MenuBarView(store: store)
-        } label: {
-            menuBarLabel
-        }
-        .menuBarExtraStyle(.window)
-    }
-
-    @ViewBuilder
-    private var menuBarLabel: some View {
-        let summary = MenuBarStatusSummary.evaluate(
-            isGatewayOnline: store.isGatewayOnline,
-            health: store.health,
-            queue: store.queue
-        )
-        let icon = MenuBarIconRenderer.image(for: summary.iconState)
-        HStack(spacing: 4) {
-            Image(nsImage: icon)
-            if let badge = summary.badgeLabel {
-                Text(badge)
-                    .font(.system(size: 11.5, weight: .medium))
-                    .monospacedDigit()
+        MenuBarExtra { MenuBarView(store: store) } label: {
+            let summary = MenuBarStatusSummary.evaluate(isGatewayOnline: store.isGatewayOnline, health: store.health, queue: store.queue)
+            HStack(spacing: 4) {
+                Image(nsImage: MenuBarIconRenderer.image(for: summary.iconState))
+                if let badge = summary.badgeLabel {
+                    Text(badge).font(.system(size: 11.5, weight: .medium)).monospacedDigit()
+                }
             }
         }
+        .menuBarExtraStyle(.window)
     }
 }

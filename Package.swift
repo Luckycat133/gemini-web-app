@@ -19,7 +19,8 @@ let package = Package(
     targets: [
         .target(
             name: "GeminiWebCoreKit",
-            path: "Sources/GeminiWebCoreKit"
+            path: "Sources/GeminiWebCoreKit",
+            resources: [.process("Resources")]
         ),
         .executableTarget(
             name: "GeminiWebStudio",

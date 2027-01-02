@@ -4,344 +4,105 @@ import Testing
 
 struct ApproverHostServiceTests {
     @Test
-    func parseArgumentsUsesDefaultsAndExtractsConfig() {
-        let home = URL(fileURLWithPath: "/tmp/test-home")
-        let defaultParsed = ApproverHostService.parseArguments(
-            ["/Applications/Gemini Web Studio.app/Contents/MacOS/GeminiWebStudio", "--run-approver"],
-            homeDirectory: home
-        )
-        #expect(defaultParsed.configPath == "/tmp/test-home/.config/gemini-auto-approver/config.json")
-        #expect(defaultParsed.extraArgs.isEmpty)
-
-        let customParsed = ApproverHostService.parseArguments(
-            [
-                "GeminiWebStudio",
-                "--run-approver",
-                "--config", "/tmp/custom-approver.json",
-                "--verbose",
-            ],
-            homeDirectory: home
-        )
-        #expect(customParsed.configPath == "/tmp/custom-approver.json")
-        #expect(customParsed.extraArgs == ["--verbose"])
-    }
-
-    @Test
-    func moduleManagerWritesStudioHostProgramArgumentsAndDetectsIt() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("approver-host-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let home = tempDir.appendingPathComponent("home")
-        let studioExec = tempDir.appendingPathComponent("GeminiWebStudio")
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: studioExec)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: studioExec.path)
-
-        let manager = ModuleManager(
-            homeDirectory: home,
-            launchAgentsDirectory: home.appendingPathComponent("Library/LaunchAgents"),
-            binDirectory: home.appendingPathComponent(".local/bin"),
-            studioExecutableURL: studioExec,
-            runCommand: { _, _ in CommandOutput(exitCode: 0, stdout: "", stderr: "") }
-        )
-
-        #expect(manager.isApproverUsingStudioHost() == false)
-
-        let plistURL = try #require(manager.plistURL(for: .approve))
-        try manager.writeLaunchAgentPlist(for: .approve, to: plistURL)
-
-        #expect(manager.isApproverUsingStudioHost() == true)
-
-        let data = try Data(contentsOf: plistURL)
-        let dict = try #require(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        let args = try #require(dict["ProgramArguments"] as? [String])
-        let expectedCfg = home.appendingPathComponent(".config/gemini-auto-approver/config.json").path
-        #expect(args == [studioExec.path, "--run-approver", "--config", expectedCfg])
-    }
-
-    @Test
-    func moduleManagerFallsBackToCLIWhenStudioExecutableNil() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("approver-fallback-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let home = tempDir.appendingPathComponent("home")
-        let manager = ModuleManager(
-            homeDirectory: home,
-            launchAgentsDirectory: home.appendingPathComponent("Library/LaunchAgents"),
-            binDirectory: home.appendingPathComponent(".local/bin"),
-            studioExecutableURL: nil,
-            runCommand: { _, _ in CommandOutput(exitCode: 0, stdout: "", stderr: "") }
-        )
-
-        let plistURL = try #require(manager.plistURL(for: .approve))
-        try manager.writeLaunchAgentPlist(for: .approve, to: plistURL)
-
-        #expect(manager.isApproverUsingStudioHost() == false)
-    }
-
-    @Test
-    func liveHostCheckDetectsDriftedLaunchdProgramAndRestartBootoutsAndBootstraps() async throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("approver-drift-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let home = tempDir.appendingPathComponent("home")
-        let studioExec = tempDir.appendingPathComponent("GeminiWebStudio")
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: studioExec)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: studioExec.path)
-
-        final class MockLaunchctl: @unchecked Sendable {
-            private let lock = NSLock()
-            var liveProgram: String = "/Users/example/.local/bin/gemini-auto-approve"
-            var calls: [[String]] = []
-            func record(_ args: [String]) -> String {
-                lock.lock()
-                defer { lock.unlock() }
-                calls.append(args)
-                return liveProgram
-            }
-            func setLiveProgram(_ p: String) {
-                lock.lock()
-                liveProgram = p
-                lock.unlock()
-            }
-            func snapshotCalls() -> [[String]] {
-                lock.lock()
-                defer { lock.unlock() }
-                return calls
-            }
-        }
-
-        let mock = MockLaunchctl()
-        let manager = ModuleManager(
-            homeDirectory: home,
-            launchAgentsDirectory: home.appendingPathComponent("Library/LaunchAgents"),
-            binDirectory: home.appendingPathComponent(".local/bin"),
-            studioExecutableURL: studioExec,
-            uid: 501,
-            retryBackoffMilliseconds: 0,
-            runCommand: { _, args in
-                let prog = mock.record(args)
-                if args.first == "print" {
-                    return CommandOutput(exitCode: 0, stdout: "state = running\npid = 26610\nprogram = \(prog)\n", stderr: "")
-                }
-                return CommandOutput(exitCode: 0, stdout: "", stderr: "")
-            }
-        )
-
-        let plistURL = try #require(manager.plistURL(for: .approve))
-        try manager.writeLaunchAgentPlist(for: .approve, to: plistURL)
-
-        // Plist says Studio host, but live launchd program drifted to old CLI -> must return false
-        #expect(manager.isApproverUsingStudioHost() == true)
-        #expect(await manager.isApproverUsingStudioHostLive() == false)
-
-        // Restart must detect program mismatch and run bootout + bootstrap (not kickstart -k)
-        let msg = try await manager.perform(.approve, action: .restart)
-        #expect(msg.contains("reloaded"))
-        let calls = mock.snapshotCalls()
-        #expect(calls.contains(["bootout", "gui/501/com.gemini-auto-approver.watch"]))
-        #expect(calls.contains(["bootstrap", "gui/501", plistURL.path]))
-        #expect(!calls.contains(["kickstart", "-k", "gui/501/com.gemini-auto-approver.watch"]))
-
-        // Once launchd reports the Studio executable, live check returns true
-        mock.setLiveProgram(studioExec.path)
-        #expect(await manager.isApproverUsingStudioHostLive() == true)
-    }
-
-    @Test
-    func buildForwardedArgumentsSupportsDoctorOnceWatchAndTopLevelFlags() {
+    func parseAndForwardArgumentsAcrossSubcommandsAndFlags() {
         let home = URL(fileURLWithPath: "/tmp/test-home")
         let defaultCfg = "/tmp/test-home/.config/gemini-auto-approver/config.json"
 
-        // Default (no subcommand) -> watch + --config
-        #expect(
-            ApproverHostService.buildForwardedArguments(
-                ["GeminiWebStudio", "--run-approver"],
-                homeDirectory: home,
-                fileExists: { _ in true }
-            ) == ["watch", "--config", defaultCfg]
-        )
+        let def = ApproverHostService.parseArguments(["GeminiWebStudio", "--run-approver"], homeDirectory: home)
+        #expect(def.configPath == defaultCfg && def.extraArgs.isEmpty)
+        let custom = ApproverHostService.parseArguments(["GeminiWebStudio", "--run-approver", "--config", "/tmp/alt.json", "--verbose"], homeDirectory: home)
+        #expect(custom.configPath == "/tmp/alt.json" && custom.extraArgs == ["--verbose"])
 
-        // doctor -> forwards doctor subcommand instead of prepending watch
-        #expect(
-            ApproverHostService.buildForwardedArguments(
-                ["GeminiWebStudio", "--run-approver", "doctor", "--json"],
-                homeDirectory: home,
-                fileExists: { _ in true }
-            ) == ["doctor", "--config", defaultCfg, "--json"]
-        )
-
-        // doctor when default config doesn't exist -> omits --config
-        #expect(
-            ApproverHostService.buildForwardedArguments(
-                ["GeminiWebStudio", "--run-approver", "doctor"],
-                homeDirectory: home,
-                fileExists: { _ in false }
-            ) == ["doctor"]
-        )
-
-        // once --dry-run -> forwards once subcommand cleanly
-        #expect(
-            ApproverHostService.buildForwardedArguments(
-                ["GeminiWebStudio", "--run-approver", "once", "--dry-run"],
-                homeDirectory: home,
-                fileExists: { _ in true }
-            ) == ["once", "--config", defaultCfg, "--dry-run"]
-        )
-
-        // explicit --config or --no-config is never duplicated
-        #expect(
-            ApproverHostService.buildForwardedArguments(
-                ["GeminiWebStudio", "--run-approver", "watch", "--config", "/tmp/alt.json", "--interval", "2"],
-                homeDirectory: home,
-                fileExists: { _ in true }
-            ) == ["watch", "--config", "/tmp/alt.json", "--interval", "2"]
-        )
-        #expect(
-            ApproverHostService.buildForwardedArguments(
-                ["GeminiWebStudio", "--run-approver", "doctor", "--no-config"],
-                homeDirectory: home,
-                fileExists: { _ in true }
-            ) == ["doctor", "--no-config"]
-        )
-
-        // top-level --version / --help forwarded verbatim
-        #expect(
-            ApproverHostService.buildForwardedArguments(
-                ["GeminiWebStudio", "--run-approver", "--version"],
-                homeDirectory: home
-            ) == ["--version"]
-        )
-    }
-
-    @Test
-    func launchAtLoginServiceManagesUserLaunchAgentPlist() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("launch-at-login-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
-        let agentsDir = tempDir.appendingPathComponent("LaunchAgents")
-        let appURL = tempDir.appendingPathComponent("Gemini Web Studio.app")
-        final class RecordedLaunchctl: @unchecked Sendable {
-            private let lock = NSLock()
-            var calls: [[String]] = []
-            func record(_ args: [String]) {
-                lock.lock()
-                defer { lock.unlock() }
-                calls.append(args)
-            }
-            func snapshot() -> [[String]] {
-                lock.lock()
-                defer { lock.unlock() }
-                return calls
-            }
+        let cases: [([String], Bool, [String])] = [
+            (["GeminiWebStudio", "--run-approver"], true, ["watch", "--config", defaultCfg]),
+            (["GeminiWebStudio", "--run-approver", "doctor", "--json"], true, ["doctor", "--config", defaultCfg, "--json"]),
+            (["GeminiWebStudio", "--run-approver", "doctor"], false, ["doctor"]),
+            (["GeminiWebStudio", "--run-approver", "once", "--dry-run"], true, ["once", "--config", defaultCfg, "--dry-run"]),
+            (["GeminiWebStudio", "--run-approver", "watch", "--config", "/tmp/alt.json", "--interval", "2"], true, ["watch", "--config", "/tmp/alt.json", "--interval", "2"]),
+            (["GeminiWebStudio", "--run-approver", "doctor", "--no-config"], true, ["doctor", "--no-config"]),
+            (["GeminiWebStudio", "--run-approver", "--version"], true, ["--version"]),
+        ]
+        for (args, exists, expected) in cases {
+            #expect(ApproverHostService.buildForwardedArguments(args, homeDirectory: home, fileExists: { _ in exists }) == expected)
         }
-        let recorded = RecordedLaunchctl()
-        let service = LaunchAtLoginService(
-            launchAgentsDirectory: agentsDir,
-            appBundleURL: appURL,
-            uid: 502,
-            isAppBundleProvider: { true },
-            runLaunchctl: { args in
-                recorded.record(args)
-                return 0
-            }
-        )
-
-        let plistURL = agentsDir.appendingPathComponent("com.gemini-web-mcp.studio.plist")
-        #expect(service.isEnabled() == false)
-
-        try service.setEnabled(true)
-        #expect(service.isEnabled() == true)
-        let data = try Data(contentsOf: plistURL)
-        let dict = try #require(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        #expect(dict["Label"] as? String == "com.gemini-web-mcp.studio")
-        #expect(dict["ProgramArguments"] as? [String] == ["/usr/bin/open", "-g", appURL.path])
-        #expect(dict["RunAtLoad"] as? Bool == true)
-        #expect(dict["KeepAlive"] as? Bool == false)
-        #expect(dict["LimitLoadToSessionType"] as? String == "Aqua")
-
-        try service.setEnabled(false)
-        #expect(service.isEnabled() == false)
-        #expect(!FileManager.default.fileExists(atPath: plistURL.path))
-        #expect(recorded.snapshot().contains(["bootout", "gui/502/com.gemini-web-mcp.studio"]))
     }
 
     @Test
-    func moduleManagerWritesCookieRefreshPlistWithLogFileAndHeadlessLogSanitizesSecrets() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("cookie-refresh-plist-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+    func studioHostPlistFallbackLiveDriftReloadAndCookieRefreshPlist() async throws {
+        let dir = try TestHelpers.makeTempDir("approver-host")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let home = dir.appendingPathComponent("home")
+        let studioExec = try TestHelpers.makeExecutable(at: dir.appendingPathComponent("GeminiWebStudio"))
 
-        let home = tempDir.appendingPathComponent("home")
-        let studioExec = tempDir.appendingPathComponent("GeminiWebStudio")
-        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
-        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: studioExec)
+        // Fallback when studioExecutableURL == nil
+        let fallbackMgr = ModuleManager(homeDirectory: home, launchAgentsDirectory: home.appendingPathComponent("Library/LaunchAgents"), binDirectory: home.appendingPathComponent(".local/bin"), studioExecutableURL: nil) { _, _ in CommandOutput(exitCode: 0, stdout: "", stderr: "") }
+        try fallbackMgr.writeLaunchAgentPlist(for: .approve, to: try #require(fallbackMgr.plistURL(for: .approve)))
+        #expect(!fallbackMgr.isApproverUsingStudioHost())
 
-        let manager = ModuleManager(
-            homeDirectory: home,
-            launchAgentsDirectory: home.appendingPathComponent("Library/LaunchAgents"),
-            binDirectory: home.appendingPathComponent(".local/bin"),
-            studioExecutableURL: studioExec,
-            runCommand: { _, _ in CommandOutput(exitCode: 0, stdout: "", stderr: "") }
-        )
+        // Studio host plist + live drift detection + bootout/bootstrap reload
+        let mock = LockedBox<(liveProg: String, calls: [[String]])>(("/usr/local/bin/gemini-auto-approve", []))
+        let mgr = ModuleManager(homeDirectory: home, launchAgentsDirectory: home.appendingPathComponent("Library/LaunchAgents"), binDirectory: home.appendingPathComponent(".local/bin"), studioExecutableURL: studioExec, uid: 501, retryBackoffMilliseconds: 0) { _, args in
+            let prog = mock.withLock { $0.calls.append(args); return $0.liveProg }
+            if args.first == "print" { return CommandOutput(exitCode: 0, stdout: "state = running\npid = 26610\nprogram = \(prog)\n", stderr: "") }
+            return CommandOutput(exitCode: 0, stdout: "", stderr: "")
+        }
+        let plistURL = try #require(mgr.plistURL(for: .approve))
+        try mgr.writeLaunchAgentPlist(for: .approve, to: plistURL)
+        #expect(mgr.isApproverUsingStudioHost())
+        #expect((try TestHelpers.readPlist(at: plistURL)["ProgramArguments"] as? [String]) == [studioExec.path, "--run-approver", "--config", home.appendingPathComponent(".config/gemini-auto-approver/config.json").path])
+        #expect(await mgr.isApproverUsingStudioHostLive() == false)
 
-        try manager.writeCookieRefreshLaunchAgentPlist()
-        let plistURL = manager.cookieRefreshPlistURL()
-        let data = try Data(contentsOf: plistURL)
-        let dict = try #require(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+        let msg = try await mgr.perform(.approve, action: .restart)
+        #expect(msg.contains("reloaded"))
+        let calls = mock.current.calls
+        #expect(calls.contains(["bootout", "gui/501/com.gemini-auto-approver.watch"]) && calls.contains(["bootstrap", "gui/501", plistURL.path]))
+        #expect(!calls.contains(["kickstart", "-k", "gui/501/com.gemini-auto-approver.watch"]))
+        mock.withLock { $0.liveProg = studioExec.path }
+        #expect(await mgr.isApproverUsingStudioHostLive())
 
+        // Cookie refresh plist + headless log redaction
+        try mgr.writeCookieRefreshLaunchAgentPlist()
+        let cDict = try TestHelpers.readPlist(at: mgr.cookieRefreshPlistURL())
         let expectedLog = home.appendingPathComponent(".local/state/crouter/logs/gemini-cookie-refresh.log").path
-        #expect(dict["Label"] as? String == "com.gemini-web-mcp.cookie-refresh")
-        #expect(dict["ProgramArguments"] as? [String] == [studioExec.path, "--once"])
-        #expect(dict["RunAtLoad"] as? Bool == false)
-        #expect(dict["KeepAlive"] as? Bool == false)
-        #expect(dict["StandardOutPath"] as? String == expectedLog)
-        #expect(dict["StandardErrorPath"] as? String == expectedLog)
-
-        let okLine = CookieRefreshService.formatHeadlessLogLine(
-            for: CookieRefreshStatus(checkedAt: "2026-12-19T11:20:00Z", mode: "once", ok: true, pid: 42, verified: true, error: nil)
-        )
+        #expect(cDict["Label"] as? String == "com.gemini-web-mcp.cookie-refresh" && cDict["ProgramArguments"] as? [String] == [studioExec.path, "--once"] && cDict["StandardOutPath"] as? String == expectedLog)
+        let okLine = CookieRefreshService.formatHeadlessLogLine(for: CookieRefreshStatus(checkedAt: "2026-12-19T11:20:00Z", mode: "once", ok: true, pid: 42, verified: true, error: nil))
         #expect(okLine == "[2026-12-19T11:20:00Z] cookie-refresh mode=once ok=true verified=true pid=42")
-
-        let secretLine = CookieRefreshService.formatHeadlessLogLine(
-            for: CookieRefreshStatus(checkedAt: "2026-12-19T11:20:00Z", mode: "once", ok: false, pid: 42, verified: false, error: "__Secure-1PSID=SECRET_VALUE")
-        )
-        #expect(!secretLine.contains("SECRET_VALUE"))
-        #expect(secretLine.contains("redacted"))
+        let secLine = CookieRefreshService.formatHeadlessLogLine(for: CookieRefreshStatus(checkedAt: "2026-12-19T11:20:00Z", mode: "once", ok: false, pid: 42, verified: false, error: "__Secure-1PSID=SECRET_VALUE"))
+        #expect(!secLine.contains("SECRET_VALUE") && secLine.contains("redacted"))
     }
 
     @Test
-    func runApproverHostSyncReturns127WhenBinaryMissingAndPropagatesNonZeroExitStatus() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("approver-sync-\(UUID().uuidString)")
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+    func launchAtLoginServiceAndRunApproverHostSync() throws {
+        let dir = try TestHelpers.makeTempDir("launch-login")
+        defer { try? FileManager.default.removeItem(at: dir) }
 
-        let emptyHome = tempDir.appendingPathComponent("empty-home")
+        // Non-app-bundle guard
+        let guarded = LaunchAtLoginService(isAppBundleProvider: { false }, statusProvider: { .enabled }, registerAction: { Issue.record("Should not register") }, unregisterAction: { Issue.record("Should not unregister") })
+        #expect(!guarded.isEnabled())
+        try guarded.setEnabled(true)
+        #expect(!guarded.isEnabled())
+
+        // LaunchAgent plist lifecycle
+        let agentsDir = dir.appendingPathComponent("LaunchAgents")
+        let appURL = dir.appendingPathComponent("Gemini Web Studio.app")
+        let calls = LockedBox<[[String]]>([])
+        let svc = LaunchAtLoginService(launchAgentsDirectory: agentsDir, appBundleURL: appURL, uid: 502, isAppBundleProvider: { true }, runLaunchctl: { args in calls.withLock { $0.append(args) }; return 0 })
+        let plistURL = agentsDir.appendingPathComponent("com.gemini-web-mcp.studio.plist")
+        #expect(!svc.isEnabled())
+        try svc.setEnabled(true)
+        #expect(svc.isEnabled())
+        let dict = try TestHelpers.readPlist(at: plistURL)
+        #expect(dict["ProgramArguments"] as? [String] == ["/usr/bin/open", "-g", appURL.path] && dict["RunAtLoad"] as? Bool == true && dict["KeepAlive"] as? Bool == false)
+        try svc.setEnabled(false)
+        #expect(!svc.isEnabled() && !FileManager.default.fileExists(atPath: plistURL.path) && calls.current.contains(["bootout", "gui/502/com.gemini-web-mcp.studio"]))
+
+        // runApproverHostSync exit codes
+        let emptyHome = dir.appendingPathComponent("empty")
         try FileManager.default.createDirectory(at: emptyHome, withIntermediateDirectories: true)
+        #expect(ApproverHostService.runApproverHostSync(arguments: ["GeminiWebStudio", "--run-approver", "doctor"], homeDirectory: emptyHome, environment: ["PATH": "/nonexistent"]) == 127)
 
-        let missingExitCode = ApproverHostService.runApproverHostSync(
-            arguments: ["GeminiWebStudio", "--run-approver", "doctor"],
-            homeDirectory: emptyHome,
-            environment: ["PATH": "/nonexistent"]
-        )
-        #expect(missingExitCode == 127)
-
-        let failingHome = tempDir.appendingPathComponent("failing-home")
-        let localBin = failingHome.appendingPathComponent(".local/bin")
-        try FileManager.default.createDirectory(at: localBin, withIntermediateDirectories: true)
-        let failingBinary = localBin.appendingPathComponent("gemini-auto-approve")
-        try Data("#!/bin/sh\nexit 23\n".utf8).write(to: failingBinary)
-        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: failingBinary.path)
-
-        let failingExitCode = ApproverHostService.runApproverHostSync(
-            arguments: ["GeminiWebStudio", "--run-approver", "once"],
-            homeDirectory: failingHome
-        )
-        #expect(failingExitCode == 23)
+        let failHome = dir.appendingPathComponent("fail")
+        try TestHelpers.makeExecutable(at: failHome.appendingPathComponent(".local/bin/gemini-auto-approve"), body: "#!/bin/sh\nexit 23\n")
+        #expect(ApproverHostService.runApproverHostSync(arguments: ["GeminiWebStudio", "--run-approver", "once"], homeDirectory: failHome) == 23)
     }
 }

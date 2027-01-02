@@ -8,35 +8,18 @@ extension AppStore {
         defer { isCheckingUpdates = false }
         let status = await updateService.checkForUpdates()
         updateStatus = status
-        if !silent {
-            let lang = currentLanguage()
-            if let err = status.errorMessage {
-                lastError = lang.text(zh: "检查更新失败：\(err)", en: "Update check: \(err)")
-                lastErrorWasTelemetry = false
-                lastErrorRequiresSettings = false
-            } else if status.updateAvailable {
-                if let tag = status.latestTag, status.canHotUpdateBinary {
-                    lastBanner = lang.text(
-                        zh: "发现新版本 \(tag)，可一键热更新。",
-                        en: "New release \(tag) is ready for one-click hot update."
-                    )
-                } else {
-                    lastBanner = lang.text(
-                        zh: "发现新更新：origin/main 领先 \(status.commitsBehind) 个提交。",
-                        en: "Update available: \(status.commitsBehind) new commit(s) on origin/main."
-                    )
-                }
-                lastError = nil
-                lastErrorRequiresSettings = false
-            } else {
-                let currentVer = "v\(status.currentVersion)"
-                lastBanner = lang.text(
-                    zh: "Gemini Web Studio 已是最新 (\(currentVer))。",
-                    en: "Gemini Web Studio is up to date (\(currentVer))."
-                )
-                lastError = nil
-                lastErrorRequiresSettings = false
-            }
+        guard !silent else { return }
+        let lang = currentLanguage()
+        if let err = status.errorMessage {
+            setActionError(lang.text(zh: "检查更新失败：\(err)", en: "Update check: \(err)"))
+        } else if status.updateAvailable {
+            let msg = (status.latestTag != nil && status.canHotUpdateBinary)
+                ? lang.text(zh: "发现新版本 \(status.latestTag!)，可一键热更新。", en: "New release \(status.latestTag!) is ready for one-click hot update.")
+                : lang.text(zh: "发现新更新：origin/main 领先 \(status.commitsBehind) 个提交。", en: "Update available: \(status.commitsBehind) new commit(s) on origin/main.")
+            setActionSuccess(msg)
+        } else {
+            let currentVer = "v\(status.currentVersion)"
+            setActionSuccess(lang.text(zh: "Gemini Web Studio 已是最新 (\(currentVer))。", en: "Gemini Web Studio is up to date (\(currentVer))."))
         }
     }
 
@@ -50,28 +33,20 @@ extension AppStore {
             updateStageText = nil
             updateProgress = nil
         }
-        let result = await updateService.applyUpdate(
-            preferReleaseBinary: preferReleaseBinary,
-            cachedStatus: updateStatus,
-            onProgress: { [weak self] stage, fraction in
-                Task { @MainActor [weak self] in
-                    self?.updateStageText = stage
-                    self?.updateProgress = fraction
-                }
+        let result = await updateService.applyUpdate(preferReleaseBinary: preferReleaseBinary, cachedStatus: updateStatus) { [weak self] stage, fraction in
+            Task { @MainActor [weak self] in
+                self?.updateStageText = stage
+                self?.updateProgress = fraction
             }
-        )
-        if result.ok {
-            lastBanner = result.message
-            lastError = nil
-            lastErrorRequiresSettings = false
-            if result.shouldRelaunch {
-                UpdateService.scheduleRelaunchAndTerminate(appPath: updateService.resolvedInstallDestination())
-                return true
-            }
-        } else {
-            lastError = result.message
-            lastErrorWasTelemetry = false
-            lastErrorRequiresSettings = false
+        }
+        guard result.ok else {
+            setActionError(result.message)
+            return false
+        }
+        setActionSuccess(result.message)
+        if result.shouldRelaunch {
+            UpdateService.scheduleRelaunchAndTerminate(appPath: updateService.resolvedInstallDestination())
+            return true
         }
         return false
     }
@@ -80,44 +55,52 @@ extension AppStore {
         guard !isRefreshingMCPMonitor else { return }
         isRefreshingMCPMonitor = true
         defer { isRefreshingMCPMonitor = false }
-
-        let gen = connectionGeneration
-        let homeDir = moduleManager.homeDirectory
-        let client = makeClient()
-        let isRemoteGateway = client.map { !Self.isLoopbackHost($0.baseURL) } ?? false
-
-        if isRemoteGateway, let client {
-            if let remote = try? await client.fetchMCPStatus() {
-                guard gen == connectionGeneration else { return }
-                mcpMonitor = remote
-                return
-            }
-        }
-
-        let localSnapshot = await Task.detached(priority: .utility) {
-            MCPMonitorService(homeDirectory: homeDir).snapshot()
-        }.value
-        guard gen == connectionGeneration else { return }
-
-        if localSnapshot.available {
-            mcpMonitor = localSnapshot
+        let gen = connectionGeneration, homeDir = moduleManager.homeDirectory, client = makeClient()
+        let isRemote = client.map { !ClientConnectService.isLoopbackGatewayURL($0.baseURL.absoluteString) } ?? false
+        if isRemote, let client, let remote = try? await client.fetchMCPStatus() {
+            if gen == connectionGeneration { mcpMonitor = remote }
             return
         }
-
-        if !isRemoteGateway, let client {
-            if let remote = try? await client.fetchMCPStatus() {
-                guard gen == connectionGeneration else { return }
-                mcpMonitor = remote
-                return
-            }
-        }
-
+        let localSnapshot = await Task.detached(priority: .utility) { MCPMonitorService(homeDirectory: homeDir).snapshot() }.value
         guard gen == connectionGeneration else { return }
+        if !localSnapshot.available, !isRemote, let client, let remote = try? await client.fetchMCPStatus() {
+            if gen == connectionGeneration { mcpMonitor = remote }
+            return
+        }
         mcpMonitor = localSnapshot
     }
 
-    private nonisolated static func isLoopbackHost(_ url: URL) -> Bool {
-        guard let host = url.host?.lowercased() else { return true }
-        return host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+    public func openAccessibilitySettings() { permissionsService.openAccessibilitySettings() }
+    public func openFullDiskAccessSettings() { permissionsService.openFullDiskAccessSettings() }
+    public func openPermissionSettings(for kind: PermissionGuideKind) { permissionsService.openSettings(for: kind) }
+    public func isPermissionGranted(_ kind: PermissionGuideKind) -> Bool { permissionsService.isGranted(kind) }
+    public func resolvedAppBundleURL() -> URL { permissionsService.resolvedAppBundleURL() }
+    public func refreshLaunchAtLoginState() { launchAtLoginEnabled = launchAtLoginService.isEnabled() }
+
+    public func setLaunchAtLogin(_ enabled: Bool, isChinese: Bool = false) {
+        setLaunchAtLogin(enabled, lang: isChinese ? .zhHans : .en)
+    }
+
+    public func setLaunchAtLogin(_ enabled: Bool, lang: ResolvedStudioLanguage) {
+        do {
+            try launchAtLoginService.setEnabled(enabled)
+            let observed = launchAtLoginService.isEnabled()
+            launchAtLoginEnabled = observed
+            if observed == enabled {
+                setActionSuccess(enabled
+                    ? lang.text(zh: "已启用开机自动启动（登录时将在菜单栏就绪）。", en: "Launch at Login enabled (Studio will start in the menu bar after reboot).")
+                    : lang.text(zh: "已关闭开机自动启动。", en: "Launch at Login disabled."))
+            } else {
+                setActionError(lang.text(
+                    zh: "开机自动启动状态与期望不一致（期望 \(enabled ? "开启" : "关闭")，实际 \(observed ? "开启" : "关闭")）。",
+                    en: "Launch at Login state mismatch (expected \(enabled ? "enabled" : "disabled"), observed \(observed ? "enabled" : "disabled"))."
+                ))
+            }
+        } catch {
+            let observed = launchAtLoginService.isEnabled()
+            launchAtLoginEnabled = observed
+            let hint = lang.text(zh: "当前状态：\(observed ? "已开启" : "未开启")", en: "current state: \(observed ? "enabled" : "disabled")")
+            setActionError("\(error.localizedDescription) (\(hint))")
+        }
     }
 }

@@ -8,9 +8,7 @@ public final class AppStore {
     public static let firstRunNoticeDismissedKey = "geminiStudioFirstRunNoticeDismissedV1"
 
     public var firstRunNoticeDismissed: Bool {
-        didSet {
-            userDefaults.set(firstRunNoticeDismissed, forKey: Self.firstRunNoticeDismissedKey)
-        }
+        didSet { userDefaults.set(firstRunNoticeDismissed, forKey: Self.firstRunNoticeDismissedKey) }
     }
 
     public var gatewayBaseURL: String {
@@ -24,14 +22,10 @@ public final class AppStore {
             }
         }
     }
-    public var apiKey: String = "" {
-        didSet {
-            connectionGeneration &+= 1
-        }
-    }
-    public var isGatewayOnline: Bool = false
-    public private(set) var isForegroundActive: Bool = true
-    public private(set) var isViewingLogs: Bool = false
+    public var apiKey = "" { didSet { connectionGeneration &+= 1 } }
+    public var isGatewayOnline = false
+    public private(set) var isForegroundActive = true
+    public private(set) var isViewingLogs = false
     public private(set) var activeLogSource: LogSource = .gateway
     public var health: GatewayHealth?
     public var queue: GatewayQueueSnapshot?
@@ -44,41 +38,37 @@ public final class AppStore {
     public var mcpClients: [MCPClientRegistration] = []
     public var clientConnections: [ConnectClientStatus] = []
     public var mutatingConnectClients: Set<ConnectClientID> = []
-    public var selectedConnectModel: String = "gemini-4-neon"
-    public var lanSharingEnabled: Bool = false
+    public var selectedConnectModel = "gemini-4-neon"
+    public var lanSharingEnabled = false
     public var lanSharingURL: String? = nil
-    public var lanSharingBusy: Bool = false
-    public var approverConfig: ApproverConfig = ApproverConfig()
-    public var isApproverUsingStudioHost: Bool = false
+    public var lanSharingBusy = false
+    public var approverConfig = ApproverConfig()
+    public var isApproverUsingStudioHost = false
     public var permissions: PermissionsSnapshot?
     public var gatewayLogs: [ParsedLogEntry] = []
     public var approverLogs: [ParsedLogEntry] = []
-    public var isRefreshingCookies: Bool = false
-    public var isTestingGateway: Bool = false
+    public var isRefreshingCookies = false
+    public var isTestingGateway = false
     public var endpointPreflight: EndpointPreflightReport?
-    public var isRunningPreflight: Bool = false
-    public var launchAtLoginEnabled: Bool = false
+    public var isRunningPreflight = false
+    public var launchAtLoginEnabled = false
     public var mutatingModules: Set<ModuleKind> = []
-    public var isSavingConfig: Bool = false
+    public var isSavingConfig = false
     public var updateStatus: AppUpdateStatus?
-    public var isCheckingUpdates: Bool = false
-    public var isUpdatingApp: Bool = false
+    public var isCheckingUpdates = false
+    public var isUpdatingApp = false
     public var updateStageText: String?
     public var updateProgress: Double?
     public var lastError: String?
-    public internal(set) var lastErrorRequiresSettings: Bool = false
+    public internal(set) var lastErrorRequiresSettings = false
     public var lastBanner: String?
     public var requestsError: String?
     public var lastUpdatedAt: Date?
 
     public var studioAppVersion: String {
-        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
-            .flatMap { $0.isEmpty ? nil : $0 } ?? "0.5.5"
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "0.5.5"
     }
-
-    public var gatewayVersion: String? {
-        health?.version
-    }
+    public var gatewayVersion: String? { health?.version }
 
     let moduleManager: ModuleManager
     let clientConnectService: ClientConnectService
@@ -91,49 +81,40 @@ public final class AppStore {
     let urlSession: URLSession
     let userDefaults: UserDefaults
 
-    var fastPollTask: Task<Void, Never>?
-    var slowPollTask: Task<Void, Never>?
-    var foregroundRefreshTask: Task<Void, Never>?
-    var logsRefreshTask: Task<Void, Never>?
-    var isPollingFast: Bool = false
-    var pendingFastRefresh: Bool = false
-    var fastRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
-    var isRefreshingModules: Bool = false
-    var pendingModulesRefresh: Bool = false
-    var modulesRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
-    var isRefreshingLogs: Bool = false
-    var pendingLogsRefresh: Bool = false
-    var logsRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
-    var isRefreshingMCPMonitor: Bool = false
-    var connectionGeneration: UInt64 = 0
-    var connectRefreshGeneration: UInt64 = 0
-    var approverConfigVersion: UInt64 = 0
-    var lastErrorWasTelemetry: Bool = false
-    var didEnsureCookieRefreshForFDA: Bool = false
-    var bannerDismissTask: Task<Void, Never>?
+    @ObservationIgnored var fastPollTask: Task<Void, Never>?
+    @ObservationIgnored var slowPollTask: Task<Void, Never>?
+    @ObservationIgnored var foregroundRefreshTask: Task<Void, Never>?
+    @ObservationIgnored var logsRefreshTask: Task<Void, Never>?
+    @ObservationIgnored var bannerDismissTask: Task<Void, Never>?
+    @ObservationIgnored var isPollingFast = false
+    @ObservationIgnored var pendingFastRefresh = false
+    @ObservationIgnored var fastRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
+    @ObservationIgnored var isRefreshingModules = false
+    @ObservationIgnored var pendingModulesRefresh = false
+    @ObservationIgnored var modulesRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
+    @ObservationIgnored var isRefreshingLogs = false
+    @ObservationIgnored var pendingLogsRefresh = false
+    @ObservationIgnored var logsRefreshWaiters: [CheckedContinuation<Bool, Never>] = []
+    @ObservationIgnored var isRefreshingMCPMonitor = false
+    @ObservationIgnored var connectionGeneration: UInt64 = 0
+    @ObservationIgnored var connectRefreshGeneration: UInt64 = 0
+    @ObservationIgnored var approverConfigVersion: UInt64 = 0
+    @ObservationIgnored var lastErrorWasTelemetry = false
+    @ObservationIgnored var didEnsureCookieRefreshForFDA = false
 
     func currentLanguage() -> ResolvedStudioLanguage {
-        let raw = userDefaults.string(forKey: "geminiStudioLanguage") ?? ""
-        return (AppLanguageMode(rawValue: raw) ?? .system).resolved()
+        (AppLanguageMode(rawValue: userDefaults.string(forKey: "geminiStudioLanguage") ?? "") ?? .system).resolved()
     }
 
     public nonisolated static func validatedGatewayURL(_ raw: String) -> URL? {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              let components = URLComponents(string: trimmed),
-              let scheme = components.scheme?.lowercased(),
-              (scheme == "http" || scheme == "https"),
-              let host = components.host, !host.isEmpty,
-              let url = components.url
-        else {
-            return nil
-        }
-        return url
+        guard !trimmed.isEmpty, let c = URLComponents(string: trimmed),
+              let scheme = c.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = c.host, !host.isEmpty else { return nil }
+        return c.url
     }
 
-    public nonisolated static func isValidGatewayURL(_ raw: String) -> Bool {
-        validatedGatewayURL(raw) != nil
-    }
+    public nonisolated static func isValidGatewayURL(_ raw: String) -> Bool { validatedGatewayURL(raw) != nil }
 
     public init(
         moduleManager: ModuleManager = ModuleManager(),
@@ -149,13 +130,8 @@ public final class AppStore {
     ) {
         self.userDefaults = userDefaults
         self.firstRunNoticeDismissed = userDefaults.bool(forKey: Self.firstRunNoticeDismissedKey)
-        let savedURL = userDefaults.string(forKey: Self.baseURLDefaultsKey)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if let savedURL, Self.isValidGatewayURL(savedURL) {
-            self.gatewayBaseURL = savedURL
-        } else {
-            self.gatewayBaseURL = "http://127.0.0.1:18090"
-        }
+        let saved = userDefaults.string(forKey: Self.baseURLDefaultsKey)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.gatewayBaseURL = saved.flatMap { Self.isValidGatewayURL($0) ? $0 : nil } ?? "http://127.0.0.1:18090"
         self.moduleManager = moduleManager
         self.clientConnectService = clientConnectService
         self.approverStore = approverStore
@@ -169,15 +145,12 @@ public final class AppStore {
         self.launchAtLoginEnabled = launchAtLoginService.isEnabled()
         if let gwPlist = moduleManager.plistURL(for: .api) {
             let lanKey = LANSharingService(homeDirectory: moduleManager.homeDirectory, plistURL: gwPlist).status().apiKey
-            if !lanKey.isEmpty {
-                self.apiKey = lanKey
-            }
+            if !lanKey.isEmpty { self.apiKey = lanKey }
         }
     }
 
     func makeClient() -> GatewayClient? {
-        guard let url = Self.validatedGatewayURL(gatewayBaseURL) else { return nil }
-        return GatewayClient(baseURL: url, apiKey: apiKey.isEmpty ? nil : apiKey, session: urlSession)
+        Self.validatedGatewayURL(gatewayBaseURL).map { GatewayClient(baseURL: $0, apiKey: apiKey.isEmpty ? nil : apiKey, session: urlSession) }
     }
 
     public func startPolling() {
@@ -186,36 +159,28 @@ public final class AppStore {
             guard let self else { return }
             await self.refreshAll()
             while !Task.isCancelled {
-                let interval: Duration = self.isForegroundActive ? .milliseconds(2500) : .seconds(12)
-                try? await Task.sleep(for: interval)
-                if Task.isCancelled { break }
-                if self.isForegroundActive {
-                    await self.refreshFastTelemetry()
-                } else {
-                    await self.refreshHealthOnly()
-                }
+                try? await Task.sleep(for: self.isForegroundActive ? .milliseconds(2500) : .seconds(12))
+                guard !Task.isCancelled else { break }
+                if self.isForegroundActive { await self.refreshFastTelemetry() } else { await self.refreshHealthOnly() }
             }
         }
         slowPollTask = Task { [weak self] in
             guard let self else { return }
             await self.checkForUpdates(silent: true)
-            var slowTick: UInt64 = 0
+            var tick: UInt64 = 0
             while !Task.isCancelled {
-                let interval: Duration = self.isForegroundActive ? .seconds(15) : .seconds(60)
-                try? await Task.sleep(for: interval)
-                if Task.isCancelled { break }
-                slowTick &+= 1
+                try? await Task.sleep(for: self.isForegroundActive ? .seconds(15) : .seconds(60))
+                guard !Task.isCancelled else { break }
+                tick &+= 1
                 if self.isForegroundActive {
                     await self.refreshQuota()
                     await self.refreshMCPMonitor()
-                    if self.isViewingLogs {
-                        await self.refreshLogs(source: self.activeLogSource)
-                    }
-                    if slowTick % 2 == 0 {
+                    if self.isViewingLogs { await self.refreshLogs(source: self.activeLogSource) }
+                    if tick % 2 == 0 {
                         await self.refreshRuntimeConfig()
                         await self.refreshModulesAndPermissions()
                     }
-                } else if self.isGatewayOnline && slowTick % 2 == 0 {
+                } else if self.isGatewayOnline && tick % 2 == 0 {
                     await self.refreshQuota()
                 }
             }
@@ -223,69 +188,47 @@ public final class AppStore {
     }
 
     public func stopPolling() {
-        fastPollTask?.cancel()
+        [fastPollTask, slowPollTask, foregroundRefreshTask, logsRefreshTask].forEach { $0?.cancel() }
         fastPollTask = nil
-        slowPollTask?.cancel()
         slowPollTask = nil
-        foregroundRefreshTask?.cancel()
         foregroundRefreshTask = nil
-        logsRefreshTask?.cancel()
         logsRefreshTask = nil
     }
 
     public func setForegroundActive(_ active: Bool) {
         let wasInactive = !isForegroundActive
         isForegroundActive = active
-        if active && wasInactive {
-            foregroundRefreshTask?.cancel()
-            foregroundRefreshTask = Task { [weak self] in
-                guard let self else { return }
-                await self.refreshAll()
-            }
-        }
+        guard active && wasInactive else { return }
+        foregroundRefreshTask?.cancel()
+        foregroundRefreshTask = Task { [weak self] in await self?.refreshAll() }
     }
 
     public func setViewingLogs(_ viewing: Bool) {
         let wasNotViewing = !isViewingLogs
         isViewingLogs = viewing
-        if viewing && wasNotViewing {
-            logsRefreshTask?.cancel()
-            logsRefreshTask = Task { [weak self] in
-                guard let self else { return }
-                await self.refreshLogs(source: self.activeLogSource)
-            }
-        }
+        guard viewing && wasNotViewing else { return }
+        logsRefreshTask?.cancel()
+        logsRefreshTask = Task { [weak self] in if let self { await self.refreshLogs(source: self.activeLogSource) } }
     }
 
     public func setActiveLogSource(_ source: LogSource) {
         let changed = activeLogSource != source
         activeLogSource = source
-        if isViewingLogs && changed {
-            logsRefreshTask?.cancel()
-            logsRefreshTask = Task { [weak self] in
-                guard let self else { return }
-                await self.refreshLogs(source: source)
-            }
-        }
+        guard isViewingLogs && changed else { return }
+        logsRefreshTask?.cancel()
+        logsRefreshTask = Task { [weak self] in await self?.refreshLogs(source: source) }
     }
 
-    public func dismissFirstRunNotice() {
-        firstRunNoticeDismissed = true
-    }
-
-    public func revealLogFile(_ source: LogSource) {
-        permissionsService.revealInFinder(url: logTailer.logURL(for: source))
-    }
+    public func dismissFirstRunNotice() { firstRunNoticeDismissed = true }
+    public func revealLogFile(_ source: LogSource) { permissionsService.revealInFinder(url: logTailer.logURL(for: source)) }
 
     public func showBanner(_ message: String, autoDismissAfter: Duration = .seconds(3.5)) {
         bannerDismissTask?.cancel()
         lastBanner = message
         bannerDismissTask = Task { [weak self] in
             try? await Task.sleep(for: autoDismissAfter)
-            guard !Task.isCancelled, let self else { return }
-            if self.lastBanner == message {
-                self.lastBanner = nil
-            }
+            guard !Task.isCancelled, let self, self.lastBanner == message else { return }
+            self.lastBanner = nil
         }
     }
 
@@ -299,5 +242,16 @@ public final class AppStore {
         lastError = nil
         lastErrorWasTelemetry = false
         lastErrorRequiresSettings = false
+    }
+
+    func setActionError(_ message: String, requiresSettings: Bool = false) {
+        lastError = message
+        lastErrorWasTelemetry = false
+        lastErrorRequiresSettings = requiresSettings
+    }
+
+    func setActionSuccess(_ message: String, autoDismiss: Bool = false) {
+        if autoDismiss { showBanner(message) } else { lastBanner = message }
+        clearError()
     }
 }

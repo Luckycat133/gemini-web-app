@@ -8,14 +8,10 @@ public enum GatewayClientError: Error, LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidURL(let raw):
-            return "Invalid gateway URL: \(raw)"
-        case .httpError(let code, let message):
-            return message.isEmpty ? "Gateway HTTP \(code)" : "Gateway HTTP \(code): \(message)"
-        case .invalidResponse:
-            return "Invalid HTTP response from gateway"
-        case .responseTooLarge(let bytes):
-            return "Gateway response exceeded maximum size of \(bytes) bytes"
+        case .invalidURL(let raw): "Invalid gateway URL: \(raw)"
+        case .httpError(let code, let msg): msg.isEmpty ? "Gateway HTTP \(code)" : "Gateway HTTP \(code): \(msg)"
+        case .invalidResponse: "Invalid HTTP response from gateway"
+        case .responseTooLarge(let bytes): "Gateway response exceeded maximum size of \(bytes) bytes"
         }
     }
 }
@@ -43,53 +39,23 @@ public final class GatewayClient: Sendable {
     }
 
     public static func isAllowedGatewayURL(_ url: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else {
-            return false
+        guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), !host.isEmpty else { return false }
+        if scheme == "https" { return true }
+        guard scheme == "http" else { return false }
+        if ["127.0.0.1", "localhost", "::1", "[::1]"].contains(host) || host.hasSuffix(".localhost") || host.hasSuffix(".test") || host.hasSuffix(".local") {
+            return true
         }
-        if scheme == "https" {
-            return !host.isEmpty
-        }
-        if scheme == "http" {
-            if host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]" {
-                return true
-            }
-            // Allow RFC 6761 loopback subdomains, .local mDNS hosts, and RFC 2606 synthetic test hosts.
-            if host.hasSuffix(".localhost") || host.hasSuffix(".test") || host.hasSuffix(".local") {
-                return true
-            }
-            if Self.isPrivateRFC1918IPv4(host) {
-                return true
-            }
-            return false
-        }
-        return false
-    }
-
-    private static func isPrivateRFC1918IPv4(_ host: String) -> Bool {
         let parts = host.split(separator: ".")
-        guard parts.count == 4,
-              let a = UInt8(parts[0]),
-              let b = UInt8(parts[1]),
-              UInt8(parts[2]) != nil,
-              UInt8(parts[3]) != nil
-        else {
-            return false
-        }
-        if a == 10 { return true }
-        if a == 172 && (16...31).contains(b) { return true }
-        if a == 192 && b == 168 { return true }
-        return false
+        guard parts.count == 4, let a = UInt8(parts[0]), let b = UInt8(parts[1]), UInt8(parts[2]) != nil, UInt8(parts[3]) != nil else { return false }
+        return a == 10 || (a == 172 && (16...31).contains(b)) || (a == 192 && b == 168)
     }
 
     public struct ModelsResponse: Decodable, Sendable {
         public let data: [ModelEntry]
-
         public struct ModelEntry: Decodable, Sendable, Equatable {
             public let id: String
-            public let name: String?
+            public let name, upstreamModelId: String?
             public let effortLevels: [String]?
-            public let upstreamModelId: String?
-
             enum CodingKeys: String, CodingKey {
                 case id, name
                 case effortLevels = "effort_levels"
@@ -98,147 +64,146 @@ public final class GatewayClient: Sendable {
         }
     }
 
-    public func fetchHealth() async throws -> GatewayHealth {
-        try await requestJSON(path: "/health", method: "GET")
-    }
-
-    public func fetchModelEntries() async throws -> [ModelsResponse.ModelEntry] {
-        let response: ModelsResponse = try await requestJSON(path: "/v1/models", method: "GET")
-        return response.data
-    }
-
-    public func fetchModels() async throws -> [String] {
-        try await fetchModelEntries().map(\.id)
-    }
-
-    public func fetchQueue() async throws -> GatewayQueueSnapshot {
-        try await requestJSON(path: "/v1/gateway/queue", method: "GET")
-    }
-
-    public func fetchConfig() async throws -> GatewayRuntimeConfig {
-        try await requestJSON(path: "/v1/gateway/config", method: "GET")
-    }
+    public func fetchHealth() async throws -> GatewayHealth { try await requestJSON(path: "/health", method: "GET") }
+    public func fetchModelEntries() async throws -> [ModelsResponse.ModelEntry] { (try await requestJSON(path: "/v1/models", method: "GET") as ModelsResponse).data }
+    public func fetchModels() async throws -> [String] { try await fetchModelEntries().map(\.id) }
+    public func fetchQueue() async throws -> GatewayQueueSnapshot { try await requestJSON(path: "/v1/gateway/queue", method: "GET") }
+    public func fetchConfig() async throws -> GatewayRuntimeConfig { try await requestJSON(path: "/v1/gateway/config", method: "GET") }
+    public func fetchStats() async throws -> GatewayStats { try await requestJSON(path: "/v1/gateway/stats", method: "GET") }
 
     public func patchConfig(_ patch: GatewayConfigPatch) async throws -> GatewayRuntimeConfig {
-        let bodyData = try JSONSerialization.data(withJSONObject: patch.toJSONObject(), options: [])
-        return try await requestJSON(path: "/v1/gateway/config", method: "PATCH", body: bodyData)
+        try await requestJSON(path: "/v1/gateway/config", method: "PATCH", body: try JSONSerialization.data(withJSONObject: patch.toJSONObject()))
     }
 
-    public func fetchStats() async throws -> GatewayStats {
-        try await requestJSON(path: "/v1/gateway/stats", method: "GET")
-    }
-
-    public func fetchRequests(
-        limit: Int = 50,
-        model: String? = nil,
-        status: String? = nil
-    ) async throws -> GatewayRequestsResponse {
-        var queryItems: [URLQueryItem] = [URLQueryItem(name: "limit", value: String(max(1, min(200, limit))))]
-        if let model, !model.isEmpty {
-            queryItems.append(URLQueryItem(name: "model", value: model))
-        }
-        if let status, !status.isEmpty {
-            queryItems.append(URLQueryItem(name: "status", value: status))
-        }
-        return try await requestJSON(path: "/v1/gateway/requests", method: "GET", queryItems: queryItems)
+    public func fetchRequests(limit: Int = 50, model: String? = nil, status: String? = nil) async throws -> GatewayRequestsResponse {
+        var items = [URLQueryItem(name: "limit", value: String(max(1, min(200, limit))))]
+        if let model, !model.isEmpty { items.append(URLQueryItem(name: "model", value: model)) }
+        if let status, !status.isEmpty { items.append(URLQueryItem(name: "status", value: status)) }
+        return try await requestJSON(path: "/v1/gateway/requests", method: "GET", queryItems: items)
     }
 
     public func fetchMCPStatus(limit: Int = 30) async throws -> MCPMonitorSnapshot {
-        let queryItems = [URLQueryItem(name: "limit", value: String(max(1, min(200, limit))))]
-        return try await requestJSON(path: "/v1/gateway/mcp-status", method: "GET", queryItems: queryItems)
+        try await requestJSON(path: "/v1/gateway/mcp-status", method: "GET", queryItems: [URLQueryItem(name: "limit", value: String(max(1, min(200, limit))))])
     }
 
-    private func requestJSON<T: Decodable>(
-        path: String,
-        method: String,
-        queryItems: [URLQueryItem] = [],
-        body: Data? = nil
-    ) async throws -> T {
-        let data = try await requestRaw(path: path, method: method, queryItems: queryItems, body: body)
+    public func fetchQuota() async throws -> QuotaSummary {
+        let (data, code) = try await requestRawWithStatus(path: "/v1/quota", method: "GET", timeoutInterval: 25)
+        if code == 503, let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            return parseQuotaSummary(from: root, fallbackError: "Gateway HTTP 503", forceNotOK: true)
+        }
+        guard (200...299).contains(code) else {
+            throw GatewayClientError.httpError(statusCode: code, message: extractErrorMessage(from: data))
+        }
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw GatewayClientError.invalidResponse
+        }
+        return parseQuotaSummary(from: root, fallbackError: nil, forceNotOK: false)
+    }
+
+    private func requestJSON<T: Decodable>(path: String, method: String, queryItems: [URLQueryItem] = [], body: Data? = nil) async throws -> T {
+        let (data, code) = try await requestRawWithStatus(path: path, method: method, queryItems: queryItems, body: body)
+        guard (200...299).contains(code) else { throw GatewayClientError.httpError(statusCode: code, message: extractErrorMessage(from: data)) }
         return try Self.jsonDecoder.decode(T.self, from: data)
     }
 
-    private func requestRaw(
-        path: String,
-        method: String,
-        queryItems: [URLQueryItem] = [],
-        body: Data? = nil
-    ) async throws -> Data {
-        let (data, statusCode) = try await requestRawWithStatus(
-            path: path,
-            method: method,
-            queryItems: queryItems,
-            body: body
-        )
-        guard (200...299).contains(statusCode) else {
-            let msg = extractErrorMessage(from: data)
-            throw GatewayClientError.httpError(statusCode: statusCode, message: msg)
-        }
-        return data
-    }
-
-    func requestRawWithStatus(
-        path: String,
-        method: String,
-        queryItems: [URLQueryItem] = [],
-        body: Data? = nil,
-        timeoutInterval: TimeInterval = 10
-    ) async throws -> (Data, Int) {
-        guard Self.isAllowedGatewayURL(baseURL),
-              var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
+    private func requestRawWithStatus(path: String, method: String, queryItems: [URLQueryItem] = [], body: Data? = nil, timeoutInterval: TimeInterval = 10) async throws -> (Data, Int) {
+        guard Self.isAllowedGatewayURL(baseURL), var components = URLComponents(url: baseURL, resolvingAgainstBaseURL: false) else {
             throw GatewayClientError.invalidURL(baseURL.absoluteString)
         }
-        let cleanBase = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
-        components.path = cleanBase + path
-        if !queryItems.isEmpty {
-            components.queryItems = queryItems
-        }
-        guard let url = components.url, Self.isAllowedGatewayURL(url) else {
-            throw GatewayClientError.invalidURL(path)
-        }
+        components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + path
+        if !queryItems.isEmpty { components.queryItems = queryItems }
+        guard let url = components.url, Self.isAllowedGatewayURL(url) else { throw GatewayClientError.invalidURL(path) }
 
         var req = URLRequest(url: url)
         req.httpMethod = method
         req.timeoutInterval = timeoutInterval
-        if let apiKey {
-            req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        }
+        if let apiKey { req.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization") }
         if let body {
             req.httpBody = body
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-
         let (data, response) = try await session.data(for: req)
-        guard let http = response as? HTTPURLResponse else {
-            throw GatewayClientError.invalidResponse
-        }
-        if http.expectedContentLength != NSURLSessionTransferSizeUnknown,
-           http.expectedContentLength >= 0,
-           http.expectedContentLength > Int64(maxResponseBytes) {
-            throw GatewayClientError.responseTooLarge(maxResponseBytes)
-        }
-        if data.count > maxResponseBytes {
+        guard let http = response as? HTTPURLResponse else { throw GatewayClientError.invalidResponse }
+        if (http.expectedContentLength != NSURLSessionTransferSizeUnknown && http.expectedContentLength > Int64(maxResponseBytes)) || data.count > maxResponseBytes {
             throw GatewayClientError.responseTooLarge(maxResponseBytes)
         }
         return (data, http.statusCode)
     }
 
-    func extractErrorMessage(from data: Data) -> String {
+    private func extractErrorMessage(from data: Data) -> String {
         if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let err = obj["error"] as? [String: Any], let msg = err["message"] as? String {
                 var parts = [msg]
-                if let cooldown = Self.parseInt(err["retry_cooldown_seconds"]), cooldown > 0 {
-                    parts.append("cooldown \(cooldown)s")
-                }
-                if let hint = err["hint"] as? String, !hint.isEmpty {
-                    parts.append(hint)
-                }
+                if let cd = Self.parseInt(err["retry_cooldown_seconds"]), cd > 0 { parts.append("cooldown \(cd)s") }
+                if let hint = err["hint"] as? String, !hint.isEmpty { parts.append(hint) }
                 return parts.joined(separator: " · ")
             }
-            if let err = obj["error"] as? String {
-                return err
-            }
+            if let err = obj["error"] as? String { return err }
         }
         return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    private func parseQuotaSummary(from root: [String: Any], fallbackError: String?, forceNotOK: Bool) -> QuotaSummary {
+        let rawErr = ((root["error"] as? String) ?? ((root["error"] as? [String: Any])?["message"] as? String))?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let payload = root["data"] as? [String: Any]
+        let readTier: ([String: Any]?) -> String? = { ($0?["tier"] as? String) ?? (($0?["tier"] as? [String: Any])?["label"] as? String) }
+        return QuotaSummary(
+            ok: forceNotOK ? false : ((root["ok"] as? Bool) ?? false),
+            tier: readTier(payload) ?? readTier(payload?["account"] as? [String: Any]),
+            abuseStatus: (payload?["abuse_status"] as? String) ?? ((payload?["abuse"] as? [String: Any])?["status"] as? String),
+            buckets: extractQuotaBuckets(from: payload),
+            error: (rawErr?.isEmpty == false) ? rawErr : fallbackError,
+            aiCreditsRemaining: Self.parseInt(payload?["ai_credits_remaining"])
+        )
+    }
+
+    private func extractQuotaBuckets(from payload: [String: Any]?) -> [QuotaBucket] {
+        guard let payload else { return [] }
+        func makeBucket(id: String, from d: [String: Any], defaultLabel: String) -> QuotaBucket {
+            QuotaBucket(
+                id: id,
+                label: (d["label"] as? String) ?? (d["name"] as? String) ?? (d["model"] as? String) ?? defaultLabel,
+                remaining: Self.parseInt(d["remaining_credits"]) ?? Self.parseInt(d["remaining"]),
+                limit: Self.parseInt(d["total_credits"]) ?? Self.parseInt(d["limit"]) ?? Self.parseInt(d["max"]),
+                resetAt: (d["reset_at"] as? String) ?? (d["resets_at"] as? String) ?? (d["reset"] as? String),
+                usagePercentage: Self.parseDouble(d["usage_percentage"])
+            )
+        }
+        var buckets = [("current_5h", "5h Window"), ("weekly", "Weekly")].compactMap { key, label -> QuotaBucket? in
+            guard let d = payload[key] as? [String: Any] else { return nil }
+            let b = makeBucket(id: key, from: d, defaultLabel: label)
+            return (b.remaining != nil || b.limit != nil || b.usagePercentage != nil || b.resetAt != nil) ? b : nil
+        }
+        if buckets.isEmpty {
+            if let list = (payload["quotas"] as? [[String: Any]]) ?? (payload["buckets"] as? [[String: Any]]) {
+                buckets = list.enumerated().map { idx, d in
+                    let b = makeBucket(id: "", from: d, defaultLabel: "Quota \(idx + 1)")
+                    return QuotaBucket(id: "\(b.label)-\(idx)", label: b.label, remaining: b.remaining, limit: b.limit, resetAt: b.resetAt, usagePercentage: b.usagePercentage)
+                }
+            } else if let rawMap = (payload["quotas"] as? [String: Any]) ?? (payload["models"] as? [String: Any]) {
+                buckets = rawMap.keys.sorted().compactMap { k in (rawMap[k] as? [String: Any]).map { makeBucket(id: k, from: $0, defaultLabel: k) } }
+            }
+        }
+        if let ai = Self.parseInt(payload["ai_credits_remaining"]) {
+            buckets.append(QuotaBucket(id: "ai_credits", label: "AI Credits", remaining: ai, limit: nil, resetAt: nil))
+        }
+        if buckets.isEmpty {
+            let rem = Self.parseInt(payload["remaining"]) ?? Self.parseInt(payload["remaining_credits"])
+            let lim = Self.parseInt(payload["limit"]) ?? Self.parseInt(payload["total_credits"])
+            if rem != nil || lim != nil {
+                buckets.append(QuotaBucket(id: "account", label: "Credits", remaining: rem, limit: lim, resetAt: (payload["reset_at"] as? String) ?? (payload["resets_at"] as? String)))
+            }
+        }
+        return buckets
+    }
+
+    static func parseInt(_ value: Any?) -> Int? {
+        guard let num = value as? NSNumber, CFGetTypeID(num) != CFBooleanGetTypeID() else { return nil }
+        return num.intValue
+    }
+
+    static func parseDouble(_ value: Any?) -> Double? {
+        guard let num = value as? NSNumber, CFGetTypeID(num) != CFBooleanGetTypeID() else { return nil }
+        return num.doubleValue
     }
 }
