@@ -270,5 +270,8 @@ extension StudioLocalizationCatalog {
         "Auth Refresh": "憑證重新整理",
         "Empty Response": "空回應",
         "Truncated Response": "回應截斷",
+        "Test All Endpoints": "測試全部端點",
+        "Auth Error": "驗證失敗",
+        "Unreachable": "無法連線",
     ]
 }

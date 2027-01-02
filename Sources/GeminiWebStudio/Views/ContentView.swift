@@ -112,6 +112,7 @@ struct ContentView: View {
     @AppStorage("geminiStudioLanguage") private var languageRaw: String = AppLanguageMode.system.rawValue
     @AppStorage(AppStore.firstRunNoticeDismissedKey) var firstRunNoticeDismissed: Bool = false
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
     let forcedAppearance: GeminiAppearanceMode?
 
     init(
@@ -238,18 +239,18 @@ struct ContentView: View {
         switch selection {
         case .overview:
             OverviewView(store: store, navigateTo: { dest in
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                     selection = dest
                 }
             }, openGatewayTab: { tab in
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                     gatewayTab = tab
                     selection = .gateway
                 }
             })
         case .connect:
             ConnectView(store: store, openModules: {
-                withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                     gatewayTab = .service
                     selection = .gateway
                 }
@@ -270,7 +271,7 @@ struct ContentView: View {
             switch gatewayTab {
             case .requests:
                 RequestsView(store: store, embedded: true, openServiceLogs: {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                         gatewayTab = .logs
                     }
                 })
@@ -284,12 +285,12 @@ struct ContentView: View {
                     scope: .api,
                     embeddedInWorkspace: true,
                     openScheduler: {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                             gatewayTab = .queue
                         }
                     },
                     openRequests: {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                             gatewayTab = .requests
                         }
                     }
@@ -310,7 +311,7 @@ struct ContentView: View {
                     scope: .mcp,
                     embeddedInWorkspace: true,
                     openScheduler: {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                             gatewayTab = .queue
                             selection = .gateway
                         }

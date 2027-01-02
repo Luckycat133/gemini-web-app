@@ -21,6 +21,7 @@ struct ConnectView: View {
 
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.studioLang) var lang
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
@@ -145,6 +146,21 @@ struct ConnectView: View {
                 }
 
                 HStack(spacing: 8) {
+                    Button {
+                        Task { await store.runEndpointPreflight() }
+                    } label: {
+                        if store.isRunningPreflight {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.mini)
+                                Text(lang.text(zh: "正在检测…", en: "Testing…"))
+                            }
+                        } else {
+                            Label(lang.text(zh: "测试全部端点", en: "Test All Endpoints"), systemImage: "checkmark.seal")
+                        }
+                    }
+                    .buttonStyle(.geminiPrimaryCompact)
+                    .disabled(store.isRunningPreflight)
+
                     Menu {
                         Button("/v1/responses") { copyToClipboard(store.curlResponsesTestCommand(), key: "curl-responses") }
                         Button("/v1/chat/completions") { copyToClipboard(buildCurlChatCommand(summary: summary), key: "curl-chat") }
@@ -156,7 +172,69 @@ struct ConnectView: View {
 
                     Spacer()
                 }
+
+                if let report = store.endpointPreflight {
+                    preflightResultStrip(report: report, palette: palette)
+                }
             }
+        }
+    }
+
+    private func preflightResultStrip(report: EndpointPreflightReport, palette: GeminiPalette) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                ForEach(report.items) { item in
+                    let tone = preflightTone(item.status)
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(tone.color(in: palette))
+                            .frame(width: 6, height: 6)
+                        Text(item.path)
+                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .foregroundStyle(palette.textPrimary)
+                        Text(preflightStatusLabel(item.status))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(tone.color(in: palette))
+                        Text("\(item.latencyMs)ms")
+                            .font(.system(size: 10.5, design: .monospaced))
+                            .foregroundStyle(palette.textTertiary)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(palette.surfaceElevated, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .strokeBorder(palette.glassStroke, lineWidth: 0.6)
+                    )
+                    .help(item.detail)
+                }
+                Spacer(minLength: 4)
+            }
+            if let failed = report.items.first(where: { $0.status != .ok }), !failed.detail.isEmpty {
+                Text("\(failed.path): \(failed.detail)")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private func preflightTone(_ status: PreflightStatus) -> StatusTone {
+        switch status {
+        case .ok: return .positive
+        case .degraded: return .warning
+        case .authError, .unreachable: return .negative
+        }
+    }
+
+    private func preflightStatusLabel(_ status: PreflightStatus) -> String {
+        switch status {
+        case .ok: return lang.text(zh: "正常", en: "OK")
+        case .degraded: return lang.text(zh: "降级", en: "Degraded")
+        case .authError: return lang.text(zh: "鉴权失败", en: "Auth Error")
+        case .unreachable: return lang.text(zh: "不可达", en: "Unreachable")
         }
     }
 

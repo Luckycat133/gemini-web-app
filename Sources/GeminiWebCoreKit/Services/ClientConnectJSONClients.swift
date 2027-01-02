@@ -94,7 +94,24 @@ extension ClientConnectService {
 
     // MARK: - OpenCode (~/.config/opencode/opencode.json)
 
-    private func openCodeProviderDict(root: String, key: String) -> [String: Any] {
+    private func openCodeV2ProviderDict(root: String, key: String) -> [String: Any] {
+        let defaultLimit: [String: Int] = ["context": 1_048_576, "output": 65_536]
+        return [
+            "name": "Gemini Web Studio",
+            "settings": [
+                "baseURL": "\(root)/v1",
+                "apiKey": key,
+            ],
+            "models": [
+                "gemini-4-auto": ["name": "Gemini 4 Auto", "limit": defaultLimit],
+                "gemini-4-helium": ["name": "Gemini 4 Helium", "limit": defaultLimit],
+                "gemini-4-neon": ["name": "Gemini 4 Neon", "limit": defaultLimit],
+                "gemini-4-carbon": ["name": "Gemini 4 Carbon", "limit": defaultLimit],
+            ],
+        ]
+    }
+
+    private func openCodeV1ProviderDict(root: String, key: String) -> [String: Any] {
         [
             "npm": "@ai-sdk/openai-compatible",
             "name": "Gemini Web Studio",
@@ -114,24 +131,35 @@ extension ClientConnectService {
     func openCodeSnippet(root: String, key: String) -> String {
         """
         {
-          "provider": {
+          "providers": {
             "gemini-web": {
-              "npm": "@ai-sdk/openai-compatible",
               "name": "Gemini Web Studio",
-              "options": {
+              "settings": {
                 "baseURL": "\(Self.escapeJSON("\(root)/v1"))",
                 "apiKey": "\(Self.escapeJSON(key))"
               },
               "models": {
-                "gemini-4-auto": { "name": "Gemini 4 Auto" },
-                "gemini-4-helium": { "name": "Gemini 4 Helium" },
-                "gemini-4-neon": { "name": "Gemini 4 Neon" },
-                "gemini-4-carbon": { "name": "Gemini 4 Carbon" }
+                "gemini-4-auto": { "name": "Gemini 4 Auto", "limit": { "context": 1048576, "output": 65536 } },
+                "gemini-4-helium": { "name": "Gemini 4 Helium", "limit": { "context": 1048576, "output": 65536 } },
+                "gemini-4-neon": { "name": "Gemini 4 Neon", "limit": { "context": 1048576, "output": 65536 } },
+                "gemini-4-carbon": { "name": "Gemini 4 Carbon", "limit": { "context": 1048576, "output": 65536 } }
               }
             }
           }
         }
         """
+    }
+
+    private func extractOpenCodeBaseURL(from entry: [String: Any]) -> String? {
+        if let settings = entry["settings"] as? [String: Any],
+           let base = settings["baseURL"] as? String {
+            return base
+        }
+        if let options = entry["options"] as? [String: Any],
+           let base = options["baseURL"] as? String {
+            return base
+        }
+        return nil
     }
 
     func detectOpenCode(root: String, key: String, model: String) -> ConnectClientStatus {
@@ -141,15 +169,17 @@ extension ClientConnectService {
         var matchesGateway = false
 
         if exists,
-           let json = try? readJSONObject(from: url, allowJSONC: true),
-           let providers = json["provider"] as? [String: Any],
-           let entry = providers["gemini-web"] as? [String: Any]
+           let json = try? readJSONObject(from: url, allowJSONC: true)
         {
-            configured = true
-            if let options = entry["options"] as? [String: Any],
-               let base = options["baseURL"] as? String
-            {
-                matchesGateway = (normalizedBaseURL(base) == root)
+            let v2Entry = (json["providers"] as? [String: Any])?["gemini-web"] as? [String: Any]
+            let v1Entry = (json["provider"] as? [String: Any])?["gemini-web"] as? [String: Any]
+            if let entry = v2Entry ?? v1Entry {
+                configured = true
+                if let base = extractOpenCodeBaseURL(from: entry) {
+                    let v2Matches = v2Entry.flatMap { extractOpenCodeBaseURL(from: $0) }.map { normalizedBaseURL($0) == root } ?? true
+                    let v1Matches = v1Entry.flatMap { extractOpenCodeBaseURL(from: $0) }.map { normalizedBaseURL($0) == root } ?? true
+                    matchesGateway = (normalizedBaseURL(base) == root) && v2Matches && v1Matches
+                }
             }
         }
 
@@ -177,9 +207,15 @@ extension ClientConnectService {
             try createBackupOnce(for: url)
         }
 
-        var providers = (rootObj["provider"] as? [String: Any]) ?? [:]
-        providers["gemini-web"] = openCodeProviderDict(root: root, key: key)
-        rootObj["provider"] = providers
+        // Write OpenCode 2 ("providers") schema; also sync legacy v1 ("provider") block if already present.
+        var providersV2 = (rootObj["providers"] as? [String: Any]) ?? [:]
+        providersV2["gemini-web"] = openCodeV2ProviderDict(root: root, key: key)
+        rootObj["providers"] = providersV2
+
+        if var legacyV1 = rootObj["provider"] as? [String: Any] {
+            legacyV1["gemini-web"] = openCodeV1ProviderDict(root: root, key: key)
+            rootObj["provider"] = legacyV1
+        }
 
         try writeJSONAtomically(rootObj, to: url)
         return "Configured OpenCode provider in \(url.path)."
@@ -191,15 +227,23 @@ extension ClientConnectService {
             return "No OpenCode config found at \(url.path)."
         }
         var rootObj = try readJSONObject(from: url, allowJSONC: true)
-        guard var providers = rootObj["provider"] as? [String: Any],
-              providers["gemini-web"] != nil
-        else {
+        var providersV2 = rootObj["providers"] as? [String: Any]
+        var legacyV1 = rootObj["provider"] as? [String: Any]
+        let hasV2 = providersV2?["gemini-web"] != nil
+        let hasV1 = legacyV1?["gemini-web"] != nil
+        guard hasV2 || hasV1 else {
             return "No gemini-web provider found in OpenCode config."
         }
 
         try createBackupOnce(for: url)
-        providers.removeValue(forKey: "gemini-web")
-        rootObj["provider"] = providers
+        if hasV2 {
+            providersV2?.removeValue(forKey: "gemini-web")
+            rootObj["providers"] = providersV2
+        }
+        if hasV1 {
+            legacyV1?.removeValue(forKey: "gemini-web")
+            rootObj["provider"] = legacyV1
+        }
         try writeJSONAtomically(rootObj, to: url)
         return "Removed gemini-web provider from OpenCode config."
     }

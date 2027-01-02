@@ -55,6 +55,8 @@ public final class AppStore {
     public var approverLogs: [ParsedLogEntry] = []
     public var isRefreshingCookies: Bool = false
     public var isTestingGateway: Bool = false
+    public var endpointPreflight: EndpointPreflightReport?
+    public var isRunningPreflight: Bool = false
     public var launchAtLoginEnabled: Bool = false
     public var mutatingModules: Set<ModuleKind> = []
     public var isSavingConfig: Bool = false

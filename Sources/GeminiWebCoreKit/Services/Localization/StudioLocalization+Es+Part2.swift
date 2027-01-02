@@ -270,5 +270,8 @@ extension StudioLocalizationCatalog {
         "Auth Refresh": "Actualización de sesión",
         "Empty Response": "Respuesta vacía",
         "Truncated Response": "Respuesta truncada",
+        "Test All Endpoints": "Probar todos los endpoints",
+        "Auth Error": "Error de autenticación",
+        "Unreachable": "Inaccesible",
     ]
 }

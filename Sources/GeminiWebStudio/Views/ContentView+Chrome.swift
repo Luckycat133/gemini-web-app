@@ -8,7 +8,7 @@ extension ContentView {
         return HStack(spacing: 10) {
             if !sidebarVisible {
                 Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                    withAnimation(StudioMotion.spring(reduceMotion: reduceMotion, response: 0.32, dampingFraction: 0.84)) {
                         sidebarVisible = true
                     }
                 } label: {
@@ -183,7 +183,7 @@ extension ContentView {
                         ? lang.text(zh: "前往设置", en: "Open Settings")
                         : nil,
                     action: {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                             selection = .settings
                         }
                     },
@@ -252,7 +252,7 @@ extension ContentView {
                 .foregroundStyle(palette.textPrimary)
                 Spacer()
                 Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                         firstRunNoticeDismissed = true
                         store.dismissFirstRunNotice()
                     }
@@ -316,7 +316,7 @@ extension ContentView {
             ForEach(SidebarDestination.allCases) { dest in
                 if let key = dest.shortcutKey {
                     Button("") {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                        withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                             selection = dest
                         }
                     }

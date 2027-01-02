@@ -80,6 +80,18 @@ struct GeminiPalette {
         dark ? Color.white.opacity(0.12) : Color(red: 0.898, green: 0.910, blue: 0.933)
     }
 
+    var segmentedTrackFill: Color {
+        dark ? Color.white.opacity(0.07) : Color(red: 0.906, green: 0.914, blue: 0.933)
+    }
+
+    var segmentedThumbFill: Color {
+        dark ? Color(red: 0.20, green: 0.22, blue: 0.26) : Color.white
+    }
+
+    var segmentedHoverFill: Color {
+        dark ? Color.white.opacity(0.05) : Color.black.opacity(0.035)
+    }
+
     /// Active rail item fill: subtle royal blue tint.
     var pillActive: Color {
         dark ? Color(red: 0.231, green: 0.510, blue: 0.965).opacity(0.18) : Color(red: 0.145, green: 0.388, blue: 0.922).opacity(0.12)
@@ -162,6 +174,14 @@ struct GeminiPalette {
 
     var pillShadowColor: Color {
         dark ? Color.black.opacity(0.38) : Color.black.opacity(0.06)
+    }
+
+    enum BrandSparkle {
+        static let blueTop = Color(red: 0.259, green: 0.522, blue: 0.957)
+        static let blueBottom = Color(red: 0.180, green: 0.455, blue: 0.960)
+        static let red = Color(red: 0.918, green: 0.263, blue: 0.208)
+        static let yellow = Color(red: 0.984, green: 0.737, blue: 0.016)
+        static let green = Color(red: 0.204, green: 0.659, blue: 0.325)
     }
 
     var cardBorderGradient: LinearGradient {

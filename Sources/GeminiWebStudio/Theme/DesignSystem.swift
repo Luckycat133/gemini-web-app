@@ -12,6 +12,20 @@ extension EnvironmentValues {
     }
 }
 
+enum StudioMotion {
+    static func spring(
+        reduceMotion: Bool,
+        response: Double = 0.28,
+        dampingFraction: Double = 0.86
+    ) -> Animation? {
+        reduceMotion ? nil : .spring(response: response, dampingFraction: dampingFraction)
+    }
+
+    static func easeInOut(reduceMotion: Bool, duration: Double = 0.16) -> Animation? {
+        reduceMotion ? nil : .easeInOut(duration: duration)
+    }
+}
+
 extension AppLanguageMode {
     func shortLabel(in lang: ResolvedStudioLanguage) -> String {
         displayName(in: lang)

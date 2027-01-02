@@ -27,9 +27,28 @@ public struct ClientConnectService: Sendable {
     ]
 
     public let homeDirectory: URL
+    public let environment: [String: String]
 
-    public init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
+    public init(
+        homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) {
         self.homeDirectory = homeDirectory
+        self.environment = environment
+    }
+
+    public func codexHomeDirectory() -> URL {
+        if let raw = environment["CODEX_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty {
+            if raw == "~" {
+                return homeDirectory
+            }
+            if raw.hasPrefix("~/") {
+                return homeDirectory.appendingPathComponent(String(raw.dropFirst(2)), isDirectory: true)
+            }
+            return URL(fileURLWithPath: raw, isDirectory: true)
+        }
+        return homeDirectory.appendingPathComponent(".codex", isDirectory: true)
     }
 
     public func normalizedBaseURL(_ raw: String) -> String {
@@ -77,24 +96,24 @@ public struct ClientConnectService: Sendable {
     public func configFileURL(for client: ConnectClientID) -> URL? {
         switch client {
         case .codex:
-            return homeDirectory.appendingPathComponent(".codex/config.toml")
+            return codexHomeDirectory().appendingPathComponent("config.toml")
         case .claudeCode:
             return homeDirectory.appendingPathComponent(".claude/settings.json")
         case .openCode:
             return homeDirectory.appendingPathComponent(".config/opencode/opencode.json")
         case .zed:
             return homeDirectory.appendingPathComponent(".config/zed/settings.json")
-        case .cline, .genericOpenAI:
+        case .hermes, .cursor, .cline, .genericOpenAI:
             return nil
         }
     }
 
     public func codexModelCatalogURL() -> URL {
-        homeDirectory.appendingPathComponent(".codex/gemini-web-models.json")
+        codexHomeDirectory().appendingPathComponent("gemini-web-models.json")
     }
 
     public func codexStandaloneConfigURL() -> URL {
-        homeDirectory.appendingPathComponent(".codex/gemini-web.config.toml")
+        codexHomeDirectory().appendingPathComponent("gemini-web.config.toml")
     }
 
     public func detectAll(
@@ -113,6 +132,8 @@ public struct ClientConnectService: Sendable {
             detectClaudeCode(root: root, key: key, model: model),
             detectOpenCode(root: root, key: key, model: model),
             detectZed(root: root, model: model),
+            hermesGuide(root: root, key: key, model: model),
+            cursorGuide(root: root, key: key, model: model),
             clineGuide(root: root, key: key, model: model),
             genericOpenAIGuide(root: root, key: key, model: model),
         ]
@@ -198,7 +219,7 @@ public struct ClientConnectService: Sendable {
             return try configureOpenCode(root: root, key: key)
         case .zed:
             return try configureZed(root: root)
-        case .cline, .genericOpenAI:
+        case .hermes, .cursor, .cline, .genericOpenAI:
             throw ClientConnectError.unsupportedOneClick(client)
         }
     }
@@ -214,7 +235,7 @@ public struct ClientConnectService: Sendable {
             return try removeOpenCode()
         case .zed:
             return try removeZed()
-        case .cline, .genericOpenAI:
+        case .hermes, .cursor, .cline, .genericOpenAI:
             throw ClientConnectError.unsupportedOneClick(client)
         }
     }

@@ -18,6 +18,7 @@ struct RequestsView: View {
     @State var copyResetTask: Task<Void, Never>? = nil
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.studioLang) var lang
+    @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)

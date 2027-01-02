@@ -270,5 +270,8 @@ extension StudioLocalizationCatalog {
         "Auth Refresh": "인증 새로고침",
         "Empty Response": "빈 응답",
         "Truncated Response": "응답 잘림",
+        "Test All Endpoints": "모든 엔드포인트 테스트",
+        "Auth Error": "인증 오류",
+        "Unreachable": "연결 불가",
     ]
 }

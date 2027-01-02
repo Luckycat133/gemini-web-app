@@ -190,7 +190,7 @@ extension RequestsView {
             }
             .contentShape(Rectangle())
             .onTapGesture {
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.86)) {
+                withAnimation(StudioMotion.spring(reduceMotion: reduceMotion, response: 0.25, dampingFraction: 0.86)) {
                     expandedRequestID = isExpanded ? nil : req.id
                 }
             }

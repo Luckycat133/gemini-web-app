@@ -50,6 +50,27 @@ extension AppStore {
         )
     }
 
+    public func runEndpointPreflight() async {
+        guard !isRunningPreflight else { return }
+        let gen = connectionGeneration
+        guard let url = Self.validatedGatewayURL(gatewayBaseURL) else {
+            let lang = currentLanguage()
+            lastError = lang.text(
+                zh: "网关地址无效（必须以 http:// 或 https:// 开头）：\(gatewayBaseURL)",
+                en: "Invalid gateway URL (must start with http:// or https://): \(gatewayBaseURL)"
+            )
+            lastErrorWasTelemetry = false
+            lastErrorRequiresSettings = true
+            return
+        }
+        isRunningPreflight = true
+        defer { isRunningPreflight = false }
+        let svc = EndpointPreflightService(urlSession: urlSession)
+        let report = await svc.run(baseURL: url, apiKey: apiKey)
+        guard gen == connectionGeneration else { return }
+        endpointPreflight = report
+    }
+
     public func refreshClientConnections() async {
         connectRefreshGeneration &+= 1
         let gen = connectRefreshGeneration

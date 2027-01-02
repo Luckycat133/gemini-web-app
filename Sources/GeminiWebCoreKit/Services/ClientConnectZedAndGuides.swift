@@ -110,7 +110,50 @@ extension ClientConnectService {
         return "Removed Gemini Web Studio provider from Zed settings."
     }
 
-    // MARK: - Guided Manual Apps (Cline & Generic OpenAI/Anthropic)
+    // MARK: - Guided Manual Apps (Hermes Agent, Cursor, Cline & Generic OpenAI/Anthropic)
+
+    func hermesGuide(root: String, key: String, model: String) -> ConnectClientStatus {
+        let launchCmd = "OPENAI_BASE_URL=\(Self.shellQuote("\(root)/v1")) OPENAI_API_KEY=\(Self.shellQuote(key)) hermes chat --oneshot -m \(Self.shellQuote(model))"
+        let snippet = """
+        # Hermes Agent (OpenAI-compatible endpoint)
+        export OPENAI_BASE_URL=\(Self.shellQuote("\(root)/v1"))
+        export OPENAI_API_KEY=\(Self.shellQuote(key))
+        hermes chat -m \(Self.shellQuote(model))
+        """
+        return ConnectClientStatus(
+            id: .hermes,
+            name: "Hermes Agent",
+            configPath: nil,
+            supportsOneClick: false,
+            configFileExists: false,
+            isConfigured: false,
+            matchesCurrentGateway: false,
+            launchCommand: launchCmd,
+            snippet: snippet,
+            snippetTitle: "Hermes Agent CLI Env & Command"
+        )
+    }
+
+    func cursorGuide(root: String, key: String, model: String) -> ConnectClientStatus {
+        let snippet = """
+        Settings → Models → OpenAI API Key
+        Override OpenAI Base URL: \(root)/v1
+        API Key: \(key)
+        Custom Model ID: \(model)
+        """
+        return ConnectClientStatus(
+            id: .cursor,
+            name: "Cursor",
+            configPath: nil,
+            supportsOneClick: false,
+            configFileExists: false,
+            isConfigured: false,
+            matchesCurrentGateway: false,
+            launchCommand: curlResponsesTestCommand(baseURL: root, apiKey: key, model: model),
+            snippet: snippet,
+            snippetTitle: "Cursor OpenAI-Compatible Base URL Settings"
+        )
+    }
 
     func clineGuide(root: String, key: String, model: String) -> ConnectClientStatus {
         let snippet = """

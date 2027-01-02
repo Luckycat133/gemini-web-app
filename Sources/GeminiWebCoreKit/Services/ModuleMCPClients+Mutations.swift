@@ -64,6 +64,7 @@ extension ModuleManager {
             [mcp_servers.gemini-web-mcp]
             command = "\(escapedBin)"
             args = []
+            startup_timeout_sec = 60
             """
             let finalText = cleaned.isEmpty ? "\(block)\n" : "\(cleaned)\n\n\(block)\n"
             try SecureFileIO.writeAtomicPrivateFile(Data(finalText.utf8), to: resolved)
@@ -89,6 +90,16 @@ extension ModuleManager {
             var servers = (root["context_servers"] as? [String: Any]) ?? [:]
             servers["gemini-web-mcp"] = ["command": ["path": binPath, "args": []]]
             root["context_servers"] = servers
+        case "copilot":
+            var servers = (root["mcpServers"] as? [String: Any]) ?? [:]
+            servers["gemini-web-mcp"] = [
+                "type": "local",
+                "command": binPath,
+                "args": [],
+                "tools": ["*"],
+                "timeout": 30000,
+            ]
+            root["mcpServers"] = servers
         default:
             var servers = (root["mcpServers"] as? [String: Any]) ?? [:]
             servers["gemini-web-mcp"] = ["command": binPath, "args": []]

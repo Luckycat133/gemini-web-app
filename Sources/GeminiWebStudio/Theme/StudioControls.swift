@@ -10,18 +10,15 @@ struct StudioSegmentedControl<Option: Hashable & Identifiable>: View {
     @Namespace private var thumbNamespace
     @State private var hoveredOption: Option?
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let palette = GeminiPalette(scheme: colorScheme)
         let isDark = colorScheme == .dark
         let trackRadius: CGFloat = compact ? 8 : 9
         let thumbRadius: CGFloat = compact ? 5.5 : 6.5
-        let trackFill = isDark
-            ? Color.white.opacity(0.07)
-            : Color(red: 0.906, green: 0.914, blue: 0.933)
-        let thumbFill = isDark
-            ? Color(red: 0.20, green: 0.22, blue: 0.26)
-            : Color.white
+        let trackFill = palette.segmentedTrackFill
+        let thumbFill = palette.segmentedThumbFill
 
         HStack(spacing: 2) {
             ForEach(options) { option in
@@ -30,7 +27,7 @@ struct StudioSegmentedControl<Option: Hashable & Identifiable>: View {
                 let count = badge?(option) ?? 0
 
                 Button {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                    withAnimation(StudioMotion.spring(reduceMotion: reduceMotion, response: 0.24, dampingFraction: 0.86)) {
                         selection = option
                     }
                 } label: {
@@ -70,7 +67,7 @@ struct StudioSegmentedControl<Option: Hashable & Identifiable>: View {
                                 .matchedGeometryEffect(id: "thumb", in: thumbNamespace)
                         } else if isHovered {
                             RoundedRectangle(cornerRadius: thumbRadius, style: .continuous)
-                                .fill(isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.035))
+                                .fill(palette.segmentedHoverFill)
                         }
                     }
                     .contentShape(RoundedRectangle(cornerRadius: thumbRadius, style: .continuous))

@@ -5,6 +5,8 @@ public enum ConnectClientID: String, CaseIterable, Identifiable, Sendable, Codab
     case claudeCode
     case openCode
     case zed
+    case hermes
+    case cursor
     case cline
     case genericOpenAI
 
@@ -14,7 +16,7 @@ public enum ConnectClientID: String, CaseIterable, Identifiable, Sendable, Codab
         switch self {
         case .codex, .claudeCode, .openCode, .zed:
             return true
-        case .cline, .genericOpenAI:
+        case .hermes, .cursor, .cline, .genericOpenAI:
             return false
         }
     }
@@ -25,6 +27,8 @@ public enum ConnectClientID: String, CaseIterable, Identifiable, Sendable, Codab
         case .claudeCode: return "Claude Code"
         case .openCode: return "OpenCode"
         case .zed: return "Zed"
+        case .hermes: return "Hermes Agent"
+        case .cursor: return "Cursor"
         case .cline: return "Cline (VS Code)"
         case .genericOpenAI: return "通用 OpenAI / Anthropic 客户端"
         }

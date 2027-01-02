@@ -16,13 +16,17 @@ public enum ModuleManagerError: Error, LocalizedError, Sendable {
 }
 
 public struct ModuleManager: Sendable {
+    public typealias SyncCommandRunner = @Sendable (_ executable: String, _ arguments: [String]) -> CommandOutput
+
     public let homeDirectory: URL
     public let launchAgentsDirectory: URL
     public let binDirectory: URL
     public let studioExecutableURL: URL?
     public let uid: UInt32
+    public let environment: [String: String]
     let retryBackoffMilliseconds: Int
     let runCommand: CommandRunner
+    let syncCommandRunner: SyncCommandRunner?
 
     public init(
         homeDirectory: URL? = nil,
@@ -30,8 +34,10 @@ public struct ModuleManager: Sendable {
         binDirectory: URL? = nil,
         studioExecutableURL: URL? = Self.defaultStudioExecutableURL(),
         uid: UInt32 = getuid(),
+        environment: [String: String] = ProcessInfo.processInfo.environment,
         retryBackoffMilliseconds: Int = 300,
-        runCommand: CommandRunner? = nil
+        runCommand: CommandRunner? = nil,
+        syncCommandRunner: SyncCommandRunner? = nil
     ) {
         let home = homeDirectory ?? FileManager.default.homeDirectoryForCurrentUser
         self.homeDirectory = home
@@ -39,8 +45,10 @@ public struct ModuleManager: Sendable {
         self.binDirectory = binDirectory ?? home.appendingPathComponent(".local/bin")
         self.studioExecutableURL = studioExecutableURL
         self.uid = uid
+        self.environment = environment
         self.retryBackoffMilliseconds = max(0, retryBackoffMilliseconds)
         self.runCommand = runCommand ?? Self.defaultRunner
+        self.syncCommandRunner = syncCommandRunner
     }
 
     public static func defaultStudioExecutableURL(

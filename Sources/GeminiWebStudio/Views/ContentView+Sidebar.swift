@@ -9,7 +9,7 @@ extension ContentView {
             HStack {
                 Spacer()
                 Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.84)) {
+                    withAnimation(StudioMotion.spring(reduceMotion: reduceMotion, response: 0.32, dampingFraction: 0.84)) {
                         sidebarVisible.toggle()
                     }
                 } label: {
@@ -63,7 +63,7 @@ extension ContentView {
             // Hot-Update Available Callout Pill
             if let upd = store.updateStatus, upd.hasEffectiveUpdate {
                 Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+                    withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                         selection = .settings
                     }
                 } label: {
@@ -108,7 +108,7 @@ extension ContentView {
         let needsAccessAttention = item == .settings && store.permissions != nil && (!axOK || !fdaOK)
 
         return Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+            withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                 selection = item
             }
         } label: {
@@ -195,7 +195,7 @@ extension ContentView {
         }()
 
         return Button {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+            withAnimation(StudioMotion.spring(reduceMotion: reduceMotion)) {
                 selection = .settings
             }
         } label: {

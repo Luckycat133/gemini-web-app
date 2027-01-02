@@ -129,21 +129,94 @@ struct ClientConnectServiceTests {
     }
 
     @Test
-    func detectAllIncludesClineAndGenericOpenAIWithoutObsoleteCursor() throws {
+    func detectAllIncludesMainstreamGuidedClientsAndZed() throws {
         let home = try makeTempHome()
         defer { try? FileManager.default.removeItem(at: home) }
 
-        let svc = ClientConnectService(homeDirectory: home)
+        let svc = ClientConnectService(homeDirectory: home, environment: [:])
         let clients = svc.detectAll(baseURL: "http://127.0.0.1:18090", selectedModel: "gemini-4-neon")
+        let hermesGuide = try #require(clients.first(where: { $0.id == .hermes }))
+        #expect(hermesGuide.name == "Hermes Agent")
+        #expect(hermesGuide.snippet.contains("http://127.0.0.1:18090/v1"))
+        #expect(hermesGuide.snippet.contains("hermes chat"))
+        let cursorGuide = try #require(clients.first(where: { $0.id == .cursor }))
+        #expect(cursorGuide.name == "Cursor")
+        #expect(cursorGuide.snippet.contains("http://127.0.0.1:18090/v1"))
         let clineGuide = try #require(clients.first(where: { $0.id == .cline }))
         #expect(clineGuide.name.contains("Cline"))
         #expect(clineGuide.snippet.contains("http://127.0.0.1:18090/v1"))
         let genericGuide = try #require(clients.first(where: { $0.id == .genericOpenAI }))
         #expect(genericGuide.snippet.contains("http://127.0.0.1:18090/v1"))
-        #expect(clients.allSatisfy { !$0.name.localizedCaseInsensitiveContains("cursor") })
         #expect(clients.allSatisfy { !$0.name.localizedCaseInsensitiveContains("grok build") })
         let zed = try #require(clients.first(where: { $0.id == .zed }))
         #expect(zed.supportsOneClick == true)
+    }
+
+    @Test
+    func codexRespectsCodexHomeEnvOverride() throws {
+        let home = try makeTempHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let customCodexHome = home.appendingPathComponent("custom-codex-home", isDirectory: true)
+        let svc = ClientConnectService(homeDirectory: home, environment: ["CODEX_HOME": customCodexHome.path])
+
+        #expect(svc.configFileURL(for: .codex)?.path == customCodexHome.appendingPathComponent("config.toml").path)
+        #expect(svc.codexModelCatalogURL().path == customCodexHome.appendingPathComponent("gemini-web-models.json").path)
+
+        _ = try svc.configure(client: .codex, baseURL: "http://127.0.0.1:18090", selectedModel: "gemini-4-neon")
+        #expect(FileManager.default.fileExists(atPath: customCodexHome.appendingPathComponent("config.toml").path))
+        #expect(!FileManager.default.fileExists(atPath: home.appendingPathComponent(".codex/config.toml").path))
+    }
+
+    @Test
+    func openCodeWritesV2ProvidersSchemaAndDualHandlesLegacyV1() throws {
+        let home = try makeTempHome()
+        defer { try? FileManager.default.removeItem(at: home) }
+
+        let opencodeDir = home.appendingPathComponent(".config/opencode", isDirectory: true)
+        try FileManager.default.createDirectory(at: opencodeDir, withIntermediateDirectories: true)
+        let configURL = opencodeDir.appendingPathComponent("opencode.json")
+
+        // 1. Fresh configure writes OpenCode 2 ("providers" + "settings" + "limit")
+        let svc = ClientConnectService(homeDirectory: home, environment: [:])
+        _ = try svc.configure(client: .openCode, baseURL: "http://127.0.0.1:18090", apiKey: "gw-key", selectedModel: "gemini-4-neon")
+        let freshObj = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: configURL)) as? [String: Any])
+        let providersV2 = try #require(freshObj["providers"] as? [String: Any])
+        let geminiV2 = try #require(providersV2["gemini-web"] as? [String: Any])
+        let settingsV2 = try #require(geminiV2["settings"] as? [String: Any])
+        #expect(settingsV2["baseURL"] as? String == "http://127.0.0.1:18090/v1")
+        let modelsV2 = try #require(geminiV2["models"] as? [String: Any])
+        let neonV2 = try #require(modelsV2["gemini-4-neon"] as? [String: Any])
+        let limitV2 = try #require(neonV2["limit"] as? [String: Any])
+        #expect(limitV2["context"] as? Int == 1_048_576)
+
+        // 2. Legacy v1-only config is detected and dual-synced on configure, then cleaned from both on remove
+        let legacyV1 = """
+        {
+          "provider": {
+            "gemini-web": {
+              "npm": "@ai-sdk/openai-compatible",
+              "options": { "baseURL": "http://127.0.0.1:18090/v1", "apiKey": "local" }
+            },
+            "other": { "options": { "baseURL": "https://other.example/v1" } }
+          }
+        }
+        """
+        try legacyV1.write(to: configURL, atomically: true, encoding: .utf8)
+        let legacyDetected = try #require(svc.detectAll(baseURL: "http://127.0.0.1:18090").first(where: { $0.id == .openCode }))
+        #expect(legacyDetected.isConfigured == true)
+        #expect(legacyDetected.matchesCurrentGateway == true)
+
+        _ = try svc.configure(client: .openCode, baseURL: "http://127.0.0.1:18091", apiKey: "gw-2", selectedModel: "gemini-4-neon")
+        let dualObj = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: configURL)) as? [String: Any])
+        #expect(((dualObj["providers"] as? [String: Any])?["gemini-web"]) != nil)
+        #expect(((dualObj["provider"] as? [String: Any])?["gemini-web"]) != nil)
+
+        _ = try svc.remove(client: .openCode)
+        let cleanedObj = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: configURL)) as? [String: Any])
+        #expect(((cleanedObj["providers"] as? [String: Any])?["gemini-web"]) == nil)
+        #expect(((cleanedObj["provider"] as? [String: Any])?["gemini-web"]) == nil)
+        #expect(((cleanedObj["provider"] as? [String: Any])?["other"]) != nil)
     }
 
     @Test

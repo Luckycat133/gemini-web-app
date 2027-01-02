@@ -270,5 +270,8 @@ extension StudioLocalizationCatalog {
         "Auth Refresh": "認証更新",
         "Empty Response": "空の応答",
         "Truncated Response": "応答の途中終了",
+        "Test All Endpoints": "全エンドポイントをテスト",
+        "Auth Error": "認証エラー",
+        "Unreachable": "接続不可",
     ]
 }

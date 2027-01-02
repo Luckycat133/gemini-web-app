@@ -22,6 +22,20 @@ extension ModuleManager {
         return preferred
     }
 
+    func codexHomeDirectory() -> URL {
+        if let raw = environment["CODEX_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !raw.isEmpty {
+            if raw == "~" {
+                return homeDirectory
+            }
+            if raw.hasPrefix("~/") {
+                return homeDirectory.appendingPathComponent(String(raw.dropFirst(2)), isDirectory: true)
+            }
+            return URL(fileURLWithPath: raw, isDirectory: true)
+        }
+        return homeDirectory.appendingPathComponent(".codex", isDirectory: true)
+    }
+
     func mcpClientSpecs() -> [MCPClientSpec] {
         [
             MCPClientSpec(
@@ -41,7 +55,7 @@ extension ModuleManager {
             MCPClientSpec(
                 id: "codex",
                 name: "Codex",
-                url: homeDirectory.appendingPathComponent(".codex/config.toml"),
+                url: codexHomeDirectory().appendingPathComponent("config.toml"),
                 format: "toml",
                 alwaysDetect: false
             ),
@@ -63,6 +77,20 @@ extension ModuleManager {
                 id: "zed",
                 name: "Zed",
                 url: homeDirectory.appendingPathComponent(".config/zed/settings.json"),
+                format: "json",
+                alwaysDetect: false
+            ),
+            MCPClientSpec(
+                id: "copilot",
+                name: "GitHub Copilot",
+                url: homeDirectory.appendingPathComponent(".copilot/mcp-config.json"),
+                format: "json",
+                alwaysDetect: false
+            ),
+            MCPClientSpec(
+                id: "hermes",
+                name: "Hermes Agent",
+                url: homeDirectory.appendingPathComponent(".hermes/mcp.json"),
                 format: "json",
                 alwaysDetect: false
             ),
@@ -91,7 +119,7 @@ extension ModuleManager {
     }
 
     public func detectMCPClients() -> [MCPClientRegistration] {
-        mcpClientSpecs().map { spec in
+        var clients = mcpClientSpecs().map { spec in
             let detected = FileManager.default.fileExists(atPath: spec.url.path) || spec.alwaysDetect
             let registered = detected ? isRegistered(spec: spec) : false
             return MCPClientRegistration(
@@ -103,6 +131,8 @@ extension ModuleManager {
                 format: spec.format
             )
         }
+        clients.append(detectAgyCLIMCPClient())
+        return clients
     }
 
     public func mcpConfigSnippet() -> String {
@@ -175,12 +205,16 @@ extension ModuleManager {
 
     @discardableResult
     public func registerMCPClient(id: String) throws -> String {
-        guard let spec = mcpClientSpecs().first(where: { $0.id == id }) else {
-            throw ModuleManagerError.commandFailed("Unknown MCP client: \(id)")
-        }
         let bin = binaryURL(for: .mcp)
         guard FileManager.default.isExecutableFile(atPath: bin.path) else {
             throw ModuleManagerError.binaryNotFound(.mcp, bin.path)
+        }
+        if id == Self.agyCLIClientID {
+            try registerAgyCLIMCP(binPath: bin.path)
+            return "Registered gemini-web-mcp in Antigravity CLI (agy)."
+        }
+        guard let spec = mcpClientSpecs().first(where: { $0.id == id }) else {
+            throw ModuleManagerError.commandFailed("Unknown MCP client: \(id)")
         }
         try registerSpec(spec, binPath: bin.path)
         return "Registered gemini-web-mcp in \(spec.name)."
@@ -188,6 +222,10 @@ extension ModuleManager {
 
     @discardableResult
     public func unregisterMCPClient(id: String) throws -> String {
+        if id == Self.agyCLIClientID {
+            try unregisterAgyCLIMCP()
+            return "Unregistered gemini-web-mcp from Antigravity CLI (agy)."
+        }
         guard let spec = mcpClientSpecs().first(where: { $0.id == id }) else {
             throw ModuleManagerError.commandFailed("Unknown MCP client: \(id)")
         }

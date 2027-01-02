@@ -51,27 +51,27 @@ struct GeminiSparkleView: View {
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color(red: 0.259, green: 0.522, blue: 0.957),
-                            Color(red: 0.180, green: 0.455, blue: 0.960),
+                            GeminiPalette.BrandSparkle.blueTop,
+                            GeminiPalette.BrandSparkle.blueBottom,
                         ],
                         startPoint: .topTrailing,
                         endPoint: .bottomTrailing
                     )
                 )
             RadialGradient(
-                colors: [Color(red: 0.918, green: 0.263, blue: 0.208), .clear],
+                colors: [GeminiPalette.BrandSparkle.red, .clear],
                 center: UnitPoint(x: 0.50, y: 0.08),
                 startRadius: 0,
                 endRadius: size * 0.54
             )
             RadialGradient(
-                colors: [Color(red: 0.984, green: 0.737, blue: 0.016), .clear],
+                colors: [GeminiPalette.BrandSparkle.yellow, .clear],
                 center: UnitPoint(x: 0.08, y: 0.50),
                 startRadius: 0,
                 endRadius: size * 0.50
             )
             RadialGradient(
-                colors: [Color(red: 0.204, green: 0.659, blue: 0.325), .clear],
+                colors: [GeminiPalette.BrandSparkle.green, .clear],
                 center: UnitPoint(x: 0.50, y: 0.92),
                 startRadius: 0,
                 endRadius: size * 0.52

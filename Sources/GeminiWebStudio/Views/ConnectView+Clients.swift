@@ -167,7 +167,7 @@ extension ConnectView {
                     }
 
                     Button {
-                        withAnimation(.easeInOut(duration: 0.16)) {
+                        withAnimation(StudioMotion.easeInOut(reduceMotion: reduceMotion)) {
                             expandedClient = isExpanded ? nil : client.id
                         }
                     } label: {

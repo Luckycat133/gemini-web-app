@@ -199,6 +199,7 @@ extension AppStore {
         requestsError = nil
         quota = nil
         mcpMonitor = nil
+        endpointPreflight = nil
         clearTelemetryErrorIfNeeded()
     }
 
